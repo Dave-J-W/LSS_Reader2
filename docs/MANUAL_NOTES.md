@@ -1875,6 +1875,18 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   joint fit alone and the foils' ratio, and a close-up of both scans with the fit. Apply reduces again with the
   points unticked left out and the factor chosen; they go into the recipe as drops and factors. "Restore this
   join's drops" brings the points back. Cancel changes nothing.
+- **What a drop does** (the owner, 2026-12-23: show it). In the overlap the patch keeps the curve so far's Qz rows,
+  and the new scan enters there only interpolated into them (`lss_core.reflectivity.drop_points`). So the three
+  kinds of tick do different things, and each box's tooltip says which (`expgui.atlas.row_effect`):
+  - a new-scan point at or below the curve so far's last Qz is averaged in: leaving it out moves R of the rows
+    about its Qz and removes no point;
+  - a row of the curve so far at a Qz where the new scan also has a point usually drops that Qz from the curve,
+    because the new scan's point only feeds the neighbouring rows (main man: by design of the join);
+  - any other point is a row of its own and leaves the curve.
+
+  After Apply, a line under the page's status says what the drop changed (`expgui.atlas.drop_effect`): the points
+  left out, whether their Qz left the curve or how R moved there, and how the join's factor moved, with every
+  point after the join. On NX scans 6-9 every tick acts: a drop inside the overlap moved R there by 0.1-2.6 %.
 - **When to use it:** to see why a curve looks as it does before exporting: which scan a point came from, where the
   absorbers and slits change, which join is suspect, what dominates the error bar.
 - **Caveat:** a prototype for the owner's feedback; the main window does not have it yet. The damage flag is a

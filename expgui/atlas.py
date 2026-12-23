@@ -23,6 +23,71 @@ import atlasplot as P
 from views import addendumtip
 from views import plot as V
 
+
+# What leaving a point of the join dialog out does (the owner, 2026-12-23: show it). The patch keeps the curve so far's
+# Qz rows through the overlap and the new scan enters there only interpolated into them (lss_core.reflectivity
+# drop_points), so a new-scan point at or below the curve so far's last Qz removes no row, and a row of the curve so
+# far removes its Qz (main man, 2026-12-23: by design of the join)
+OWN_ROW = 'Untick to leave this point out of the patch at this join (Apply)'
+AVERAGED_IN = ('Averaged into the curve so far here: leaving it out moves R of the rows about this Qz and removes no '
+               'point (Apply)')
+DROPS_QZ_SHARED = ('Leaving it out drops this Qz from the curve; the new scan\'s point here only feeds the '
+                   'neighbouring rows (Apply)')
+QZ_SAME = 1e-9
+
+
+def row_effect(j, side, k):
+    """What leaving row ``k`` of side 'a' (the curve so far) or 'b' (the new scan) of join ``j`` (an AtlasJoin) out
+    does, in words: ``AVERAGED_IN``, ``DROPS_QZ_SHARED`` or ``OWN_ROW``."""
+    a_last = float(j.a[-1, 0])
+    if side == 'b':
+        return AVERAGED_IN if float(j.b[k, 0]) <= a_last + QZ_SAME else OWN_ROW
+    q = float(j.a[k, 0])
+    if q < a_last - QZ_SAME and np.any(np.abs(np.asarray(j.b, float)[:, 0] - q) < QZ_SAME):
+        return DROPS_QZ_SHARED
+    return OWN_ROW
+
+
+def _pct(x):
+    return ('%+.2f %%' % x).replace('-', '\u2212')
+
+
+def drop_effect(before, after, j, drops):
+    """What the drops ``drops`` (the dialog's action: indices >= 0 into the new scan, negative into the curve so far)
+    at join ``j`` changed, from the atlas ``before`` and ``after`` the reduction: the points left out, whether their
+    Qz left the curve or R there moved, and the join's factor. '' when nothing was dropped."""
+    if not drops:
+        return ''
+    J = before.joins[j]
+    left, qs = [], []
+    for d in drops:
+        side = (J.b, 'S# %s' % J.scan_b) if d >= 0 else (J.a, 'S# %s (so far)' % J.scan_a)
+        q = float(side[0][d, 0])
+        left.append('%s at Qz %.4f' % (side[1], q))
+        qs.append(q)
+    said = ['Join %d: left out %s.' % (j + 1, ', '.join(left))]
+    qb, rb = np.asarray(before.qz, float), np.asarray(before.r, float)
+    qa, ra = np.asarray(after.qz, float), np.asarray(after.r, float)
+    gone, moved = [], []
+    for q in qs:
+        ia, ib = np.nonzero(np.abs(qa - q) < QZ_SAME)[0], np.nonzero(np.abs(qb - q) < QZ_SAME)[0]
+        if not ia.size:
+            gone.append(q)
+        elif ib.size and rb[ib[0]]:
+            moved.append('R at Qz %.4f moved %s' % (q, _pct(100 * (ra[ia[0]] / rb[ib[0]] - 1))))
+    if gone:
+        said.append('The point%s at Qz %s left the curve (%d \u2192 %d points).' % (
+            's' if len(gone) > 1 else '', ', '.join('%.4f' % q for q in gone), len(qb), len(qa)))
+    if moved:
+        said.append(('No point left the curve; ' if not gone else '') + '; '.join(moved) + '.')
+    fb = (J.factor or J.fitted) if J is not None else None
+    Ja = after.joins[j] if j < len(after.joins) else None
+    fa = (Ja.factor or Ja.fitted) if Ja is not None else None
+    if fb and fa and fb[0] and abs(fa[0] / fb[0] - 1) > 1e-9:
+        said.append("The join's factor moved %s, and every point after the join with it." % _pct(
+            100 * (fa[0] / fb[0] - 1)))
+    return ' '.join(said)
+
 MUTED = '#6b7280'
 ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
              'its dialog.')
@@ -475,7 +540,7 @@ class JoinDialog(QDialog):
                 res = '%+.2f' % ((y - fit(q)) / s)
             box = QCheckBox()
             box.setChecked(True)
-            box.setToolTip('Untick to leave this point out of the patch at this join (Apply)')
+            box.setToolTip(row_effect(J, side, k))       # what leaving it out does (the owner, 2026-12-23)
             self.table.setCellWidget(r, 0, box)
             self.checks.append(box)
             cells = ['S# %s' % (J.scan_a if side == 'a' else J.scan_b) + ('' if side == 'b' else ' (so far)'),
