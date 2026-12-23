@@ -72,11 +72,21 @@ with the per element and consider holding that."
      (else the detector's at the line), with no tail, no step and none of the family's lines, on the series'
      background terms, with the escape and any held scatter as the series has them. Every parameter left is linear,
      so each spectrum is solved by Fit lines' step (``_linear_fit``): no start, no iteration.
+   - **Its parts by BIC** (chi2 + k ln n; the owner, 2026-12-22: changes "justified by chi squared and information
+     criterion"): a few such models are made, each fit keeping its own lowest (the sum's, and each element's whose
+     background is its own; an element whose background is the sum's takes the sum's choice). They cross the
+     background's order, from the series' terms up to the cubic, with two peaks of known place, each tried where it
+     lies in the box a width or more from the line: the resonant Raman peak (the line less the beam's distance under
+     the edge that excites it, ``_exciting_edge``) and the scatter's escape (the beam - Si Kalpha). Card s123's census
+     found each: the scatter's low side, which a straight background cannot follow where no scatter is held (on the
+     synthetic edge scan it read -48 sigma at chi2/dof 2249, the cubic -0.8 and -2.8 sigma at 1.4 and 1.1); the
+     escape's strip residue at the bottom of a 'wide' box; and a Raman peak just under the edge, 40 to 50 eV below
+     the line. That near the line a peak and the line trade, so it is not tried: the old model's free line read it
+     as the line there.
    - **No scatter held:** the box's top stops below the scatter peak (the beam - ``scatter.SIZE_LO``, never nearer
-     the line than 1.5 of its widths), and since nothing models the peak's low side, which rises across the box, the
-     background goes up a term at a time to the cubic, the point keeping the sum's fit of the lowest BIC (chi2 + k
-     ln n; the owner, 2026-12-22: changes "justified by chi squared and information criterion"). On the synthetic
-     edge scan a straight background read -48 sigma at chi2/dof 2249, the cubic -0.8 and -2.8 sigma at 1.4 and 1.1.
+     the line than 1.5 of its widths).
+   - **An empty spectrum** (no count and no sigma in the box, only the escape strip's residue) takes #626's no-count
+     rule: heights 0, each line's error one count in the series' count scale.
    - **The guard** widens a degenerate fit's error and never refits (way out (a)).
    - **A scan with no point above the edge** makes no shape fit on the series' sums and no first pass of the tail
      law; where some points are above it, the law's targets leave the points below out, and the first pass's
@@ -3732,9 +3742,10 @@ def _below_point(k, d, els_k, opt, s):
     (``_linear_point``): the line at the energy asked for, its core the preset's, held at the width the series holds
     there (else the detector's at the line), with no tail, no step and none of the family's lines (the same
     element's, unexcited too), on the series' background terms, with the escape and any held scatter as the series
-    has them. Every parameter left is linear, so each spectrum is solved by Fit lines' step: no start, no
-    iteration. The guard widens a degenerate fit's error to cover the line absent and never refits there (way out
-    (a)). Returns what ``_point`` does, each fit's words saying so."""
+    has them; each fit then keeps the lowest BIC of that model with the background up to the cubic, the resonant
+    Raman peak and the scatter's escape (module docs, 8). Every parameter left is linear, so each spectrum is solved
+    by Fit lines' step: no start, no iteration. The guard widens a degenerate fit's error to cover the line absent and
+    never refits there (way out (a)). Returns what ``_point`` does, each fit's words saying so."""
     b = s['below_model']
     e0 = float(b['beams'][k])
     lo_w, hi_w = s['window']
