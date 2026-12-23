@@ -1291,7 +1291,7 @@ In the Experiment layout (Reflectivity › Reduce & fit, under the atlas) the li
 
 <a id="ref.qoff-mode"></a>
 ### Qoff set by (way)
-<!-- key: ref.qoff-mode; controls: refQoffModeComboBox -->
+<!-- key: ref.qoff-mode; controls: refQoffModeComboBox, refQoffLineEdit -->
 *Main window › Reflectivity tab, right of Qoff*
 
 How Qoff is set by itself, for every Ref Patch result and again whenever Qc changes (owner, 2026-12-03, #429; 2026-12-21, #864: "get q offset as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things without user input"). Picking a way sets Qoff at once, over a typed value; the Propose button this box replaced went in #864, since the box holds the other ways.
@@ -1377,7 +1377,7 @@ In the Experiment layout each result is also saved by itself when made; a Save a
 
 <a id="ref.subphase"></a>
 ### Subphase
-<!-- key: ref.subphase; controls: refQcSubphaseToolButton -->
+<!-- key: ref.subphase; controls: refQcSubphaseToolButton, refQcLineEdit -->
 *Main window › Reflectivity tab, right of Qc*
 
 Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc first: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. The Qc field changes only when one is picked; Qoff and the Qz resolution are then fitted again at the new Qc by themselves ([Qoff set by](#ref.qoff-mode)).
