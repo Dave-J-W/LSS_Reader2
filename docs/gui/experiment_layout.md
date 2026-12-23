@@ -81,7 +81,8 @@ experiment, but every experiment needs them first.
 - **Compare:** the saved results of the workbook (auto-listed as they are saved), then Sources and Display.
 
 **Session** (first tab, the same in both designs):
-- the timeline (today's Timeline tab), one lane per experiment;
+- the timeline (today's Timeline tab), one lane per experiment; since 2026-12-23 the prototype shows the main
+  window's Timeline here, live (opened from the main window);
 - every saved result, by experiment;
 - text files from disk (today's Plot and 2D_Plot tabs);
 - File › Export all;

@@ -236,7 +236,7 @@ A placeholder for a control of the planned Session page. Today: Plot and 2D_Plot
 <!-- key: exp.session.placeholder-timeline; controls: -->
 *Experiment layout › Session page › Session*
 
-A placeholder for a control of the planned Session page. Today: Timeline tab (F83). Prototype: a placeholder for the control.
+Opened from the main window (View › Experiment layouts (prototype)…), the Session page's first panel is that window's Timeline tab, drawn live: what the Timeline tab draws, it draws; a click on a scan, a "new sample?" answer, a note, a dragged range, Dose and Environment act in the main window as on the Timeline tab; zoom and scroll are the page's own. Opened alone, the panel is an illustration (owner, 2026-12-23).
 
 <a id="exp.background"></a>
 ### Background (Experiment layout Input)

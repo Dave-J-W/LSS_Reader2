@@ -3331,3 +3331,14 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     median over 56 real scans). An element whose held tail share is 0 has no tail to measure: its length goes where
     its law's pull puts it, often a bound, and is not flagged "at its bound" there (only a bound the data push it to
     is).
+
+## Experiment layout: the Timeline on the Session page, live (2026-12-23)
+- What it does: opened from the main window, the Experiment layout's Session page shows that window's Timeline as its
+  first panel, live (the owner, 2026-12-23: "Embed the Timeline"). It draws what the Timeline tab draws, and is read
+  when shown, so a live tick draws on it while it is on show, as on the Timeline tab. A click on a scan, a "new
+  sample?" answer, a note, a dragged range, Dose and Environment act in the main window as on the Timeline tab; zoom,
+  scroll and the cursor's time are the page's own.
+- How: `TimelineTab.add_follower` (timelineview.py) makes the page's tab a follower of the main window's;
+  `MainWindow.timelineFollower` builds it for `expgui.window.ExperimentWindow`, and `MainWindow.timelineOnShow` reads
+  the timeline when either is on show.
+- Caveat: opened alone (python -m expgui), the page has no main window to follow and keeps its illustration.

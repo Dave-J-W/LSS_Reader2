@@ -27,6 +27,10 @@ date at its left and at every midnight; the lanes share out the tab's height
 (the thumbnail lanes most, so the thumbnails grow); a legend says what each
 scan colour is; a drag along the time axis selects the scans in that range; the
 clock time and the scan under the cursor are read out.
+
+The owner, 2026-12-23 ("Embed the Timeline"): the Experiment layout's Session page shows this timeline too, live. Its
+tab follows the main window's (TimelineTab.add_follower): it draws what that one draws, its clicks, notes and choices
+are that one's, and only its zoom, scroll and cursor are its own.
 Drawn with QGraphicsScene (research §5: no new dependency; 3,000 bars draw
 in milliseconds). Time is the scene's x in seconds from the first scan;
 items that must not stretch (labels, markers) ignore the view's transform.
@@ -372,6 +376,7 @@ class TimelineView(QGraphicsView):
         self.dose = None                 # F107: a lss_core.timeline.DoseTrack, drawn over the sx line
         self.reduced = []                # phase 1d: lss_core.timeline.Reduced items, the reduced lane
         self.env = None                  # phase 2: a lss_core.timeline.ColumnTrack, the environment lane
+        self.mirrors = []                # 2026-12-23: the followers' views, given each overlay this one is given
         self._sx_y = None
         self.crowd = []                  # #306: labels and thumbnails shown only where they do not overlap
         self._starts, self._order = [], []
@@ -880,6 +885,8 @@ class TimelineView(QGraphicsView):
         self.reduced = list(items or [])
         if self.timeline is not None and self._frame is not None:
             self._redraw('reduced')
+        for m in self.mirrors:
+            m.set_reduced(items)
 
     def _reduced(self):
         """Each saved result as a thumbnail at its scans' start, a bar under it
@@ -937,6 +944,8 @@ class TimelineView(QGraphicsView):
         self.env = track
         if self.timeline is not None and self._frame is not None:
             self._redraw('env')
+        for m in self.mirrors:
+            m.set_env(track)
 
     def _env(self):
         """The chosen column as a strip chart, one line per scan (no line drawn
@@ -996,6 +1005,8 @@ class TimelineView(QGraphicsView):
         self.dose = track
         if self.timeline is not None and self._frame is not None:
             self._redraw('dose')
+        for m in self.mirrors:
+            m.set_dose(track)
 
     def _dose(self, tl):
         """Each scan's span over the sx line, coloured by its spot's dose so far
@@ -1345,9 +1356,17 @@ class TimelineTab(QWidget):
     """The tab: a toolbar line (Fit all, what is shown, the cursor's time), the legend, the lane labels and the
     view."""
 
+    shown = pyqtSignal()        # 2026-12-23: on show (a follower's: the main window reads the timeline then)
+
+    # a follower's view signals that are its leader's (the main window acts on the leader's)
+    VIEW_SIGNALS = ('scanClicked', 'resultClicked', 'answerGiven', 'noteWanted', 'rangeSelected')
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName('timelineTab')
+        self.name = ''
+        self.followers = []             # 2026-12-23: tabs drawn as this one (add_follower)
+        self.leader = None
         v = QVBoxLayout(self)
         top = QHBoxLayout()
         self.fitButton = QPushButton('Fit all', self)
@@ -1442,7 +1461,74 @@ class TimelineTab(QWidget):
             self.legendLabels[key] = lab
         self.legendRow.addStretch(1)
 
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.shown.emit()
+
+    # ---- followers (the owner, 2026-12-23: the Timeline on the Experiment layout's Session page, live)
+
+    def add_follower(self, other):
+        """Show this tab's timeline on ``other`` (another TimelineTab) too, live: what this one draws, ``other``
+        draws; its clicks, answers, notes and drags are this one's (the main window acts on them), and so are its
+        Dose and Environment choices. Its zoom, scroll and cursor are its own."""
+        self.followers.append(other)
+        other.leader = self
+        for name in self.VIEW_SIGNALS:
+            getattr(other.view, name).connect(getattr(self.view, name))
+        self.view.mirrors.append(other.view)
+        other.doseCheckBox.toggled.connect(self.doseCheckBox.setChecked)
+        other.envComboBox.activated.connect(self.envComboBox.setCurrentIndex)
+        self.doseCheckBox.toggled.connect(lambda _on, o=other: self._follow_controls(o))
+        self.envComboBox.currentIndexChanged.connect(lambda _i, o=other: self._follow_controls(o))
+        other.destroyed.connect(lambda _x=None, o=other: self._drop_follower(o))
+        self._follow(other)
+
+    def _drop_follower(self, other):
+        if other in self.followers:
+            self.followers.remove(other)
+        if other.view in self.view.mirrors:
+            self.view.mirrors.remove(other.view)
+
+    def _follow(self, f):
+        """``f`` drawn as this tab is now: the timeline, its overlays and the controls."""
+        if f not in self.followers:
+            return
+        v, fv = self.view, f.view
+        fv.reduced, fv.env, fv.dose = v.reduced, v.env, v.dose
+        if v.timeline is not None:
+            f.show_timeline(v.timeline, self.name, v.notes)
+        else:
+            f.show_message(self.infoLabel.text())
+        self._follow_controls(f)
+
+    def _follow_controls(self, f):
+        """``f``'s Dose and Environment as this tab's. The Environment list is made again only when its columns
+        are others (#477: a live tick changes only its tooltips, and must not close the list while it is open)."""
+        if f not in self.followers:
+            return
+        box, fbox = self.envComboBox, f.envComboBox
+        fbox.blockSignals(True)
+        items = [(box.itemText(i), box.itemData(i)) for i in range(box.count())]
+        if items != [(fbox.itemText(i), fbox.itemData(i)) for i in range(fbox.count())]:
+            fbox.clear()
+            for text, data in items:
+                fbox.addItem(text, data)
+        for i in range(box.count()):
+            fbox.setItemData(i, box.itemData(i, Qt.ToolTipRole), Qt.ToolTipRole)
+        fbox.setCurrentIndex(box.currentIndex())
+        fbox.blockSignals(False)
+        f.doseCheckBox.blockSignals(True)
+        f.doseCheckBox.setChecked(self.doseCheckBox.isChecked())
+        f.doseCheckBox.blockSignals(False)
+        f.doseCheckBox.setToolTip(self.doseCheckBox.toolTip())
+
     def show_timeline(self, tl, name='', notes=()):
+        self.name = name
+        self._show_timeline(tl, name, notes)
+        for f in list(self.followers):
+            self._follow(f)
+
+    def _show_timeline(self, tl, name, notes):
         self.view.set_timeline(tl, notes)
         self.set_legend(tl)
         t0, t1 = tl.range()
@@ -1467,3 +1553,6 @@ class TimelineTab(QWidget):
         self.infoLabel.setText(text)
         self.infoLabel.setToolTip('')
         self.cursorLabel.setText('')
+        for f in list(self.followers):
+            f.show_message(text)
+            self._follow_controls(f)

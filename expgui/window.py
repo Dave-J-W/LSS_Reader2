@@ -48,9 +48,11 @@ from views import addendumtip
 CELL_ROLE = Qt.UserRole + 40
 # A mock page's placeholder label: its control's text -> (the short tooltip, its Addendum entry); the "today:" line
 # under each label says where the function lives now. Any other placeholder takes the general entry.
+LIVE_CONTROL = {'timeline': 'Timeline: scans, results, notes, resets'}   # a live figure -> its control's label
 PLACEHOLDER_SHORT = 'A placeholder for a control this layout does not have yet.'
 PLACEHOLDER_TIPS = {
-    'Timeline: scans, results, notes, resets': ('A placeholder: today this is the Timeline tab.',
+    'Timeline: scans, results, notes, resets': ('Opened from the main window, the Timeline on the right is its '
+                                                'Timeline tab, live; opened alone, an illustration.',
                                                 'exp.session.placeholder-timeline'),
     'Every saved result, by experiment': ('A placeholder: today this is the workbook and the Compare tab.',
                                           'exp.session.placeholder-saved-results'),
@@ -148,6 +150,8 @@ class Page(QWidget):
         self.setObjectName('expPage_%s_%s' % key if key[1] else 'expPage_session')
         self.drawn = False
         self.canvases = []
+        self.live = {}              # a figure's kind -> the live widget drawn instead (the Session page's Timeline)
+        self.today = {}             # a control's label -> its "today:" line
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         left = QWidget()
@@ -181,6 +185,7 @@ class Page(QWidget):
                 today = QLabel('<span style="color:%s">today: %s</span>' % (theme.MUTED, was))
                 today.setWordWrap(True)
                 today.setStyleSheet('margin-left: 10px; font-size: 90%;')
+                self.today[control] = today
                 bv.addWidget(today)
             lv.addWidget(box)
         if stage in ('raw', 'reduce', 'dynamics'):
@@ -233,6 +238,18 @@ class Page(QWidget):
             cap.setWordWrap(True)
             cap.setStyleSheet('font-weight: 600;')
             v.addWidget(cap)
+            span = 2 if (n % 2 == 1 and i == n - 1 and n > 1) else 1
+            live = self.live.get(kind)
+            if live is not None:            # the owner, 2026-12-23: the main window's Timeline, live
+                cap.setText('The session: the main window\'s Timeline, live')
+                cap.setToolTip('The main window\'s Timeline tab, drawn here too as it is drawn there: clicks, notes '
+                               'and choices act there; zoom and scroll are this page\'s own')
+                v.addWidget(live, 1)
+                if LIVE_CONTROL.get(kind) in self.today:
+                    self.today[LIVE_CONTROL[kind]].setText('<span style="color:%s">today: the panel on the right, '
+                                                           'live (the main window\'s Timeline tab)</span>' % theme.MUTED)
+                self.grid.addWidget(card, i // cols, i % cols, 1, span)
+                continue
             fig = Figure(figsize=(4, 3), layout='constrained')
             canvas = FigureCanvasQTAgg(fig)
             canvas.setObjectName('expFig_%s' % kind)
@@ -242,7 +259,6 @@ class Page(QWidget):
             with matplotlib.rc_context({'font.size': 8.5}):      # small text: four figures to a page
                 expfigures.draw(fig.add_subplot(111), kind, seed=i)
             v.addWidget(canvas, 1)
-            span = 2 if (n % 2 == 1 and i == n - 1 and n > 1) else 1
             self.grid.addWidget(card, i // cols, i % cols, 1, span)
             self.canvases.append(canvas)
         if self.provenance is not None:
@@ -289,6 +305,12 @@ class ExperimentWindow(QMainWindow):
             self.statusBar().showMessage('Not loaded, shown as mock pages: %s' % '; '.join(
                 '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()))
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
+        # the owner, 2026-12-23 ("Embed the Timeline"): opened from the main window, the Session page's first panel
+        # is that window's Timeline, live (MainWindow.timelineFollower); opened alone, the illustration stays
+        follower = getattr(parent, 'timelineFollower', None)
+        self.sessionTimeline = follower() if callable(follower) else None
+        if self.sessionTimeline is not None:
+            self.pages[('session', '')].live['timeline'] = self.sessionTimeline
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
