@@ -183,9 +183,8 @@ def test_the_labels_tell_this_joins_factor_from_the_scale_on_scan_b(pages, recor
 
 
 @needs_nx
-def test_input_and_the_result_box_are_kept_in_step(pages, qapp, recorder):
+def test_the_result_boxes_are_kept_in_step(pages, qapp, recorder):
     m, patching, reduce = pages
-    assert patching.series.combo.currentText() == reduce.series.combo.currentText()
     assert patching.status.text() == reduce.status.text() and '3 joins' in reduce.status.text()
     patching.autoCheck.setChecked(False)                                   # one tick on both boxes
     assert not reduce.autoCheck.isChecked() and not m.auto_reduce

@@ -38,7 +38,8 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
   error). See `docs/notes/2026-12-15-expgui-gisaxs.md`. No experiment is mock now.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
-  another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
+  another series in the Data dock, the one selector (owner, 2026-12-23). Every change of a setting reduces again
+  after a short pause.
   Each result is saved by itself in `<SPEC file>_reader.xlsx` in the output folder (default
   `~/.lss_reader/experiment_layout/<SPEC file>/`, never beside the data). Export writes `_ref.txt`, `_rrf.txt`
   and their covariance sidecars. Its five pages:

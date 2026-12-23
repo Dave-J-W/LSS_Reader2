@@ -287,19 +287,6 @@ def provenance(model, st=None):
 
 
 # ---------------------------------------------------------------- the Input group
-
-class SeriesBox(base.SeriesBox):
-    """Reflectivity's Input group (``base.SeriesBox`` with the prefix 'refl'): the reflectivity series, the one on
-    show chosen here or by a double-click in the Data dock. Only a box of ('reflectivity',) puts a series on show
-    and reduces it, as before the base."""
-
-    def __init__(self, model, kinds=('reflectivity',), title='Input', prefix='refl'):
-        super().__init__(model, kinds, prefix, title=title, reduce_on_choose=tuple(kinds) == ('reflectivity',))
-
-    def shows(self):
-        return self.kinds == ('reflectivity',)
-
-
 # ---------------------------------------------------------------- Patching and Reduce & fit, and what they share
 
 def apply_join(model, j, drops, factor, restore):
@@ -523,8 +510,6 @@ class PatchingPage(_ReflPage):
         scroll, lv = left_column('Reflectivity · Patching',
                                  'Join the scans into one curve and check each join: the patch of '
                                  'Experiment.reflectivity, the code of the reader\'s Ref Patch and of scripts')
-        self.series = SeriesBox(model, prefix='reflPatch')
-        lv.addWidget(self.series)
         lv.addWidget(self._patch_box())
         self.resultBox = ResultBox(model, 'Patch')
         for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
@@ -1066,8 +1051,6 @@ class ReducePage(_ReflPage):
         scroll, lv = left_column('Reflectivity · Reduce & fit',
                                  'Configure the reduction and see it made at once; Experiment.reflectivity, the code '
                                  'of the reader\'s Ref Patch and of scripts')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         lv.addWidget(self._settings_box())
         self.resultBox = ResultBox(model, '', export=self.export)
         for k in ('autoCheck', 'reduceButton', 'saveButton', 'exportButton', 'status', 'dropEffect'):
@@ -1247,7 +1230,6 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Reflectivity · Raw data', 'What was measured, before any patch: each frame with the '
                                  'boxes Ref Patch sums, and the counts in them')
-        lv.addWidget(SeriesBox(model))
         box = QGroupBox('Frames')
         f = QFormLayout(box)
         self.logCheck = QCheckBox('log scale')
@@ -1665,6 +1647,9 @@ class ComparePage(QWidget):
         addendumtip.tip(self.atlasCheck, 'Draw the ticked curves as the atlas\'s comparison view; untick for the '
                                          'plain overlay.', 'exp.ref.compare-atlas')
         self.tab.layout().itemAt(0).layout().insertWidget(3, self.atlasCheck)
+        import flowrow                   # the row wraps on a narrow page, so the Data dock can be wide (owner, 12-23)
+        self.tab.infoLabel.setWordWrap(True)
+        flowrow.wrap_row(self.tab.layout().itemAt(0).layout(), 'reflCompareControlsRow')
         self._plain_draw = self.tab.draw
         self.tab.draw = self.draw                     # the tab's own signals call it (relist, ticks, ratio)
         self.atlasCheck.toggled.connect(lambda *_: self.draw())

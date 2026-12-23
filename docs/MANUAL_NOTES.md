@@ -3356,3 +3356,16 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - Caveat: the range feeds no cut panel yet. Which panel each image's range feeds is decided with the owner, case by
   case (views.linecut: `LineCut.rangeChanged(lo, hi)`). The ImagePanel's band can now run along x as well as y
   (`ImagePanel.set_band(band, axis)`; a saved image draws it either way).
+
+## Experiment layout: the Data dock is the one selector (2026-12-23)
+- What it does: the owner's answer on the whole window (m882s): "Dock only, wider". The pages' Input boxes (Series,
+  Scans, the every-scan list with Use selected) are gone, and so is View › Every scan in Input; scans and series are
+  chosen in the Data dock only, which opens as wide as its longest scan line (at most 40 % of the window) so no line
+  is cut. View › Data dock shows or hides it. On GIXOS & diffuse, which has no routed series, the scans selected go
+  to GIXOS whatever series holds them. GIXOS and GISAXS keep a Background box: typed scans, or "Use the dock's
+  selection".
+- How: `expgui.window.ExperimentWindow.widen_dock`, `scans_chosen` (the GIXOS rule); `expgui.base.BackgroundBox`,
+  `set_dock_selection` / `dock_selection`. The preference `expgui_scan_selector` went; a file holding it still loads
+  (keys not in `lss_core.preferences.DEFAULTS` are passed over).
+- Caveat: Fluorescence's runs of MCA scans that no series took are chosen by selecting their scans in the dock while a
+  Fluorescence page is on show.
