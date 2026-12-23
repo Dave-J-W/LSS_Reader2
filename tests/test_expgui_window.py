@@ -267,3 +267,34 @@ def test_a_dotted_name_is_imported_when_needed(monkeypatch):
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', __name__)
     assert W.experiment_module('gid') is sys.modules[__name__]
     assert W.experiment_module('gisaxs') is None
+
+def test_the_tab_on_show_has_room_for_its_bold_title(qapp, recorder, dataset, tmp_path, registered):
+    """The tab on show is drawn bold (ngui.theme's sheet, font-weight 600); Qt sizes every tab by its bar's font, so
+    with a regular bar font the bold title was cut at both ends ("ʃession", "ʔatching", main man 2026-12-23 on
+    m882z). The bar's font is the bold one now, as ``theme.tab_sheet``'s: every bar's font is at least DemiBold (the
+    check that bites offscreen, whose fonts measure bold as regular), and every tab of every bar, put on show in turn,
+    fits its bold title (the check that bites on a real screen: "Session" needed 100 px in 97 before)."""
+    from PyQt5.QtGui import QFont, QFontMetrics
+    from PyQt5.QtWidgets import QTabWidget
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    try:
+        cut = []
+        for tw in [w.main] + [t for t in w.main.findChildren(QTabWidget)]:
+            bar = tw.tabBar()
+            if bar.font().weight() < QFont.DemiBold:
+                cut.append('%s: the bar\'s font is not bold (weight %d)' % (tw.objectName(), bar.font().weight()))
+            for i in range(bar.count()):
+                bar.setCurrentIndex(i)
+                qapp.processEvents()
+                f = QFont(bar.font())
+                f.setWeight(QFont.DemiBold)
+                text = bar.tabText(i).replace('&&', '&')
+                need = QFontMetrics(f).horizontalAdvance(text) + 2 * 12             # the sheet's 12 px padding
+                if not bar.tabIcon(i).isNull():
+                    need += bar.iconSize().width() + 4
+                if need > bar.tabRect(i).width():
+                    cut.append('%s: %s (%d px > %d)' % (tw.objectName(), text, need, bar.tabRect(i).width()))
+        assert cut == [], cut
+    finally:
+        w.close()
+    assert recorder.exceptions == []
