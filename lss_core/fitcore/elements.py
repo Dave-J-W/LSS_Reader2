@@ -3514,7 +3514,11 @@ def _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', bd=None, b
         off = hb if off is None else off + hb
     A = np.column_stack(cols)
     n_par = A.shape[1]
-    if not np.any(y):                                     # no count (#626): heights 0, each line's error one count
+    sg_ = np.asarray(sig, float) if sig is not None else np.zeros(len(y))
+    if not np.any(y) or not (np.any(y > 0) or np.any(np.isfinite(sg_) & (sg_ > 0))):
+        # no count (#626): heights 0, each line's error one count. Also where no channel has a count or a sigma, only
+        # the escape strip's residue (1e-8 of a count below zero on an empty element, card s123): the noise of
+        # neighbouring channels would make that residue the data, at chi2/dof 7e17 and an error 1e-18
         one = float(k) * (float(np.median(np.abs(np.diff(x)))) if len(x) > 1 else 1.0)
         coef, chi2 = np.zeros(n_par), 0.0
         err = np.zeros(n_par)
@@ -3642,6 +3646,8 @@ def _linear_point(k, d, els_k, opt, s):
             at_e.append(None)
             continue
         xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
+        if s.get('k_total') is not None and not np.any((ye > 0) & (se > 0)):   # no count, no sigma: the series'
+            ke = float(s['k_total']) * (f[e, k] if f is not None and np.isfinite(f[e, k]) else 1.0)   # (as the sum)
         tsum = float(yw.sum())
         share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
         fe_ = None if held_e is None else held_e[e][k]

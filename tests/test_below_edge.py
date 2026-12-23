@@ -135,6 +135,25 @@ def test_with_no_scatter_held_the_background_order_is_the_lowest_bic(scan, monke
         assert bic(r, 1 + 4) < bic(s, 1 + 2)                            # the line and 4 terms against 2
 
 
+def test_an_empty_element_below_the_edge_reads_no_line_at_one_counts_error(scan):
+    """An element with no count and no sigma at a point below the edge, only the escape strip's residue (a few
+    channels 1e-8 of a count below zero; card s123's census met one): the cheap fit reads no line, at chi2 0 and an
+    error of one count in the series' scale, not the residue's (chi2/dof 7e17, an error 1e-18)."""
+    spectra, total, beams, shapes = _first(scan)
+    spectra = [list(sp) for sp in spectra]
+    d = np.array(spectra[1][0], float)
+    d[:, 1:] = 0.0
+    i = int(np.argmin(np.abs(d[:, 0] - (LINE + 0.2))))
+    d[i:i + 2, 1] = -3.4e-8                                     # in the box
+    spectra[1][0] = d
+    fit = E.fit_elements(spectra, total, _options(beams, shapes))
+    r = fit.each[1][0]
+    assert 'the cheap model' in r.message and 'the guard' not in r.message, r.message
+    assert r.chi2_dof == 0.0 and r.peaks[0].area == 0.0
+    near = fit.each[1][1]                                       # the same element at a point with counts
+    assert 0.01 < r.peaks[0].area_err / near.peaks[0].area_err < 100, (r.peaks[0], near.peaks[0])
+
+
 def test_below_the_edge_the_guard_widens_and_never_refits(scan, monkeypatch):
     """Way out (a): every fit below the edge made degenerate, the scatter held: the guard widens each error to cover
     the line absent and never asks whether the held scatter is the cause (no refit)."""
