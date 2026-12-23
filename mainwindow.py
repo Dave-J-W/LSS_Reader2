@@ -543,8 +543,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 ('refAnalyzePushButton','Find the peak in the frames at the selected Qz and sum the ROI less its '
                                         'background: R and its error appear below.'),
                 ('refAcceptPushButton','Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data.'),
-                ('refAnalyzeAllPushButton','Analyze and Accept every Qz of the list in turn, from the first; select '
-                                           'the first Qz before pressing it.'),
+                ('refAnalyzeAllPushButton','Analyze and Accept every Qz of the list once, in turn from the first.'),
                 ('refQLineEdit','The Qz of the point analysed (1/\u00c5).'),
                 ('refRLineEdit','The reflectivity of the point analysed: the ROI\'s counts less its background.'),
                 ('refRErrLineEdit','The error of R.'),
