@@ -757,7 +757,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         with heartbeat.section('Open: Live at opening'):
             self.liveAtOpen()                     # #434: Live on by default
-        timeline=self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None)
+        timeline=self.timelineOnShow()
         if not timeline:                      # #743 step 4: the window's Experiment read ahead, off the window's
             try:                              # thread (the timeline on show reads it itself, just below)
                 self.specWarmStart()
@@ -1741,7 +1741,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         grown=[n for n in scannums if self.scanPoints.get(n) is not None and
                ((old_pts.get(n) is not None and self.scanPoints[n]>old_pts[n]) or n in grew)]
         self.checkStaleResults()
-        if (new or grown) and self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
+        if (new or grown) and self.timelineOnShow():
             # F83: the timeline on show follows the growing file; #477: once this tick is over (its reading runs on a
             # worker, and the window handles events meanwhile: not in the middle of this update)
             QTimer.singleShot(0,self.updateTimeline)
@@ -10115,6 +10115,27 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         tab.envComboBox.currentIndexChanged.connect(self.timelineEnvChanged)
         self.ui.PlotWidget.currentChanged.connect(self.timelineTabShown)
         tab.show_message('Open a SPEC file: its timeline is drawn here.')
+
+    def timelineOnShow(self):
+        """True while the Timeline tab is on show, or a follower of it (the Experiment layout's Session page)."""
+        tab=getattr(self,'timelineTab',None)
+        if tab is None:
+            return False
+        return self.ui.PlotWidget.currentWidget() is tab or any(f.isVisible() for f in tab.followers)
+
+    def timelineFollower(self,parent=None):
+        """The owner, 2026-12-23 ("Embed the Timeline"): this window's timeline on another page (the Experiment
+        layout's Session page), live. A TimelineTab that draws what the Timeline tab draws (TimelineTab.add_follower)
+        and has the timeline read when it is shown; None without a Timeline tab."""
+        from timelineview import TimelineTab
+        lead=getattr(self,'timelineTab',None)
+        if lead is None:
+            return None
+        tab=TimelineTab(parent)
+        tab.setObjectName('expSessionTimeline')
+        lead.add_follower(tab)
+        tab.shown.connect(lambda: QTimer.singleShot(0,self.updateTimeline))
+        return tab
 
     def timelineTabShown(self,*args):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
