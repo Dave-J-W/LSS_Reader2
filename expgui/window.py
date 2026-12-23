@@ -32,7 +32,7 @@ import logging
 import os
 import re
 
-from PyQt5.QtCore import Qt, QTimer, pyqtSlot
+from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
 from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
@@ -681,6 +681,9 @@ class ExperimentWindow(QMainWindow):
         its stages as sub-tabs (design A)."""
         main = QTabWidget()
         main.setObjectName('expMainTabs')
+        # the chips are drawn 12 px (theme.chip_icon): the bar's own icon size (28 px at 150 %) left each experiment's
+        # tab ~16 px of nothing, which the bold titles of the tab on show now need
+        main.setIconSize(QSize(12, 12))
         sess = self.sessionTabs = QTabWidget()
         sess.setObjectName('expSubTabs_session')
         sess.setDocumentMode(True)

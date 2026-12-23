@@ -295,6 +295,9 @@ def test_the_tab_on_show_has_room_for_its_bold_title(qapp, recorder, dataset, tm
                 if need > bar.tabRect(i).width():
                     cut.append('%s: %s (%d px > %d)' % (tw.objectName(), text, need, bar.tabRect(i).width()))
         assert cut == [], cut
+        # the 12 px chips get a 12 px icon slot: the bold titles' room comes out of it, so the bar does not grow
+        # (1185 px before, 1274 with bold bars alone, 1178 now on a 150 % screen: 'Alignment & beam' was cut)
+        assert (w.main.iconSize().width(), w.main.iconSize().height()) == (12, 12)
     finally:
         w.close()
     assert recorder.exceptions == []
