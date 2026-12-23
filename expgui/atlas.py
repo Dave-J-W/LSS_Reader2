@@ -560,8 +560,6 @@ def applied_out(result, atlas, J):
 BAND_ON_SHOW = '#2f6fdf'                   # the join on show's band on the patched curve, its edges and its label
 BAND_ACCEPTED = '#1b9e77'                  # an accepted join's band and chip
 BAND_OTHER = '#8c8c8c'                     # a join not yet accepted
-CURVE_STYLE = 'scans'                      # 'scans': each scan's stretch in its colour, named (proposed, m882t a2);
-#                                            'plain': the curve in one colour (m882t a1); the owner picks
 
 
 def band_of(atlas_joins, x):
@@ -577,25 +575,25 @@ def band_of(atlas_joins, x):
     return None if best is None else best[1]
 
 
-def draw_patched(fig, atlas, ref, index, accepted=(), labels=None, style=None):
+def draw_patched(fig, atlas, ref, index, accepted=(), labels=None):
     """The patched curve on ``fig`` with its joins worked into it (the owner, 2026-12-23: "I like the highlighting
     scheme for which join it is on the overall plot let's just amp it up, and make it more graphically integrated"):
 
     - every join's overlap banded: the join on show strong blue with its edges drawn and a label on the curve
       (``labels[index]``: its scans, the scale on scan b, its own factor); an accepted join green; the others grey;
     - a numbered chip over each band (✓ once accepted), which a click selects as the band does (``band_of``);
-    - ``style`` 'scans' (``CURVE_STYLE``): each scan's stretch in the colour the close-up gives it, named on the curve.
+    - each scan's stretch in the colour the close-up gives it, named on the curve (the owner, 2026-12-23, m882t a2
+      over a1, the curve in one colour); without an atlas that matches the curve, the curve in one colour.
 
     ``ref``: the curve's (N, ≥3) Qz, R, σ; ``atlas``: its atlas (joins, and each point's first scan). Returns the
     axes."""
-    style = style or CURVE_STYLE
     fig.clf()
     ax = fig.add_subplot(111)
     d = np.asarray(ref, float)
     q, r, s = d[:, 0], d[:, 1], d[:, 2]
     joins = list(atlas.joins) if atlas is not None else []
     order = list(atlas.order or []) if atlas is not None else []
-    per_scan = style == 'scans' and atlas is not None and len(atlas.qz) == len(q) and order
+    per_scan = atlas is not None and len(atlas.qz) == len(q) and order
     if per_scan:
         first = np.asarray(atlas.scan)
         for i, n in enumerate(order):
