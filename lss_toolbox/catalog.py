@@ -1882,6 +1882,13 @@ TOOLS = (
          committed=('ngui/inventory_text.py',), docs=('docs/gui/prototype.md',), data='synthetic',
          free='--check', free_help='--check: exit 1 if out of date; empty: rewrite ngui/inventory_text.py',
          inputs=('docs/gui/inventory',) + UI, repo_ok=False),
+    Tool('parity_table', 'Check the parity table of the two windows', 'gui', 'check',
+         'tests/tools/parity_table.py',
+         'Checks that docs/gui/parity.md, the table of where each old-window control lives in the Experiment '
+         'layout, is current.',
+         committed=('docs/gui/parity.md',), docs=('docs/gui/experiment_layout.md',), data='synthetic',
+         free='--check', free_help='--check: exit 1 if out of date; empty: rewrite docs/gui/parity.md',
+         inputs=('docs/gui/inventory', 'expgui/parity.py'), repo_ok=False),
 
     # ------------------------------------------------------------ made elsewhere
     Tool('absorber_answer_figures', 'Absorber steps and foils (hand-off 03 answer)', 'external', 'external',
