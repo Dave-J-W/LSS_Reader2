@@ -554,11 +554,100 @@ def applied_out(result, atlas, J):
     return sorted(out, key=lambda g: g[3])
 
 
-def draw_join(fig, atlas, J, out=(), gone=()):
+BAND_ON_SHOW = '#2f6fdf'                   # the join on show's band on the patched curve, its edges and its label
+BAND_ACCEPTED = '#1b9e77'                  # an accepted join's band and chip
+BAND_OTHER = '#8c8c8c'                     # a join not yet accepted
+CURVE_STYLE = 'scans'                      # 'scans': each scan's stretch in its colour, named (proposed, m882t a2);
+#                                            'plain': the curve in one colour (m882t a1); the owner picks
+
+
+def band_of(atlas_joins, x):
+    """The join whose band (its overlap, widened by a third of its width either side) holds Qz ``x``, the nearest
+    band's middle winning; None outside every band."""
+    best = None
+    for k, J in enumerate(atlas_joins):
+        w = max(J.q_hi - J.q_lo, 1e-4)
+        if J.q_lo - w / 3 <= x <= J.q_hi + w / 3:
+            d = abs(x - (J.q_lo + J.q_hi) / 2)
+            if best is None or d < best[0]:
+                best = (d, k)
+    return None if best is None else best[1]
+
+
+def draw_patched(fig, atlas, ref, index, accepted=(), labels=None, style=None):
+    """The patched curve on ``fig`` with its joins worked into it (the owner, 2026-12-23: "I like the highlighting
+    scheme for which join it is on the overall plot let's just amp it up, and make it more graphically integrated"):
+
+    - every join's overlap banded: the join on show strong blue with its edges drawn and a label on the curve
+      (``labels[index]``: its scans, the scale on scan b, its own factor); an accepted join green; the others grey;
+    - a numbered chip over each band (✓ once accepted), which a click selects as the band does (``band_of``);
+    - ``style`` 'scans' (``CURVE_STYLE``): each scan's stretch in the colour the close-up gives it, named on the curve.
+
+    ``ref``: the curve's (N, ≥3) Qz, R, σ; ``atlas``: its atlas (joins, and each point's first scan). Returns the
+    axes."""
+    style = style or CURVE_STYLE
+    fig.clf()
+    ax = fig.add_subplot(111)
+    d = np.asarray(ref, float)
+    q, r, s = d[:, 0], d[:, 1], d[:, 2]
+    joins = list(atlas.joins) if atlas is not None else []
+    order = list(atlas.order or []) if atlas is not None else []
+    per_scan = style == 'scans' and atlas is not None and len(atlas.qz) == len(q) and order
+    if per_scan:
+        first = np.asarray(atlas.scan)
+        for i, n in enumerate(order):
+            m = first == n
+            if not m.any():
+                continue
+            c = P.SCAN_COLOURS[i % 8]
+            V.points(ax, q[m], r[m], s[m], colour_=c, log=True, label='S# %s' % n)
+            k = np.nonzero(m)[0]
+            mid = k[len(k) // 2]
+            ax.annotate('S# %s' % n, (q[mid], r[mid]), xytext=(8, 6), textcoords='offset points', ha='left',
+                        va='bottom', fontsize=9, color=c, fontweight='bold')
+        other = ~np.isin(first, order)
+        if other.any():
+            V.points(ax, q[other], r[other], s[other], colour_=MUTED, log=True, label='no scan matched')
+    else:
+        V.points(ax, q, r, s, colour_=P.SCAN_COLOURS[0], log=True, label='R (patched)')
+    ax.set_yscale('log')
+    good = r > 0
+    if good.any():
+        ax.set_ylim(r[good].min() / 3, r[good].max() * 3)
+    span = (q.max() - q.min()) if len(q) else 1.0
+    for k, J in enumerate(joins):
+        on, acc = k == index, k in accepted
+        c = BAND_ON_SHOW if on else (BAND_ACCEPTED if acc else BAND_OTHER)
+        ax.axvspan(J.q_lo, J.q_hi, color=c, alpha=0.32 if on else (0.2 if acc else 0.1), lw=0, zorder=0)
+        mid = (J.q_lo + J.q_hi) / 2
+        if on:
+            for x in (J.q_lo, J.q_hi):
+                ax.axvline(x, color=c, lw=1.3, zorder=1)
+        ax.annotate(('✓ %d' if acc and not on else '%d') % (k + 1), (mid, 1.0), xycoords=('data', 'axes fraction'),
+                    xytext=(0, 3), textcoords='offset points', ha='center', va='bottom', fontsize=9,
+                    fontweight='bold', color='white' if (on or acc) else '#333333', annotation_clip=False,
+                    bbox=dict(boxstyle='round,pad=0.25', fc=c if (on or acc) else 'white', ec=c, lw=1.2))
+        if on and labels and k < len(labels) and len(q):
+            y = float(np.exp(np.interp(mid, q, np.log(np.where(r > 0, r, np.nan))))) if good.any() else 1.0
+            right = (mid - q.min()) > 0.6 * span
+            ax.annotate(labels[k], (mid, y), xytext=(-70 if right else 70, 45), textcoords='offset points',
+                        ha='right' if right else 'left', va='bottom', fontsize=9, color='#14306b',
+                        bbox=dict(boxstyle='round,pad=0.4', fc='white', ec=c, lw=1.4),
+                        arrowprops=dict(arrowstyle='->', color=c, lw=1.4), zorder=5)
+    ax.set_xlabel('Qz (1/Å)')
+    ax.set_ylabel('R (patched)')
+    if per_scan:
+        for t in V.legend(ax, loc='upper right').get_texts():
+            t.set_fontsize(8)
+    return ax
+
+
+def draw_join(fig, atlas, J, out=(), gone=(), info=()):
     """Join ``J``'s close-up on ``fig``: scan a, scan b as measured (open) and × its scale (filled), the points left
     out (``out``: (side, k)) as ghosts in their place (faded, hollow: the owner, 2026-12-23, "ghost points for those
     excluded"), and the points an applied drop took out (``gone``: applied_out's rows) as ghosts too; the joint fit,
-    the overlap shaded; the residuals in σ below."""
+    the overlap shaded; ``info`` (lines: the overlap, the join's factor, the scale on scan b, the fit, what is left
+    out) in a box at the lower left; the residuals in σ below."""
     fig.clf()
     ax, axr = fig.subplots(2, 1, sharex=True, gridspec_kw=dict(height_ratios=[3, 1]))
     f = join_scale(J)
@@ -595,7 +684,10 @@ def draw_join(fig, atlas, J, out=(), gone=()):
     if J.fit_q is not None:
         V.fit_line(ax, J.fit_q, J.fit_r, colour_='#111111', ls='-', label='joint fit (order %s, %s either side)' % (
             J.order, J.n_ext))
-    ax.axvspan(J.q_lo, J.q_hi, color='#b0b0b0', alpha=0.2, lw=0)
+    ax.axvspan(J.q_lo, J.q_hi, color=BAND_ON_SHOW, alpha=0.14, lw=0)
+    if info:
+        ax.text(0.015, 0.03, '\n'.join(info), transform=ax.transAxes, ha='left', va='bottom', fontsize=8,
+                color='#222222', bbox=dict(boxstyle='round,pad=0.35', fc='white', ec='#999999', alpha=0.92), zorder=6)
     ax.set_yscale('log')
     ax.set_ylabel('R (scan a\'s scale)')
     ax.set_title('join %d: S# %s → S# %s' % (J.join + 1, J.scan_a, J.scan_b), fontsize=8)

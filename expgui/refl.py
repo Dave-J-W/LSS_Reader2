@@ -36,7 +36,8 @@ from PyQt5.QtCore import QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont
 from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                              QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                             QRadioButton, QSlider, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                             QRadioButton, QSlider, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                             QWidget)
 
 from . import base
 # the shared machinery (expgui/base.py), importable from here as before: the tests and atlas.py use these names
@@ -472,6 +473,11 @@ JOIN_ON_SHOW = '#dbe8fb'                   # the join being worked on: its row a
 JOIN_ACCEPTED = '#d8efdc'                  # a join accepted (Apply, or Next past it): light green (the owner, #882)
 PENDING_OUT = 'left out (on Apply)'                 # "in the fit" of a point unticked, not yet applied (main man)
 APPLIED_OUT = '✗'                                   # "in the fit" of a point an applied drop took out
+def scale_text(f):
+    """A scale (value, error) as '0.00148 ± 0.63 %'."""
+    return '%.4g ± %.2f %%' % (f[0], 100 * f[1] / f[0] if f[0] else float('nan'))
+
+
 PICK_PX = 7                                # a click on the join's close-up takes the nearest point this close (px)
 TIE_PX = 3                                 # points this much farther than the nearest count as tied (px)
 
@@ -482,14 +488,23 @@ class PatchingPage(_ReflPage):
     list. Here's how: Each join gets highlighted in the list, and then after it is accepted its color changes. Put the
     two figures side by side on top and one wide list below").
 
-    - On top, side by side: the patched curve with each join's overlap shaded (the join on show darker), and the join
-      on show's close-up (``expgui.atlas.draw_join``: the two scans, the joint fit, the points left out, the
-      residuals).
-    - Below, one wide list (``joinTree``): a row per join (its scans, overlap, its own factor, the step against the
-      foils, the flags), with its overlap's points under it, each with an in/out tick. The join on show is
-      highlighted and opened; a join accepted (Apply, or Next past it) turns green. A click on another join goes to
-      it.
-    - Then the scale on scan b (all joins up to this one: as reduced, the joint fit alone, the foils' ratio) and Back,
+    Then (the owner, on the first whole screen: "numeric details on every single point are in a subtab in a nice
+    table. I like the highlighting scheme for which join it is on the overall plot let's just amp it up, and make it
+    more graphically integrated. The idea is to have larger figures with more annotations and put the text table on
+    the other tab"):
+
+    - A heading: the join on show, its scale and its fit.
+    - Sub-tab Figures, the figures given the room, side by side: the patched curve with the joins worked into it
+      (``expgui.atlas.draw_patched``: the join on show banded and labelled, accepted ones green with a ✓ chip; a click
+      on a band or chip goes to that join), and the join on show's close-up (``expgui.atlas.draw_join``: the two
+      scans, the joint fit, the points left out as ghosts, a box of its numbers, the residuals). A click on a point of
+      the close-up leaves it out or puts it back.
+    - Sub-tab Numbers: one table (``joinTree``) of every point of every join, a row per join (its scans, overlap, its
+      own factor, the step against the foils, the flags) with its points under it. The join on show is highlighted
+      and its points have in/out ticks; a join accepted (Apply, or Next past it) turns green. A click on another join
+      goes to it.
+    - Under both: the scale on scan b (all joins up to this one: as reduced, the joint fit alone, the foils' ratio)
+      and Back,
       Discard, Restore, Apply, Next. Moving to another join with changes not applied applies them first; the join
       then opens from the new reduction. A click on a join's band in Reduce & fit's atlas opens this page at it."""
 
@@ -520,13 +535,6 @@ class PatchingPage(_ReflPage):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        top = QSplitter(Qt.Horizontal)
-        c1, self.figP, self.canP = figure_card('The patched curve, its joins shaded (the one on show darker)')
-        c2, self.figC, self.canC = figure_card('The join on show: the two scans, the joint fit, the residuals')
-        top.addWidget(c1)
-        top.addWidget(c2)
-        top.setChildrenCollapsible(False)
-        rv.addWidget(top, 3)
         head = QHBoxLayout()
         self.title = QLabel('')
         self.title.setObjectName('reflJoinProcessTitle')
@@ -538,6 +546,18 @@ class PatchingPage(_ReflPage):
         self.steps.setToolTip('The joins in order: the one on show in bold, a tick where it was accepted')
         head.addWidget(self.steps)
         rv.addLayout(head)
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName('reflPatchTabs')
+        figs = QSplitter(Qt.Horizontal)
+        figs.setObjectName('reflPatchFigures')
+        c1, self.figP, self.canP = figure_card('The patched curve: the join on show banded and labelled, accepted joins '
+                                               'green (✓); click a band to go to its join', height=380)
+        c2, self.figC, self.canC = figure_card('The join on show: the two scans, the joint fit, the points left out '
+                                               '(click a point), the residuals', height=380)
+        figs.addWidget(c1)
+        figs.addWidget(c2)
+        figs.setChildrenCollapsible(False)
+        self.tabs.addTab(figs, 'Figures')
         self.joinTree = QTreeWidget()
         self.joinTree.setObjectName('reflJoinTree')
         self.joinTree.setHeaderLabels(['in', 'scan', 'Qz', 'R (b × scale)', 'σ (b × scale)', 'residual (σ)',
@@ -553,7 +573,10 @@ class PatchingPage(_ReflPage):
         addendumtip.tip(self.joinTree, 'Every join with its overlap\'s points: the join on show highlighted, a join '
                                        'turns green once accepted; untick a point to leave it out.',
                         'exp.ref.join-table')
-        rv.addWidget(self.joinTree, 3)
+        self.tabs.addTab(self.joinTree, 'Numbers')
+        self.tabs.setTabToolTip(0, 'The patched curve and the join on show, large; click a band or a point')
+        self.tabs.setTabToolTip(1, 'Every point of every join in one table, with the join on show\'s in/out ticks')
+        rv.addWidget(self.tabs, 1)
         self.scaleBox = QGroupBox('')
         self.scaleBox.setObjectName('reflJoinScaleBox')
         sv = QVBoxLayout(self.scaleBox)
@@ -601,6 +624,8 @@ class PatchingPage(_ReflPage):
         self.applyButton.clicked.connect(self.apply)
         self.restoreButton.clicked.connect(self.restore)
         self.canC.mpl_connect('button_press_event', self.closeup_clicked)
+        self.canP.mpl_connect('button_press_event', self.curve_clicked)
+        self.canP.setToolTip('Click a join\'s band, or its number over the plot, to go to that join')
         self.canC.setToolTip('Click a point of the overlap to leave it out (it stays as a ghost) or to put it back')
         self.joinTree.itemChanged.connect(self.tick_changed)
         self.joinTree.itemClicked.connect(self.item_clicked)
@@ -773,7 +798,7 @@ class PatchingPage(_ReflPage):
                     for c in range(len(cells)):
                         it.setBackground(c, QBrush(QColor(colour)))
                 top.addChild(it)
-            top.setExpanded(on)
+            top.setExpanded(True)                          # every point of every join (the owner: "every single point")
         for c in range(1, t.columnCount()):
             t.resizeColumnToContents(c)
         t.blockSignals(False)
@@ -956,26 +981,66 @@ class PatchingPage(_ReflPage):
         self._enable(False)
 
     # ---- the figures
+    def band_label(self, k, J):
+        """The words on the patched curve at the join on show: its scans, the scale on scan b, its own factor."""
+        from . import atlas as A
+        f = J.fitted or J.factor
+        lines = ['join %d: S# %s → S# %s' % (k + 1, J.scan_a, J.scan_b)]
+        if f:
+            lines.append('scale on S# %s: %s' % (J.scan_b, scale_text(f)))
+        cs = self.model.checks
+        if k < len(cs):
+            lines.append('factor (this join) %.4f ± %.2f %%' % (math.exp(cs[k].delta), 100 * cs[k].err))
+        if k in self.accepted:
+            lines.append('✓ accepted')
+        return '\n'.join(lines)
+
+    def closeup_info(self, J):
+        """The close-up's box: the join's own factor, the scale on scan b, the joint fit, what is left out."""
+        from . import atlas as A
+        lines = ['overlap Qz %.4f–%.4f' % (J.q_lo, J.q_hi)]
+        cs, k = self.model.checks, self.index
+        if k < len(cs):
+            lines.append('factor (this join) %.4f ± %.2f %%' % (math.exp(cs[k].delta), 100 * cs[k].err))
+        f = J.fitted or J.factor
+        if f:
+            lines.append('scale on S# %s: %s' % (J.scan_b, scale_text(f)))
+        if J.fit_q is not None:
+            fit = 'joint fit order %s, %s either side' % (J.order, J.n_ext)
+            if getattr(J, 'p', None) is not None:
+                fit += ', χ² p %.2f' % J.p
+            lines.append(fit)
+        n_out, n_gone = len(self.out()), len(self.gone())
+        if n_out or n_gone:
+            lines.append('left out: %d waiting for Apply, %d applied' % (n_out, n_gone))
+        return lines
+
     def draw_patched(self):
-        """The patched curve R against Qz, each join's overlap shaded and numbered (the join on show darker)."""
+        """The patched curve with the joins worked into it (``expgui.atlas.draw_patched``)."""
+        from . import atlas as A
         fig = self.figP
-        fig.clf()
-        ax = fig.add_subplot(111)
         r, joins = self.model.result, self.joins()
         if r is None:
-            message_on(ax, 'Reducing…' if self.model.running else 'Choose a series: it is reduced at once')
+            fig.clf()
+            message_on(fig.add_subplot(111), 'Reducing…' if self.model.running else
+                       'Choose a series: it is reduced at once')
             self.canP.draw_idle()
             return
-        d = np.asarray(r.ref, float)
-        ax.errorbar(d[:, 0], d[:, 1], d[:, 2], fmt='o', ms=2.5, lw=0.7, color='#2f6fdf')
-        for k, J in enumerate(joins):
-            ax.axvspan(J.q_lo, J.q_hi, color='#d95f02', alpha=0.4 if k == self.index else 0.12, lw=0)
-            ax.annotate(str(k + 1), ((J.q_lo + J.q_hi) / 2, 1.0), xycoords=('data', 'axes fraction'),
-                        ha='center', va='top', fontsize=7, color='#a04000')
-        ax.set_yscale('log')
-        ax.set_xlabel('Qz (1/Å)')
-        ax.set_ylabel('R (patched)')
+        labels = [self.band_label(k, J) for k, J in enumerate(joins)]
+        A.draw_patched(fig, self.shownAtlas if self.shownAtlas is not None else self.model.atlas,
+                       np.asarray(r.ref, float), self.index, self.accepted, labels)
         self.canP.draw_idle()
+
+    def curve_clicked(self, event):
+        """A click on the patched curve: on a join's band, or its number over the plot, that join on show."""
+        from . import atlas as A
+        axes = self.figP.axes
+        if not axes or event.x is None or not self.joins():
+            return
+        x, _y = axes[0].transData.inverted().transform((event.x, event.y))
+        k = A.band_of(self.joins(), x)
+        if k is not None:
+            self.go(k)
 
     def draw_closeup(self):
         from . import atlas as A
@@ -984,7 +1049,8 @@ class PatchingPage(_ReflPage):
             self.figC.clf()
             message_on(self.figC.add_subplot(111), 'No join on show')
         else:
-            A.draw_join(self.figC, self.model.atlas, joins[self.index], self.out(), self.gone())
+            J = joins[self.index]
+            A.draw_join(self.figC, self.model.atlas, J, self.out(), self.gone(), self.closeup_info(J))
         self.canC.draw_idle()
 
 

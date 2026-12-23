@@ -86,7 +86,9 @@ def pages(qapp, tmp_path):
 
 @needs_nx
 def test_each_part_sits_where_the_owner_puts_it(pages, recorder):
-    """m882a, then the owner's layout of 2026-12-23: the two figures side by side on top, one wide list below."""
+    """m882a, then the owner's layouts of 2026-12-23: the two figures side by side; then "numeric details on every
+    single point are in a subtab in a nice table ... larger figures with more annotations and put the text table on
+    the other tab": sub-tabs Figures and Numbers, the heading above them, the scale and the buttons below them."""
     m, patching, reduce = pages
     from PyQt5.QtWidgets import QWidget
     for name in ('reflJoinTree', 'reflMethodComboBox', 'reflBetweenScansCheckBox', 'reflJoinNextPushButton',
@@ -100,9 +102,70 @@ def test_each_part_sits_where_the_owner_puts_it(pages, recorder):
     t = patching.joinTree
     assert t.topLevelItemCount() == 3 == len(m.atlas.joins)                    # NX scans 6-9: three joins
     assert patching.figP.axes and len(patching.figC.axes) == 2                 # the curve; the close-up, residuals
+    tabs = patching.tabs
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ['Figures', 'Numbers'] and tabs.currentIndex() == 0
+    assert tabs.widget(1) is t                                                 # the table on its own tab
     c1, c2 = patching.canP.parentWidget(), patching.canC.parentWidget()
+    assert tabs.widget(0).isAncestorOf(c1) and tabs.widget(0).isAncestorOf(c2)
     assert abs(c1.mapTo(patching, c1.rect().topLeft()).y() - c2.mapTo(patching, c2.rect().topLeft()).y()) < 5
-    assert t.mapTo(patching, t.rect().topLeft()).y() > c1.mapTo(patching, c1.rect().bottomLeft()).y()
+    assert patching.canP.height() >= 380                                       # the figures given the room
+
+    def y(w):
+        return w.mapTo(patching, w.rect().topLeft()).y()
+    assert y(patching.title) < y(tabs) < y(patching.scaleBox) < y(patching.applyButton)  # outside both tabs
+    for i in range(tabs.count()):
+        assert all(tabs.widget(i).isAncestorOf(w) is False for w in (patching.title, patching.scaleBox,
+                                                                       patching.applyButton))
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_joins_are_worked_into_the_patched_curve_and_a_click_on_a_band_goes_there(pages, qapp, recorder):
+    """The owner, 2026-12-23: "I like the highlighting scheme for which join it is on the overall plot let's just amp
+    it up, and make it more graphically integrated". The join on show is banded strong blue, edged and labelled on the
+    curve (its scans, the scale on scan b, its own factor); an accepted join is green with a ✓ chip; each scan's
+    stretch is drawn in its colour and named; a click on a band, or its chip over the plot, goes to that join. The
+    close-up carries a box of the join's numbers."""
+    from types import SimpleNamespace
+    from matplotlib.colors import to_hex
+    from expgui import atlas as A
+    m, patching, reduce = pages
+
+    def texts():
+        return [t.get_text() for t in patching.figP.axes[0].texts]
+
+    def bands():
+        ax = patching.figP.axes[0]
+        return [(to_hex(p.get_facecolor()), round(p.get_alpha(), 2)) for p in ax.patches]
+
+    assert bands()[0] == (A.BAND_ON_SHOW, 0.32) and bands()[1][0] == A.BAND_OTHER
+    label = next(t for t in texts() if t.startswith('join 1: S# 6 → S# 7'))
+    assert 'scale on S# 7: ' in label and 'factor (this join) ' in label
+    assert {'S# 6', 'S# 7', 'S# 8', 'S# 9'} <= set(texts())                   # each scan named on the curve
+    assert ['1', '2', '3'] == [t for t in texts() if t in ('1', '2', '3')]   # a chip over each band
+    patching.nextButton.click()                                                # join 1 accepted
+    qapp.processEvents()
+    assert bands()[0] == (A.BAND_ACCEPTED, 0.2) and bands()[1] == (A.BAND_ON_SHOW, 0.32)
+    assert '✓ 1' in texts() and any(t.startswith('join 2: S# 7 → S# 8') for t in texts())
+    box = '\n'.join(t.get_text() for t in patching.figC.axes[0].texts)
+    assert 'factor (this join) 0.0645' in box and 'scale on S# 8: 0.00148' in box and 'overlap Qz 0.0900' in box
+    ax = patching.figP.axes[0]
+    J = m.atlas.joins[2]
+    x, yy = ax.transData.transform(((J.q_lo + J.q_hi) / 2, 1e-5))
+    patching.curve_clicked(SimpleNamespace(inaxes=ax, x=x, y=yy, button=1))   # a click on join 3's band
+    qapp.processEvents()
+    assert patching.index == 2
+    patching.canP.draw()
+    ax = patching.figP.axes[0]                                                 # redrawn: its axes anew
+    top = ax.transAxes.transform((0, 1))[1] + 8                                # the chip over join 1, above the axes
+    x1 = ax.transData.transform(((m.atlas.joins[0].q_lo + m.atlas.joins[0].q_hi) / 2, 1.0))[0]
+    patching.curve_clicked(SimpleNamespace(inaxes=None, x=x1, y=top, button=1))
+    assert patching.index == 0
+    patching.canP.draw()
+    ax = patching.figP.axes[0]
+    patching.curve_clicked(SimpleNamespace(inaxes=ax, x=ax.transData.transform((0.4, 1e-6))[0], y=yy, button=1))
+    assert patching.index == 0                                                 # off every band: nothing
+    assert A.band_of(m.atlas.joins, 0.4) is None
     assert recorder.exceptions == []
 
 
@@ -164,7 +227,7 @@ def test_the_joins_are_worked_through_one_at_a_time_in_one_list(pages, qapp, rec
     on a join's row goes to it."""
     m, patching, reduce = pages
     t = patching.joinTree
-    assert patching.index == 0 and t.topLevelItem(0).isExpanded() and not t.topLevelItem(1).isExpanded()
+    assert patching.index == 0 and all(t.topLevelItem(i).isExpanded() for i in range(3))   # every point of every join
     assert _colour(t.topLevelItem(0)) == R.JOIN_ON_SHOW and _colour(t.topLevelItem(1)) is None
     assert patching.title.text().startswith('Join 1 of 3: S# 6 → S# 7')
     assert not patching.backButton.isEnabled() and patching.nextButton.isEnabled()
