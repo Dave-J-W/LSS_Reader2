@@ -612,6 +612,19 @@ def figure_card(caption, height=200):
     return card, fig, canvas
 
 
+def line_cut(card, target, names, units, axis='y', name='lineCut', parent=None):
+    """The shared line-cut range on a card's 2-D image (views.linecut; the owner, 2026-12-23, #679: every 2-D image
+    has a band dragged on it and its range typed beside it, kept in step): the entry under the card's caption.
+    ``target``: the card's matplotlib canvas (then ``attach(ax)`` after each drawing of the image, None while it
+    shows a message) or its ImagePanel. Its ``rangeChanged(lo, hi)`` feeds no cut panel yet: which one each image
+    feeds is decided case by case."""
+    from views.linecut import LineCut
+    make = LineCut.for_axes if hasattr(target, 'figure') else LineCut.for_panel
+    lc = make(target, names, units, axis, name, parent)
+    card.layout().insertWidget(1, lc.widget)
+    return lc
+
+
 def message_on(ax, text):
     ax.clear()
     ax.set_axis_off()

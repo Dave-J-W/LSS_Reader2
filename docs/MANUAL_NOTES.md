@@ -3342,3 +3342,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   `MainWindow.timelineFollower` builds it for `expgui.window.ExperimentWindow`, and `MainWindow.timelineOnShow` reads
   the timeline when either is on show.
 - Caveat: opened alone (python -m expgui), the page has no main window to follow and keeps its illustration.
+
+## Experiment layout: a line-cut range on every 2-D image (2026-12-23, #679)
+- What it does: the owner's rule of 2026-12-23 ("2d images all should have a line cut drag select and range text
+  entry that updates along with the drag select"). Under each 2-D image, "Line cut in [axis ▾] [from – to]": the
+  axis the band spans, and its range in that axis's units (2θ or β in degrees, pixels, Qxy or Qz). A left-drag across
+  the image sets the band and the text; typing the range ("0.1 – 0.2", also "0.1-0.2", "0.1:0.2", "0.1 to 0.2")
+  sets the band. Both are clamped to the image's span on that axis; a typed range wholly outside it is refused and
+  shown in red. A plain click leaves the band as it was; on a log axis the band's edges sit at the values typed.
+- Where: Reflectivity › Raw data (the frame) and the atlas's ROI close-up; GID › Raw data (the frame fixed in 2θ);
+  GISAXS › Raw data (the frame). The GID map, the GISAXS q map and the GIOXS mean frame keep the band they already
+  had, with its typed fields, which feeds their cuts.
+- Caveat: the range feeds no cut panel yet. Which panel each image's range feeds is decided with the owner, case by
+  case (views.linecut: `LineCut.rangeChanged(lo, hi)`). The ImagePanel's band can now run along x as well as y
+  (`ImagePanel.set_band(band, axis)`; a saved image draws it either way).

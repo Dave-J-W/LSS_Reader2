@@ -257,6 +257,9 @@ class AtlasWidget(QWidget):
         self.roiImage.setMinimumSize(240, 160)
         self.roiImage.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         v.addWidget(self.roiImage, 2)
+        from views.linecut import LineCut           # the owner's 2026-12-23 rule (#679): every 2-D image has one
+        self.lineCut = LineCut.for_panel(self.roiImage, ('column', 'row'), ('px', 'px'), 'y', 'reflAtlasRoiCut', self)
+        v.addWidget(self.lineCut.widget)
         rfig = Figure(figsize=(3, 2.5))
         self.roiCanvas = FigureCanvasQTAgg(rfig)
         self.roiCanvas.setObjectName('reflAtlasRoiCanvas')
