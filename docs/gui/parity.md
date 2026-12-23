@@ -140,8 +140,8 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refpatchsamescan.dropLineEdit` | 0 | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.nextPushButton` | Next>> | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.plotWidget` |  | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
-| `refpatch` | Dialog | Dialog (Reflectivity Patch) | hosted | `reflJoinTree`, `reflJoinProcessTitle` — Patching: the joins worked through in the page (the dialog replaced, #882) |
-| `refpatch.Label` | Reflectivity Patch between Scans 6 and 7 | Dialog (Reflectivity Patch) | hosted | `reflJoinProcessTitle` — the join on show's line on Patching |
+| `refpatch` | Dialog | Dialog (Reflectivity Patch) | hosted | `reflJoinTree`, `reflPatchingPage` — Patching: the joins worked through in the page (the dialog replaced, #882) |
+| `refpatch.Label` | Reflectivity Patch between Scans 6 and 7 | Dialog (Reflectivity Patch) | hosted | `reflPatchingPage` — the join on show's label on the patched curve and the numbers box of its close-up on Patching |
 | `refpatch.plotWidget` |  | Dialog (Reflectivity Patch) | hosted | `reflPatchingPage` — the join on show's close-up with the residuals on Patching |
 | `refpatch.dropPushButton` | Drop | Dialog (Reflectivity Patch) | hosted | `reflJoinApplyPushButton` — Apply on Patching leaves the unticked points out |
 | `refpatch.restoreAllPushButton` | Restore all | Dialog (Reflectivity Patch), right of the drop field | hosted | `reflJoinRestorePushButton` — Restore this join's drops on Patching |

@@ -129,7 +129,7 @@ def test_a_click_on_a_join_opens_it_on_patching(page, patching, qapp, recorder):
     w.picked(SimpleNamespace(artist=span))
     qapp.processEvents()
     assert asked == [1] and patching.index == 1
-    assert patching.title.text().startswith('Join 2 of 3: S# 7 → S# 8')
+    assert '\n'.join(t.get_text() for t in patching.figC.axes[0].texts).startswith('join 2 of 3: S# 7 → S# 8')
     assert not hasattr(w, '_dialog') or w._dialog is None
     assert recorder.exceptions == []
 
@@ -148,7 +148,7 @@ def _untick(patching, side, k):
 def test_a_point_left_out_on_patching_reduces_again_and_restore_brings_it_back(page, patching, qapp, recorder):
     m = page.model
     assert patching.index == 0
-    assert '2 either side' in patching.title.text()                      # shown, not edited (owner)
+    assert '2 either side' in '\n'.join(t.get_text() for t in patching.figC.axes[0].texts)   # shown, not edited
     _untick(patching, 'b', 0)
     assert patching.dropped() == [0]
     before = m.last_saved

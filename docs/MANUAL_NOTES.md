@@ -3369,3 +3369,13 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   (keys not in `lss_core.preferences.DEFAULTS` are passed over).
 - Caveat: Fluorescence's runs of MCA scans that no series took are chosen by selecting their scans in the dock while a
   Fluorescence page is on show.
+
+## Experiment layout: Patching's settings in a strip, no heading over the joins (2026-12-23)
+- What it does: the owner's pick m882v a1: Patching has no left column; the patch method, the between-scan tick,
+  Reduce as settings change, Reduce and Save sit in a slim strip above the sub-tabs, the summary and the last drop's
+  effect under them, so the figures get the window's width. Then "remove redundant titling of which join it is, you
+  can let the annotation on graph carry the purpose": the heading line and the close-up's title went; the close-up's
+  numbers box now carries the join, its overlap, its factor, the scale on scan b and its source, the joint fit, a
+  possible damage, the flags and the foils' step. The step marker (1 ✓ · 2 · 3) sits beside the sub-tabs.
+- How: `expgui.refl.PatchingPage` (`strip`, `closeup_info`), `ResultBox(strip=True)`, `expgui.atlas.join_notes`.
+- Caveat: the other pages keep their left column (without Input) until each gets its own strip, with a mockup.

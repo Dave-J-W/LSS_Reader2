@@ -338,11 +338,17 @@ class ResultBox(QGroupBox):
     objectNames, 'Patch' makes Patching's. ``export``: the page's Export (Reduce & fit's only: write-outs move to
     File › Export…, #795)."""
 
-    def __init__(self, model, prefix='', export=None):
-        super().__init__('Result')
+    def __init__(self, model, prefix='', export=None, strip=False):
+        super().__init__('' if strip else 'Result')
         self.model = model
+        self.strip_form = strip
         name = lambda s: 'refl%s%s' % (prefix, s)          # noqa: E731
-        v = QVBoxLayout(self)
+        if strip:                        # Patching's strip (m882v a1): one row, no frame; status and dropEffect are
+            self.setFlat(True)           # the page's to place
+            self.setStyleSheet('QGroupBox { border: 0; margin: 0; padding: 0; }')
+        v = QHBoxLayout(self) if strip else QVBoxLayout(self)
+        if strip:
+            v.setContentsMargins(0, 0, 0, 0)
         self.autoCheck = QCheckBox('Reduce as settings change')
         self.autoCheck.setObjectName(name('AutoReduceCheckBox'))
         self.autoCheck.setChecked(model.auto_reduce)
@@ -376,13 +382,15 @@ class ResultBox(QGroupBox):
         self.status.setObjectName(name('StatusLabel'))
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        v.addWidget(self.status)
+        if not strip:
+            v.addWidget(self.status)
         self.dropEffect = QLabel('')        # what the join dialog's last drop changed (the owner, 2026-12-23)
         self.dropEffect.setObjectName(name('DropEffectLabel'))
         self.dropEffect.setWordWrap(True)
         self.dropEffect.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.dropEffect.setToolTip('What the last Apply of a join\'s dropped points changed in the curve')
-        v.addWidget(self.dropEffect)
+        if not strip:
+            v.addWidget(self.dropEffect)
         model.busy.connect(lambda text: self.status.setText(text))
 
     def follow_auto(self, on):
@@ -415,6 +423,8 @@ class ResultBox(QGroupBox):
         addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'ref.save')
         self.reduceButton.setEnabled(bool(m.scans))
         self.dropEffect.setText(update_drop_effect(m))
+        if self.strip_form:                                # the strip keeps no empty line
+            self.dropEffect.setVisible(bool(self.dropEffect.text()))
 
 
 CELL_JOIN = Qt.UserRole + 50              # a row of Patching's list: its join; column 1 of a point: (side, k)
@@ -480,7 +490,9 @@ class PatchingPage(_ReflPage):
     more graphically integrated. The idea is to have larger figures with more annotations and put the text table on
     the other tab"):
 
-    - A heading: the join on show, its scale and its fit.
+    - A slim strip of the settings (the owner, m882v a1): the patch method, the between-scan tick, Reduce as
+      settings change, Reduce, Save, the summary; no heading names the join (the owner: "let the annotation on
+      graph carry the purpose"); the step marker beside the sub-tabs.
     - Sub-tab Figures, the figures given the room, side by side: the patched curve with the joins worked into it
       (``expgui.atlas.draw_patched``: the join on show banded and labelled, accepted ones green with a ✓ chip; a click
       on a band or chip goes to that join), and the join on show's close-up (``expgui.atlas.draw_join``: the two
@@ -507,32 +519,41 @@ class PatchingPage(_ReflPage):
         self.known = None                # the join on show's scale from the foils, or None
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
-        scroll, lv = left_column('Reflectivity · Patching',
-                                 'Join the scans into one curve and check each join: the patch of '
-                                 'Experiment.reflectivity, the code of the reader\'s Ref Patch and of scripts')
-        lv.addWidget(self._patch_box())
-        self.resultBox = ResultBox(model, 'Patch')
-        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
-            setattr(self, k, getattr(self.resultBox, k))
-        lv.addWidget(self.resultBox)
-        lv.addStretch(1)
-        h.addWidget(scroll)
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        head = QHBoxLayout()
-        self.title = QLabel('')
-        self.title.setObjectName('reflJoinProcessTitle')
-        self.title.setStyleSheet('font-weight: 600;')
-        self.title.setWordWrap(True)
-        head.addWidget(self.title, 1)
+        # the settings in a slim strip above the figures (the owner, 2026-12-23, m882v a1), the figures the width
+        self.strip = QFrame()
+        self.strip.setObjectName('reflPatchStrip')
+        self.strip.setFrameShape(QFrame.StyledPanel)
+        sv = QVBoxLayout(self.strip)
+        sv.setContentsMargins(6, 3, 6, 3)
+        row = QHBoxLayout()
+        sv.addLayout(row)
+        head = QLabel('<b>Patch</b>')
+        head.setToolTip('Join the scans into one curve and check each join: the patch of Experiment.reflectivity, '
+                        'the code of the reader\'s Ref Patch and of scripts')
+        row.addWidget(head)
+        self._patch_widgets()
+        row.addWidget(self.methodCombo)
+        row.addWidget(self.betweenCheck)
+        self.resultBox = ResultBox(model, 'Patch', strip=True)
+        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
+            setattr(self, k, getattr(self.resultBox, k))
+        row.addSpacing(12)
+        row.addWidget(self.resultBox)
+        sv.addWidget(self.status)
+        sv.addWidget(self.dropEffect)
+        rv.addWidget(self.strip)
+        import flowrow                   # the strip wraps on a narrow window, so the Data dock can stay wide
+        flowrow.wrap_row(row, 'reflPatchStripRow')
         self.steps = QLabel('')
         self.steps.setObjectName('reflJoinProcessSteps')
         self.steps.setToolTip('The joins in order: the one on show in bold, a tick where it was accepted')
-        head.addWidget(self.steps)
-        rv.addLayout(head)
+        self.steps.setContentsMargins(0, 0, 8, 0)
         self.tabs = QTabWidget()
         self.tabs.setObjectName('reflPatchTabs')
+        self.tabs.setCornerWidget(self.steps, Qt.TopRightCorner)   # the one progress cue, beside the sub-tabs
         figs = QSplitter(Qt.Horizontal)
         figs.setObjectName('reflPatchFigures')
         c1, self.figP, self.canP = figure_card('The patched curve: the join on show banded and labelled, accepted joins '
@@ -620,9 +641,8 @@ class PatchingPage(_ReflPage):
         self._follow(model)
         self.show_result()
 
-    def _patch_box(self):
-        box = QGroupBox('Patch')
-        f = QFormLayout(box)
+    def _patch_widgets(self):
+        """The patch method and the between-scan tick, for the strip."""
         st = self.model.settings
         self.methodCombo = QComboBox()
         self.methodCombo.setObjectName('reflMethodComboBox')
@@ -633,16 +653,13 @@ class PatchingPage(_ReflPage):
             self.methodCombo.setCurrentIndex(k)
         addendumtip.tip(self.methodCombo, 'How each join\'s factor is fitted: the joint fit of both scans, or the '
                                           'legacy interpolated ratio.', 'prefs.patch-method')
-        f.addRow('Patch', self.methodCombo)
         self.betweenCheck = QCheckBox('between-scan step error (joint fit)')
         self.betweenCheck.setObjectName('reflBetweenScansCheckBox')
         self.betweenCheck.setChecked(bool(st['between_scans']))
         addendumtip.tip(self.betweenCheck, 'An extra step error at each join for what changes between the two scans.',
                         'prefs.patch-between-scans')
-        f.addRow(self.betweenCheck)
         self.methodCombo.currentIndexChanged.connect(self.settings_changed)
         self.betweenCheck.toggled.connect(self.settings_changed)
-        return box
 
     def read_settings(self):
         st = self.model.settings
@@ -667,7 +684,7 @@ class PatchingPage(_ReflPage):
         """After the model changed: while a reduction runs, wait; a new atlas, the list made again and the join waited
         for (or the one on show) opened from it; the same atlas, the list and its ticks stay."""
         if self.model.running:
-            self.title.setText('Reducing…')
+            self.steps.setText('Reducing…')
             self._enable(False)
             return
         a = self.model.atlas
@@ -702,9 +719,6 @@ class PatchingPage(_ReflPage):
             self.choices[key].setText(text)
             self.choices[key].setEnabled(enabled)
         self.choices['default'].setChecked(True)
-        said = A.join_summary(J)
-        self.title.setText('Join %d of %d: S# %s → S# %s, Qz %.4f–%.4f. %s.' % (
-            k + 1, len(joins), J.scan_a, J.scan_b, J.q_lo, J.q_hi, said[:1].upper() + said[1:]))
         self.steps.setText(' · '.join(('<b>%d</b>' if i == k else '%d') % (i + 1) +
                                       (' ✓' if i in self.accepted else '') for i in range(len(joins))))
         self.draw_patched()
@@ -955,8 +969,7 @@ class PatchingPage(_ReflPage):
         self.joinTree.clear()
         self.shownAtlas = None
         self.rows = []
-        self.title.setText(text)
-        self.steps.setText('')
+        self.steps.setText(text)
         self.scaleBox.setTitle('')
         for rb in self.choices.values():
             rb.setText('')
@@ -981,20 +994,16 @@ class PatchingPage(_ReflPage):
         return '\n'.join(lines)
 
     def closeup_info(self, J):
-        """The close-up's box: the join's own factor, the scale on scan b, the joint fit, what is left out."""
+        """The close-up's box: the join and its overlap, its own factor, then what the heading said before it went
+        (``expgui.atlas.join_notes``: the scale on scan b, the joint fit, damage, flags, the foils' step), and what is
+        left out."""
         from . import atlas as A
-        lines = ['overlap Qz %.4f–%.4f' % (J.q_lo, J.q_hi)]
+        lines = ['join %d of %d: S# %s → S# %s, overlap Qz %.4f–%.4f' % (
+            self.index + 1, len(self.joins()), J.scan_a, J.scan_b, J.q_lo, J.q_hi)]
         cs, k = self.model.checks, self.index
         if k < len(cs):
             lines.append('factor (this join) %.4f ± %.2f %%' % (math.exp(cs[k].delta), 100 * cs[k].err))
-        f = J.fitted or J.factor
-        if f:
-            lines.append('scale on S# %s: %s' % (J.scan_b, scale_text(f)))
-        if J.fit_q is not None:
-            fit = 'joint fit order %s, %s either side' % (J.order, J.n_ext)
-            if getattr(J, 'p', None) is not None:
-                fit += ', χ² p %.2f' % J.p
-            lines.append(fit)
+        lines += A.join_notes(J)
         n_out, n_gone = len(self.out()), len(self.gone())
         if n_out or n_gone:
             lines.append('left out: %d waiting for Apply, %d applied' % (n_out, n_gone))

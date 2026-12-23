@@ -112,10 +112,18 @@ def test_each_part_sits_where_the_owner_puts_it(pages, recorder):
 
     def y(w):
         return w.mapTo(patching, w.rect().topLeft()).y()
-    assert y(patching.title) < y(tabs) < y(patching.scaleBox) < y(patching.applyButton)  # outside both tabs
+    assert y(patching.strip) < y(tabs) < y(patching.scaleBox) < y(patching.applyButton)  # outside both tabs
     for i in range(tabs.count()):
-        assert all(tabs.widget(i).isAncestorOf(w) is False for w in (patching.title, patching.scaleBox,
+        assert all(tabs.widget(i).isAncestorOf(w) is False for w in (patching.strip, patching.scaleBox,
                                                                        patching.applyButton))
+    # m882v a1 (the owner, 2026-12-23): the settings in a slim strip above the figures, no left column
+    from PyQt5.QtWidgets import QScrollArea
+    assert patching.findChild(QScrollArea) is None
+    for w in (patching.methodCombo, patching.betweenCheck, patching.autoCheck, patching.reduceButton,
+              patching.saveButton, patching.status):
+        assert patching.strip.isAncestorOf(w), w.objectName()
+    assert patching.strip.height() < 120                                        # slim: one row and the summary
+    assert tabs.cornerWidget() is patching.steps                                # the step marker beside the tabs
     assert recorder.exceptions == []
 
 
@@ -170,6 +178,26 @@ def test_the_joins_are_worked_into_the_patched_curve_and_a_click_on_a_band_goes_
 
 
 @needs_nx
+def test_no_heading_names_the_join_the_graphs_annotations_carry_it(pages, recorder):
+    """The owner, 2026-12-23: "remove redundant titling of which join it is, you can let the annotation on graph
+    carry the purpose". No heading line and no close-up title; what only the heading said (the scale's source, the
+    joint fit, the flags, the foils' step) is in the close-up's box. NX join 2: the slit moved, the foils -1.7 %."""
+    from PyQt5.QtWidgets import QWidget
+    m, patching, reduce = pages
+    patching.go(1)
+    assert patching.findChild(QWidget, 'reflJoinProcessTitle') is None and not hasattr(patching, 'title')
+    assert patching.figC.axes[0].get_title() == ''
+    box = _box(patching)
+    assert box.startswith('join 2 of 3: S# 7 → S# 8, overlap Qz 0.0900–0.1000')
+    for words in ('factor (this join) 0.0645', 'scale on S# 8: 0.00148139 ± 0.63 % (fit)',
+                  'joint fit order 4, 2 either side, χ² p', 'slit moved (S1)', 'step -1.7 % (z -1.5)'):
+        assert words in box, (words, box)
+    assert any(t.get_text().startswith('join 2: S# 7 → S# 8') for t in patching.figP.axes[0].texts)   # on the curve
+    assert '<b>2</b>' in patching.steps.text() and patching.steps.text().count('·') == 2
+    assert recorder.exceptions == []
+
+
+@needs_nx
 def test_the_labels_tell_this_joins_factor_from_the_scale_on_scan_b(pages, recorder):
     """The owner, 2026-12-23: "fix labels": the join's own factor (0.0645 at join 2) and the scale on scan b, the
     product of all joins up to it (0.00148), no longer both say "factor"."""
@@ -215,6 +243,11 @@ def _untick(patching, side, k):
     raise AssertionError('no row %s %d' % (side, k))
 
 
+def _box(patching):
+    """The text of the close-up's numbers box (and any other text drawn on its axes)."""
+    return '\n'.join(t.get_text() for t in patching.figC.axes[0].texts)
+
+
 def _colour(item):
     return item.background(0).color().name() if item.background(0).style() else None
 
@@ -228,7 +261,7 @@ def test_the_joins_are_worked_through_one_at_a_time_in_one_list(pages, qapp, rec
     t = patching.joinTree
     assert patching.index == 0 and all(t.topLevelItem(i).isExpanded() for i in range(3))   # every point of every join
     assert _colour(t.topLevelItem(0)) == R.JOIN_ON_SHOW and _colour(t.topLevelItem(1)) is None
-    assert patching.title.text().startswith('Join 1 of 3: S# 6 → S# 7')
+    assert _box(patching).startswith('join 1 of 3: S# 6 → S# 7')
     assert not patching.backButton.isEnabled() and patching.nextButton.isEnabled()
     patching.nextButton.click()                                # nothing changed: accepted, on at once
     assert patching.index == 1 and m.settings['drops'] is None
@@ -239,7 +272,7 @@ def test_the_joins_are_worked_through_one_at_a_time_in_one_list(pages, qapp, rec
     patching.nextButton.click()                                # a change: applied first, join 3 once reduced
     _settle(qapp, m)
     assert m.settings['drops'] == {1: [[1]]} and m.current()
-    assert patching.index == 2 and patching.title.text().startswith('Join 3 of 3')
+    assert patching.index == 2 and _box(patching).startswith('join 3 of 3')
     assert _colour(t.topLevelItem(1)) == R.JOIN_ACCEPTED and _colour(t.topLevelItem(2)) == R.JOIN_ON_SHOW
     assert reduce.dropEffect.text().startswith('Join 2: left out S# 8')
     patching.backButton.click()
