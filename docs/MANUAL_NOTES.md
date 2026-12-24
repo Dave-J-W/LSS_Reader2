@@ -3447,3 +3447,21 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   profiles and the cut) and GISAXS (the map) pass it on.
 - Caveat: at the defaults nothing is passed and every recipe keeps its text; the monitor badge on every page comes
   with the badges (gap 4f). Refinements of each experiment's own model are a separate to-do.
+
+## Experiment layout: the status-bar badges, a core set on every page then the page's own (2026-12-24)
+- What it does: the owner's choice on #679 idea 2 (mockup m679e): a core set on every page, the normalisation and
+  every number-changing setting all experiments share, then each page's own badges as m679e2 drew them; the e2
+  answer on the Errors pane put the monitor's error model in the core set. Core: the norm badge ("/ Monc / gain",
+  "/ Monc", "/ Monc Photons", "raw counts") and "monitor σ 0.04 %" (the Session page shows the monitor's only).
+  Then the page's own, such as Reflectivity's error model, patch method and between-scan step, GID's response,
+  distance and relax, Fluorescence's weights, preset and per-element fits. Orange when not the default; a badge
+  whose setting is off by default shows only when on. A click shows the control on its page (every tab on the way
+  put on show) and flashes it; the error badges open the Errors pane; one with no control in the layout says so in
+  the status bar. Preferences' State badges (on, when not default, off) applies. The open file's name sits at the
+  status bar's right (the old SpecFile label).
+- How: `expgui/badges.py` (`page_badges`: `norm_badge`, `monitor_badge`, `shared_keys`, the per-experiment `OWN`
+  lists; `BadgeBar`; `flash`), `ExperimentWindow.build_badges`, `update_badges`, `badge_clicked`.
+- Caveat: no key is in every experiment's settings today, so `shared_keys` adds nothing; a key added to all of them
+  later gets a core badge. The normalisation is fixed by the recipes except Alignment's (gap `normalisation` in
+  the parity table). The window-wide Live and read-only badges of m679e2 wait for their own gaps (`live`,
+  `write-access`).

@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 184 |
-| gap | 409 |
+| hosted | 190 |
+| gap | 403 |
 | to File › Export… | 29 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,10 +24,10 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| preferences | 31 | the Preferences dialog |
+| preferences | 32 | the Preferences dialog |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
-| badges | 12 | gap 4f: the status-bar badges, a core set on every page then each page's own (#679 idea 2) |
+| normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
 | gid-classic | 37 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
@@ -42,7 +42,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | burn | 36 | the old burn-test dock's controls that the Dynamics pages lack |
 | frames | 9 | the old left panel's frame list under the scan list (frames with S#, F#, Qz; Select All, Sum All, outlier rejection) and its background list (scale factor, ignore negative, removing single frames) |
 | files | 20 | plain text files from disk: the old Plot and 2D_Plot tabs (Session, Files in the layout plan) |
-| scan-plot | 4 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
+| scan-plot | 5 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
 | roi-manual | 10 | hand analysis of one Qz point: Analyze, Accept, a typed ROI centre, the search window, comments, the point lists |
 | bad-pixels | 4 | typed ROI and whole-frame bad-pixel factors, and the list of corrected pixels |
 | subphase | 3 | the old Reflectivity bottom row: the subphase for Qc, the Qoff mode, R_F with resolution |
@@ -119,7 +119,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `prefMcaPymcaEachCheckBox` | PyMca beside: each spectrum alone | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
 | `prefMcaFitRecommendedCheckBox` | Choose the fit method from the conditions (experimental) | Preferences > Reduction options | hosted | `fluoRecommendedCheckBox` — From the conditions box of Fluorescence > Reduce & fit |
 | `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | gap | badges — no state badges to show or hide |
+| `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | gap | preferences — no Preferences in the layout yet; its badges follow this one |
 | `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
 | `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox` — between-scan step error box of Reflectivity > Patching |
 | `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
@@ -412,7 +412,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
-| `specFileLabel` | SpecFile: <name> | Left panel | gap | badges — the open file name only shows in a passing status message |
+| `specFileLabel` | SpecFile: <name> | Left panel | hosted | `expSpecFileLabel` — the open file's name at the status bar's right |
 | `speUpSpeFilePushButton` | Update Specfile | Left panel | hosted | `expReloadAction` — File > Reload reads the new scans |
 | `liveCheckBox` | Live | Left panel | gap | live — the layout does not watch the file for new scans; Reload only |
 | `scansLineEdit` | Scans: | Left panel | hosted | `expScanListWidget` — the Data dock's scan list, the one selector (the owner, 2026-12-23: "Dock only, wider"): scans are chosen there, not typed |
@@ -547,20 +547,20 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `errorModel_sigma_dark` | Dark sigma | Errors pane | hosted | `expErrorsMonitor_sigma_dark` — the monitor's dark sigma, shared |
 | `errorModel_g` | Quanta per count g | Errors pane | hosted | `expErrorsMonitor_g` — the monitor's g, every experiment's |
 | `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | hosted | `expErrorsDescribe` — the model in words, under the Errors pane |
-| `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | gap | badges — no error model badge |
-| `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | gap | badges — no normalisation badge |
-| `normMenu` |  | Status bar, from the norm badge | gap | badges — no normalisation badge menu |
-| `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | gap | badges — no normalisation badge menu |
-| `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | gap | badges — no normalisation badge menu |
-| `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | gap | badges — no normalisation badge menu |
-| `normSpecAction` | Normalize | Norm badge menu > SpecPlot | gap | badges — no normalisation badge menu |
-| `normPerSecondAction` | per s | Norm badge menu > SpecPlot | gap | badges — no normalisation badge menu |
-| `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | gap | badges — no patch method badge |
+| `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | hosted | `expBadgeBar` — the page's error model badge, and the shared monitor's on every page; a click opens the Errors pane |
+| `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | hosted | `expBadgeBar` — the norm badge, a core badge on every experiment's page |
+| `normMenu` |  | Status bar, from the norm badge | gap | normalisation — the norm badge names the normalisation; the layout has no menu to set it |
+| `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's monitor row only; the other recipes fix Monc |
+| `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's per-photon tick only; the other recipes fix Monc |
+| `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's gain tick only; the other recipes fix the gain |
+| `normSpecAction` | Normalize | Norm badge menu > SpecPlot | hosted | `alignMonitorComboBox` — the monitor choice of Alignment divides y by a monitor |
+| `normPerSecondAction` | per s | Norm badge menu > SpecPlot | gap | scan-plot — no counts-per-second tick |
+| `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | hosted | `expBadgeBar` — Reflectivity's patch badge; a click shows its control |
 | `readOnlyLightLabel` | read-only | Status bar, right of the state badges | gap | write-access — no read-only light for the workbook |
 | `worksheetDock` | GID patching worksheet | Main window, right of the tab area, tabbed with the fit options | gap | patching — no GID patching worksheet |
 | `cutfitDock` | Peak fit options | Main window, right of the tab area, tabbed with the others | gap | peak-fit — no peak fit options dock |
 | `mcafitDock` | Fluorescence line fit options | Main window, right of the tab area, tabbed with the others | gap | mca-fit-options — no line fit options dock |
-| `statusBar` |  | Bottom of the window | gap | badges — the layout's status bar holds no state badges or live notices |
+| `statusBar` |  | Bottom of the window | hosted | `expBadgeBar`, `expMessagesToolButton` — the badges and Messages; live notices come with Live |
 
 ## pilatus
 

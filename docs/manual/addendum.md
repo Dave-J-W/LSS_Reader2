@@ -294,6 +294,41 @@ Shows or hides the Errors pane, in the dock across the bottom of the window. It 
 
 Shows the Messages pane. While a warning is unread, a red dot and the latest warning stand beside it (its whole text in the tooltip); the button marks them read.
 
+<a id="exp.badges.norm"></a>
+### Normalisation badge (status bar)
+<!-- key: exp.badges.norm; controls: expBadgeBar -->
+*Experiment layout › the status bar, right*
+
+What the reductions of the page on show divide by: "/ Monc / gain" (Monc with the gain correction), "/ Monc", "/ Monc Photons" (per incident photon) or "raw counts". It is one of the core badges every experiment's page shows (the owner, 2026-12-23, on #679 idea 2). Alignment's comes from its monitor row, which a click shows; the other experiments' are fixed by their recipes for now, and the tooltip says so. Orange when not the default.
+
+<a id="exp.badges.monitor"></a>
+### Monitor badge (status bar)
+<!-- key: exp.badges.monitor; controls: expBadge_monitor -->
+*Experiment layout › the status bar, right*
+
+The monitor's error model, "monitor σ 0.04 %" at the default: one setting for every experiment (the Errors pane's lower frame), so it is a core badge on every page, the Session's too. A click opens the Errors pane. Orange when not the default.
+
+<a id="exp.badges.errors"></a>
+### Error model badge (status bar)
+<!-- key: exp.badges.errors; controls: expBadgeBar -->
+*Experiment layout › the status bar, right*
+
+The error model of the experiment on show: "default errors", "budget errors" or "legacy errors", each experiment its own (the Errors pane's upper part). A click opens the Errors pane. Orange when not the default.
+
+<a id="exp.badges.page"></a>
+### A page's own badges (status bar)
+<!-- key: exp.badges.page; controls: expBadgeBar -->
+*Experiment layout › the status bar, right*
+
+After the core badges, the settings of the experiment on show that change its numbers, as mockup m679e2 drew them: Reflectivity's patch method, between-scan step, a divisor, typed join factors, dropped points, Qoff, the low-Qz slit and the ROI bad-pixel pass; GID's response, distance and relax; Fluorescence's weights, line-fit preset and per-element fits; GIXOS's background and averaging; GISAXS's background, pinhole box and typed geometry. Display-only settings (the log scale) get none. A setting away from its default is drawn orange; a badge whose setting is off by default shows only when it is on. A click shows the control on its page and flashes it; a setting the layout has no control for yet (Fluorescence's weights and preset come from the main window's Fit setup) is said in the status bar. Preferences' State badges (on, when not default, off) applies, as in the old GUI.
+
+<a id="exp.badges.file"></a>
+### SPEC file name (status bar)
+<!-- key: exp.badges.file; controls: expSpecFileLabel -->
+*Experiment layout › the status bar, right*
+
+The name of the SPEC file open in the layout, as the old GUI's SpecFile label.
+
 <a id="exp.session.dynamics-together"></a>
 ### Dynamics together (Session)
 <!-- key: exp.session.dynamics-together; controls: expDynamicsTogetherNote -->
