@@ -406,7 +406,9 @@ chain on the series' sum before anything else, calling Fit lines' functions (``f
   (rung 0);
 - the Si escape fitted on the sum ('fit', 'auto') as Fit lines fits it;
 - Fit lines' series fit (``peaks.fit_series``), the check that its line can be the element's (``credible_line``,
-  #259) and, where its width was fitted, the line test (``line_delta_chi2`` above ``LINE_DELTA_CHI2``, the owner's
+  #259) and is not another element's line, or the scatter peak, that the sum shows (``other_element_line``, #762, the
+  owner's choice of 2026-12-24; a refused line falls back at the asked energy, never at the line found) and, where
+  its width was fitted, the line test (``line_delta_chi2`` above ``LINE_DELTA_CHI2``, the owner's
   rule of 2026-12-04);
 - where the sum's line is refused or there is none, Fit lines' fallback (``_fallback_fits``, ``fallback``): the line
   at the detector's width at the asked energy, its core the user's (``fallback_core`` 'preset', the default since the
@@ -2661,12 +2663,16 @@ def _line_test(spectra, total, opt, measured=None):
     refused, found_at, delta = '', None, None
     if each and j is not None and opt.line_test == 'on':        # 'nocheck': Fit lines' credible=False
         refused = _fl.credible_line(ref, j, centre, level, rate_mcps=rate_w)     # width law C: the law's width
-        if not refused and not o.fwhm and centre is not None and o1.x_range:
+        other = '' if refused else _fl.other_element_line(ref, j, centre, data, beam, level, opt.family or opt.target,
+                                                          rate_mcps=rate_w)   # #762, the owner 2026-12-24 (card s126)
+        if other:                                                # another element's line or the scatter: refused,
+            refused = other                                      # and the fallback never runs at it (no found_at)
+        elif not refused and not o.fwhm and centre is not None and o1.x_range:
             fw = detector_fwhm(centre, level, rate_mcps=rate_w)
             delta = _fl.line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
             if not delta > _fl.LINE_DELTA_CHI2:                  # the owner's rule (#441, #446)
                 refused = _fl.line_test_refusal(ref, j, fw, delta, centre)
-        if refused:
+        if refused and not other:
             found_at = float(ref.peaks[j].centre)
     used = bool(each) and j is not None and not refused
     asked = centre is not None and bool(o1.x_range)

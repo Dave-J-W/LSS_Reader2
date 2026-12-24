@@ -3417,3 +3417,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - How: `ExperimentWindow.build_tabs` (was `set_hierarchy`), `dynamics_together_page`; `layout.experiments_with`
   removed.
 - Caveat: docs/gui/experiment_layout.md keeps design B's section and screenshot as the record of what was tried.
+
+## Fit lines: another element's line is not the line asked for (2026-12-24, #762)
+- What it does: the owner's choice of 2026-12-24 on #762 ("Fix the line test, then ship"). Fit lines' sum test
+  (and every per-element and series fit, one engine) refuses the line found in the sum when another element's line
+  lies as near it as the energy asked for does (or within a quarter of the detector's width), and the sum shows that
+  element: another of its lines stands at 5 sigma or more as a peak, at the height the line table gives it to within
+  a factor 2. The scatter peak at the beam energy and the Compton peak count the same way. Mn Kbeta (from a 55Fe
+  source, or Mn in the sample) then no longer passes as Fe Kalpha or Dy Lalpha, nor Fe Kbeta as Er Lalpha. A refused
+  line falls back as any other (at the energy asked for, at the detector's width), so a number still comes out, and
+  the fallback's note names the element and the line that showed it.
+- How: `fluorescence.other_element_line` and `band_net`, called by `elements._line_test` after `credible_line`;
+  `OTHER_PART`, `OTHER_APART`, `OTHER_REL`, `OTHER_SIGMA`, `OTHER_RATIO`, `OTHER_SCATTER`.
+  `tests/test_line_test_other_element.py` (synthetic spectra; a series without a beam energy refuses nothing).
+- Caveat: a near line alone is not enough, since a Dy sample with no Mn would lose its line to Mn Kbeta half the
+  time; the evidence test decides. Two families whose lines coincide can still name the wrong one in the note (the
+  refusal is the same). A wide hump nearer the line asked for than any other element's line still passes.

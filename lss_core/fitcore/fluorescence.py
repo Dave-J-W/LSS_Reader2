@@ -472,6 +472,140 @@ def credible_line(ref, j, centre, noise_kev=0.12, rate_mcps=0.0):
     return ''
 
 
+# The line test's other elements (the owner's choice of 2026-12-24 on LSS_Reader2 #762, "Fix the line test, then ship",
+# after card s126: with #762's start, Fit lines' sum found the box's real peak and passed it as the line asked for,
+# Mn Kβ as Fe Kα or Dy Lα and Fe Kβ as Er Lα, a false detection at 130 errors). The sum's line is refused where another
+# element's group lies nearer it than the line asked for, or within OTHER_PART detector widths of it (two lines that
+# close cannot be told apart by their centres: Mn Kβ1 and Dy Lα1 are 0.005 keV apart, and an energy scale can read
+# 0.04 keV off, card s126), and the series' sum shows that element: another of its groups, at least OTHER_REL of
+# the matched one's intensity and more than OTHER_APART widths from the sum's line, stands at OTHER_SIGMA or more on the
+# sum as a peak (``band_net``: not a stronger line's flank), with its ratio to the line within 1/OTHER_RATIO
+# to OTHER_RATIO times the table's (card s99's flag; the upper bound waived under the scatter peak, which adds counts
+# there). Without that evidence a near group is not enough: a Dy sample with no Mn would lose its line to Mn Kβ half the
+# time. The beam's own peaks count the same way: the scatter peak at the beam energy and the Compton peak (at 90
+# degrees), where the sum shows them at OTHER_SIGMA. Where several near families are shown, the words name the one whose
+# ratio is nearest the table's; the refusal is the same either way, but two families' coinciding lines can still name
+# the wrong one (card s126: Eu's Lγ2,3 at 7.79 keV can read as Er's Lβ1). A refused line falls back as any other,
+# never at the line the sum found.
+OTHER_PART = 0.25
+OTHER_APART = 1.5
+OTHER_REL = 0.25
+OTHER_SIGMA = 5.0
+OTHER_RATIO = 2.0
+OTHER_SCATTER = 2.0     # detector widths: from this far below the Compton peak to this far above the beam, the scatter
+
+
+def _groups_at(key, beam_kev, noise_kev, rate_mcps=0.0):
+    """The family ``key``'s lines under a ``beam_kev`` beam (``family_rows``), gathered into the groups the detector
+    cannot part (a line within half a detector width of the one before joins its group, as the per-element fit's
+    family groups): [(its strongest line's name, the intensity-weighted keV, the summed intensity)]."""
+    rows = sorted(family_rows(key, beam_kev), key=lambda r: r[1])
+    groups = []
+    for nm, e, i in rows:
+        if groups and e - groups[-1][-1][1] <= 0.5 * detector_fwhm(e, noise_kev, rate_mcps=rate_mcps):
+            groups[-1].append((nm, e, i))
+        else:
+            groups.append([(nm, e, i)])
+    out = []
+    for g in groups:
+        tot = sum(i for _, _, i in g)
+        if tot > 0:
+            out.append((max(g, key=lambda r: r[2])[0], sum(e * i for _, e, i in g) / tot, tot))
+    return out
+
+
+def band_net(x, y, var, e, w):
+    """(net counts, how many sigma they stand, whether ``e`` is a peak) of the spectrum (``x``, ``y``, variance
+    ``var``) in one width ``w`` about ``e``, less the mean of the bands 1 to 1.5 widths either side (card s99's "seen").
+    A peak: the strongest channel within 1.5 widths of ``e`` (a 5-channel mean) lies within half a width of it; a group
+    on a far stronger line's flank has that line's top nearer the edge of its bands. (0, 0, False) where a band falls
+    outside ``x`` or holds no channel."""
+    x, y, var = np.asarray(x, float), np.asarray(y, float), np.asarray(var, float)
+    if e - 1.5 * w < np.nanmin(x) or e + 1.5 * w > np.nanmax(x):
+        return 0.0, 0.0, False
+    m = (x >= e - w / 2) & (x <= e + w / 2)
+    ml = (x >= e - 1.5 * w) & (x < e - w)
+    mh = (x > e + w) & (x <= e + 1.5 * w)
+    if not (m.any() and ml.any() and mh.any()):
+        return 0.0, 0.0, False
+    val = float(y[m].sum() - 0.5 * (y[ml].mean() + y[mh].mean()) * m.sum())
+    near = (x >= e - 1.5 * w) & (x <= e + 1.5 * w)
+    smooth = np.convolve(np.nan_to_num(y), np.ones(5) / 5.0, 'same')
+    top = abs(float(x[near][int(np.argmax(smooth[near]))]) - e) <= w / 2
+    return val, val / float(np.sqrt(max(var[m].sum(), 1e-300))), bool(top)
+
+
+def other_element_line(ref, j, centre, data, beam_kev, noise_kev=0.12, family=None, rate_mcps=0.0):
+    """'' when no other element explains line ``j`` of the sum's fit ``ref``, else why it is another element's line or
+    the scatter peak (module notes at ``OTHER_PART``; the owner's choice of 2026-12-24 on #762). ``centre``: the line
+    asked for (keV); ``data``: the series' spectra, (n, 3) arrays (x, y, sigma) on one axis, read as their sum;
+    ``beam_kev``: the beam (keV), without which nothing is refused (the line table needs it); ``family``: the asked
+    line's family, never counted as another element (None: ``guess_family``; where that finds none, a family with a
+    group within ``FAMILY_GUESS_KEV`` of the asked energy is taken for the asked line's own). ``noise_kev`` and
+    ``rate_mcps``: the detector's width, as ``credible_line`` takes it."""
+    if centre is None or not beam_kev or j is None or not data:
+        return ''
+    c = float(ref.peaks[j].centre)
+    beam = float(beam_kev)
+    x = np.asarray(data[0], float)[:, 0]
+    y, v = np.zeros(len(x)), np.zeros(len(x))
+    for d in data:
+        d = np.asarray(d, float)
+        if len(d) != len(x):
+            continue
+        y += np.nan_to_num(d[:, 1])
+        v += np.nan_to_num(d[:, 2]) ** 2
+
+    def fw(e):
+        return detector_fwhm(e, noise_kev, rate_mcps=rate_mcps)
+
+    def net(e):
+        return band_net(x, y, v, e, fw(e))
+
+    reach = max(abs(c - float(centre)), OTHER_PART * fw(c))
+    for name, e in (('the scatter peak at the beam energy', beam), ('the Compton peak (at 90 degrees)',
+                                                                    compton_kev(beam))):
+        _, sig_e, top_e = net(e)
+        if abs(c - e) < reach and sig_e >= OTHER_SIGMA and top_e:
+            return ('the line found in the sum is at %.3f keV, %.3f keV from the %.3f keV asked for and %.3f keV from '
+                    '%s (%.3f keV): it is the scatter, not the element\'s line'
+                    % (c, abs(c - float(centre)), float(centre), abs(c - e), name, e))
+    own = family or guess_family(float(centre), beam)
+    peak = net(c)[0]
+    if not peak > 0:
+        return ''
+    scatter_lo, scatter_hi = compton_kev(beam) - OTHER_SCATTER * fw(beam), beam + OTHER_SCATTER * fw(beam)
+    near = []
+    family_lines('Ca K', beam)                    # loads the table
+    for key in sorted(_FAMILY_LINES):
+        if key == own:
+            continue
+        groups = _groups_at(key, beam, noise_kev, rate_mcps)
+        if own is None and any(abs(e - float(centre)) <= FAMILY_GUESS_KEV for _, e, _ in groups):
+            continue                              # perhaps the asked line's own family: never counted against it
+        for g in groups:
+            if abs(c - g[1]) < reach:
+                near.append((abs(c - g[1]), key, g, groups))
+    seen = []                                     # every near group whose family the sum shows; the words name the
+    for dist, key, g, groups in near:             # one whose showing group's ratio is nearest the table's
+        shows = [h for h in groups if h is not g and h[2] >= OTHER_REL * g[2] and abs(h[1] - c) > OTHER_APART * fw(c)]
+        for h in shows:
+            val, sig, top = net(h[1])
+            rel = h[2] / g[2]
+            ratio = val / peak
+            under = scatter_lo <= h[1] <= scatter_hi
+            if sig >= OTHER_SIGMA and top and rel / OTHER_RATIO <= ratio and (under or ratio <= OTHER_RATIO * rel):
+                seen.append((abs(np.log(ratio / rel)), dist, key, g, h, sig, ratio, rel))
+    if not seen:
+        return ''
+    _, dist, key, g, h, sig, ratio, rel = min(seen, key=lambda t: (t[0], t[1], t[2]))
+    el = key.split()[0]
+    return ('the line found in the sum is at %.3f keV, %.3f keV from the %.3f keV asked for and %.3f keV from %s %s '
+            '(%.3f keV), and the sum shows %s: its %s at %.3f keV stands at %.0f sigma, %.2g x the line\'s counts (the '
+            'table: %.2g x): it is %s\'s line, not the element\'s line'
+            % (c, abs(c - float(centre)), float(centre), dist, el, g[0], g[1], el, h[0], h[1], sig, ratio, rel, el))
+
+
 FAMILY_LINES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'family_lines.json')
 _FAMILY_LINES = {}
 _FAMILY_LINES_LOCK = threading.Lock()   # fits run on several threads at once (#398)
@@ -653,7 +787,9 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     ``docs/notes/2026-12-02-escape-fit-and-limits.md``).
 
     ``credible`` (default): do not use the sum's shape when the line found in
-    the sum cannot be the element's (``credible_line``, #259), nor, where its
+    the sum cannot be the element's (``credible_line``, #259) or is another
+    element's line, or the scatter peak, that the sum shows
+    (``other_element_line``, #762, the owner's choice of 2026-12-24), nor, where its
     width was fitted and a line energy and a box are given, when its χ² is
     lower than the detector-width fit's (a Gaussian at the detector's width at
     the asked energy) by no more than ``LINE_DELTA_CHI2`` (``line_delta_chi2``;
