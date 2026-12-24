@@ -30,7 +30,6 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
     'prefs-follow': (
         'preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in '
         'the old GUI'),
-    'help': 'the Help menu: documentation and About',
     'normalisation': (
         "each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its "
         'recipe fixes it today; the norm badge names it'),
@@ -673,8 +672,8 @@ ROWS = {
     'menuTools': ('hosted', ['expToolsMenu'], 'the layout\'s Tools menu: the catalogue, Studies and Compress frames'),
     'actionToolsWindow': ('hosted', ['actionToolsWindow'], 'Tools › All tools… of the layout'),
     'menuHelp': ('hosted', ['expHelpMenu'], 'the layout has its own Help menu'),
-    'actionDocumentation': ('gap', ['help'], 'Help holds only the Addendum, no Documentation'),
-    'actionAbout': ('gap', ['help'], 'no About'),
+    'actionDocumentation': ('hosted', ['expDocumentationAction'], 'Help › Documentation of the layout'),
+    'actionAbout': ('hosted', ['expAboutAction'], 'Help › About of the layout'),
     'menuView': ('hosted', ['expViewMenu'], 'the layout has its own View menu'),
     'messageDock_toggleViewAction': ('hosted', ['expPaneAction_messages'], 'View > Messages of the layout'),
     'scriptDock_toggleViewAction': ('hosted', ['expPaneAction_script'], 'View > Script of the layout'),
