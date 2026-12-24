@@ -1,14 +1,9 @@
 """The Experiment layout's Tools menu (the Tools gap, 2026-12-24): the old window's menu moved in
 (lss_toolbox.menu.install, as MainWindow.initToolsMenu calls it), the catalogue and Studies, then Compress frames.
 The Tools and Studies windows are tested on their own in test_toolbox_gui.py and test_studies.py."""
-import os
-import sys
-
 import pytest
 
 pytestmark = pytest.mark.usefixtures('qapp')
-
-HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 @pytest.fixture
@@ -45,7 +40,6 @@ def test_the_tools_menu_holds_the_catalogue_studies_and_compress(qapp, recorder,
 
 
 def test_a_tool_sees_the_layouts_spec_file_and_says_in_messages(qapp, recorder, tmp_path, prefs):
-    sys.path.insert(0, os.path.join(HERE, 'tools'))
     w = _window(qapp, tmp_path)
     try:
         w.toolsMenu.toolActions['all'].trigger()
