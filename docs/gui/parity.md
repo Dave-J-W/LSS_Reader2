@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 162 |
-| gap | 431 |
+| hosted | 172 |
+| gap | 421 |
 | to File › Export… | 29 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,7 +24,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| panes | 22 | gap 4g: one dock across the bottom of the window, Script, Messages and Errors side by side (#679 idea 1) |
+| errors-pane | 12 | the Errors pane's error-model settings: where the layout sets its error model (one for every experiment, or each experiment's own) is being decided |
 | preferences | 31 | the Preferences dialog |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
@@ -514,9 +514,9 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `actionDocumentation` | Documentation | Menu bar > Help | gap | help — Help holds only the Addendum, no Documentation |
 | `actionAbout` | About | Menu bar > Help | gap | help — no About |
 | `menuView` | View | Menu bar | hosted | `expViewMenu` — the layout has its own View menu |
-| `messageDock_toggleViewAction` | Messages | Menu bar > View | gap | panes — no Messages pane to show |
-| `scriptDock_toggleViewAction` | Script | Menu bar > View | gap | panes — no Script pane to show |
-| `errorDock_toggleViewAction` | Errors | Menu bar > View | gap | panes — no Errors pane to show |
+| `messageDock_toggleViewAction` | Messages | Menu bar > View | hosted | `expPaneAction_messages` — View > Messages of the layout |
+| `scriptDock_toggleViewAction` | Script | Menu bar > View | hosted | `expPaneAction_script` — View > Script of the layout |
+| `errorDock_toggleViewAction` | Errors | Menu bar > View | hosted | `expPaneAction_errors` — View > Errors of the layout (the pane holds no settings yet) |
 | `actionGiveUpWriteAccess` | Give up the workbook's write access | Menu bar > File | gap | write-access — no giving up of the workbook write access |
 | `actionAskWriteAccess` | Ask for the workbook's write access | Menu bar > File; the yellow light's right-click menu | gap | write-access — no asking for the workbook write access |
 | `actionFitResiduals` | Residuals above fits | Menu bar > View | gap | plot-options — no switch for residual panels above fits |
@@ -527,27 +527,27 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
 | `PlotWidget` | SpecPlot \| Pilatus \| Reflectivity \| Line/Area Cuts \| MCA \| Plot \| 2D_Plot \| Compare \| Timeline | Main window (right of the left panel) | old GUI only | the old window's own tab bar; the layout has its own main tabs |
-| `messageDock` | Messages | Bottom dock (tabbed with Script and Errors) | gap | panes — no Messages pane |
-| `messageDotLabel` |  | Status bar, left of the badges | gap | panes — no red dot for new warnings |
-| `lastMessageLabel` | (the latest warning) | Status bar, left of the badges | gap | panes — no latest-warning line in the status bar |
-| `messagesToolButton` | Messages ▴ | Status bar, left of the badges | gap | panes — no Messages button in the status bar |
+| `messageDock` | Messages | Bottom dock (tabbed with Script and Errors) | hosted | `expPanesDock`, `expPane_messages` — the Messages pane of the bottom dock |
+| `messageDotLabel` |  | Status bar, left of the badges | hosted | `expMessageDotLabel` — the red dot of the layout's status bar |
+| `lastMessageLabel` | (the latest warning) | Status bar, left of the badges | hosted | `expLastMessageLabel` — the latest warning in the layout's status bar |
+| `messagesToolButton` | Messages ▴ | Status bar, left of the badges | hosted | `expMessagesToolButton` — the Messages button of the layout's status bar |
 | `statusProgressCancelButton` | Cancel | Status bar, right of the progress bar, left of the Messages button | hosted | `gidReduceStopPushButton`, `gixosReduceStopPushButton`, `gisaxsReduceStopPushButton`, `fluoFitPushButton` — Stop buttons of the reduce pages end a running task |
-| `messageView` |  | Messages pane | gap | panes — no Messages pane |
-| `scriptDock` | Script | Bottom dock (tabbed with Messages and Errors) | gap | panes — no Script pane |
-| `scriptView` |  | Script pane | gap | panes — no Script pane |
-| `errorDock` | Errors | Bottom dock (tabbed with Messages and Script) | gap | panes — no Errors pane |
+| `messageView` |  | Messages pane | hosted | `expPaneView_messages` — the Messages pane's text |
+| `scriptDock` | Script | Bottom dock (tabbed with Messages and Errors) | hosted | `expPane_script` — the Script pane of the bottom dock |
+| `scriptView` |  | Script pane | hosted | `expPaneView_script` — the Script pane's text: the recipe of the result on show |
+| `errorDock` | Errors | Bottom dock (tabbed with Messages and Script) | gap | errors-pane — the Errors pane is there but holds no error model yet |
 | `errorModeComboBox` | Error model | Errors pane | hosted | `reflErrorsComboBox` — Errors combo of Reflectivity > Reduce & fit |
-| `countingScaleLineEdit` | Counting scale | Errors pane | gap | panes — no counting scale setting (Errors pane) |
-| `excessFractionLineEdit` | Excess fraction (%) | Errors pane | gap | panes — no excess fraction setting (Errors pane) |
-| `monitorKindComboBox` | Monitor model | Errors pane | gap | panes — no monitor model setting (Errors pane) |
-| `errorModel_sigma` | Monitor sigma (%) | Errors pane | gap | panes — no monitor sigma setting (Errors pane) |
-| `errorModel_sigma_scan` | Scan scatter (%) | Errors pane | gap | panes — no scan scatter setting (Errors pane) |
-| `errorModel_width` | t width | Errors pane | gap | panes — no t width setting (Errors pane) |
-| `errorModel_nu` | t nu | Errors pane | gap | panes — no t nu setting (Errors pane) |
-| `errorModel_f` | Floor f | Errors pane | gap | panes — no floor setting (Errors pane) |
-| `errorModel_sigma_dark` | Dark sigma | Errors pane | gap | panes — no dark sigma setting (Errors pane) |
-| `errorModel_g` | Quanta per count g | Errors pane | gap | panes — no quanta per count setting (Errors pane) |
-| `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | gap | panes — no description of the error model in the Errors pane |
+| `countingScaleLineEdit` | Counting scale | Errors pane | gap | errors-pane — no counting scale setting (Errors pane) |
+| `excessFractionLineEdit` | Excess fraction (%) | Errors pane | gap | errors-pane — no excess fraction setting (Errors pane) |
+| `monitorKindComboBox` | Monitor model | Errors pane | gap | errors-pane — no monitor model setting (Errors pane) |
+| `errorModel_sigma` | Monitor sigma (%) | Errors pane | gap | errors-pane — no monitor sigma setting (Errors pane) |
+| `errorModel_sigma_scan` | Scan scatter (%) | Errors pane | gap | errors-pane — no scan scatter setting (Errors pane) |
+| `errorModel_width` | t width | Errors pane | gap | errors-pane — no t width setting (Errors pane) |
+| `errorModel_nu` | t nu | Errors pane | gap | errors-pane — no t nu setting (Errors pane) |
+| `errorModel_f` | Floor f | Errors pane | gap | errors-pane — no floor setting (Errors pane) |
+| `errorModel_sigma_dark` | Dark sigma | Errors pane | gap | errors-pane — no dark sigma setting (Errors pane) |
+| `errorModel_g` | Quanta per count g | Errors pane | gap | errors-pane — no quanta per count setting (Errors pane) |
+| `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | gap | errors-pane — no description of the error model in the Errors pane |
 | `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | gap | badges — no error model badge |
 | `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | gap | badges — no normalisation badge |
 | `normMenu` |  | Status bar, from the norm badge | gap | badges — no normalisation badge menu |

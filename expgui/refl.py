@@ -196,6 +196,12 @@ class ReflModel(ExperimentModel):
     def reject(self, err):
         self.error, self.result, self.checks, self.atlas = err, None, [], None
 
+    def script_text(self):
+        """The Script pane's recipe of the result on show (``script_line``, as ``save`` stores it)."""
+        if self.result is None or not self.scans:
+            return ''
+        return script_line(self.scans, self.save_settings())
+
     # ---- saving and exporting
     def save(self, auto=False, note='', settings=None):
         """The result into the workbook in the output folder (R, and R/RF when made), with its recipe; a result
