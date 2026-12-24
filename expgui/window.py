@@ -486,11 +486,71 @@ class ExperimentWindow(QMainWindow):
         h = self.menuBar().addMenu('&Help')
         h.setObjectName('expHelpMenu')
         h.setToolTipsVisible(True)
+        # the Help gap (2026-12-24): the old window's Help menu, in its order, each item doing what the old one does
+        ec = QAction('&Error contributions…', self)
+        ec.setObjectName('expErrorContributionsAction')
+        addendumtip.tip(ec, 'Opens a window with every contribution to the error bars, its formula and example '
+                        'figures.', 'main.error-contributions')
+        ec.triggered.connect(self.show_error_contributions)
+        h.addAction(ec)
+        self.errorWindow = None
+        doc = QAction('&Documentation', self)
+        doc.setObjectName('expDocumentationAction')
+        addendumtip.tip(doc, 'Opens the quick-start guide: open, reduce, export.', 'main.documentation')
+        doc.triggered.connect(self.show_documentation)
+        h.addAction(doc)
         ad = QAction('&Addendum…', self)
         ad.setObjectName('expAddendumAction')
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
+        ab = QAction('&About', self)
+        ab.setObjectName('expAboutAction')
+        ab.setToolTip('The version, the commit it was built from, and the copyright.')
+        ab.triggered.connect(self.show_about)
+        h.addAction(ab)
+
+    # ---- Help (the Help gap, 2026-12-24: views.helpmenu, shared with the old window) ----
+
+    def show_documentation(self):
+        """Help › Documentation: the quick-start guide, as the old window opens it. Returns the QUrl."""
+        from lss_core.resources import resource
+        from views import helpmenu
+        return helpmenu.open_documentation(resource, lambda text: self.say(text, warning=True))
+
+    def show_about(self):
+        """Help › About: the old window's box (views.helpmenu.about_text). Returns the box, shown."""
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtWidgets import QMessageBox
+        from lss_core.resources import resource
+        from views import helpmenu
+        box = QMessageBox(self)
+        box.setAttribute(Qt.WA_DeleteOnClose)       # one box per opening, gone once closed
+        box.setObjectName('expAboutBox')
+        box.setWindowTitle('About')
+        box.setText(helpmenu.about_text(resource))
+        box.open()
+        return box
+
+    def show_error_contributions(self):
+        """Help › Error contributions…: the old window's window (#213), kept once made and refreshed each time it is
+        opened; its examples are on NX (the layout's own results are in the Errors pane). Returns the window."""
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtWidgets import QApplication
+        from errorwindow import ErrorContributionsWindow
+        w = self.errorWindow
+        if w is None:
+            w = self.errorWindow = ErrorContributionsWindow(self)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            w.reflectivity.refresh()
+            if w.gidShown:
+                w.gid.refresh()
+        finally:
+            QApplication.restoreOverrideCursor()
+        w.show()
+        w.raise_()
+        return w
 
     def show_preferences(self):
         """File › Preferences…: the old window's dialog on the shared preferences (``expgui.prefs``), one at a time."""

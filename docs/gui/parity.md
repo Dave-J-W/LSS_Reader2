@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 226 |
-| gap | 387 |
+| hosted | 228 |
+| gap | 385 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -25,7 +25,6 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
 | prefs-follow | 14 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
-| help | 2 | the Help menu: documentation and About |
 | normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
@@ -509,8 +508,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `menuTools` | Tools | Menu bar | hosted | `expToolsMenu` — the layout's Tools menu: the catalogue, Studies and Compress frames |
 | `actionToolsWindow` | All tools… | Menu bar > Tools | hosted | `actionToolsWindow` — Tools › All tools… of the layout |
 | `menuHelp` | Help | Menu bar | hosted | `expHelpMenu` — the layout has its own Help menu |
-| `actionDocumentation` | Documentation | Menu bar > Help | gap | help — Help holds only the Addendum, no Documentation |
-| `actionAbout` | About | Menu bar > Help | gap | help — no About |
+| `actionDocumentation` | Documentation | Menu bar > Help | hosted | `expDocumentationAction` — Help › Documentation of the layout |
+| `actionAbout` | About | Menu bar > Help | hosted | `expAboutAction` — Help › About of the layout |
 | `menuView` | View | Menu bar | hosted | `expViewMenu` — the layout has its own View menu |
 | `messageDock_toggleViewAction` | Messages | Menu bar > View | hosted | `expPaneAction_messages` — View > Messages of the layout |
 | `scriptDock_toggleViewAction` | Script | Menu bar > View | hosted | `expPaneAction_script` — View > Script of the layout |

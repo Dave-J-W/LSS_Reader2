@@ -3532,3 +3532,13 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   `expgui.prefs.keep`, so the old window, when it is the parent, keeps it at its next save.
 - Caveat: the parity rows of the classic GID map's Form Factor overlay (`pdformfac`) were filed under Tools; they
   are gap `gid-classic` now and come with the map (#884).
+
+## Experiment layout: the Help menu moved in (2026-12-24)
+- What it does: the Help gap of the parity table. The layout's Help menu holds the old window's items in its order:
+  Error contributions… (the old window's window, its examples on NX), Documentation (the quick-start guide, or its
+  page on GitHub in a packaged build), Addendum… and About (the version, the commit and its time, the copyright).
+- How: `views/helpmenu.py` holds what `MainWindow.showDocumentation` and `showAbout` did (`documentation_url`,
+  `open_documentation`, `about_text`); the old window calls it, with the same results, and so does the layout
+  (`ExperimentWindow.show_documentation`, `show_about`, `show_error_contributions`).
+- Caveat: Error contributions shows its NX examples in the layout; the loaded file's own result is the old window's
+  only (the layout's own errors are in its Errors pane).

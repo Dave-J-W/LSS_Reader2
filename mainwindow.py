@@ -41,6 +41,7 @@ from lss_core import pileup
 from lss_core import residuals
 from views import plot as V
 from views import addendumtip
+from views import helpmenu       # Help > Documentation and About, shared with the Experiment layout
 from views import mcapresettips
 from views import scanlist as scanlistmod   # the scan list's series helpers, shared with the Experiment layout
 from views import heartbeat      # #743: a developer's instrument, off unless LSS_GUI_HEARTBEAT is set
@@ -694,37 +695,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
 
 
-    DOCS_URL='https://github.com/Dave-J-W/LSS_Reader2/blob/main/docs/manual/quick_start.md'
+    DOCS_URL=helpmenu.DOCS_URL
 
     def showDocumentation(self):
-        """Help > Documentation: the quick-start guide, the first part of the
-        manual (owner, 2026-11-23, Q-UI-A12: "the scripting guide for now, the
-        manual when it exists"; 2.0's guide, 2026-11-26). The local file when
-        present, else its page on GitHub (a packaged build carries no docs
-        folder)."""
-        from PyQt5.QtGui import QDesktopServices
-        from PyQt5.QtCore import QUrl
-        path=resource(os.path.join('docs','manual','quick_start.md'))
-        url=QUrl.fromLocalFile(path) if os.path.exists(path) else QUrl(self.DOCS_URL)
-        if not QDesktopServices.openUrl(url):
-            self.notify('Could not open the documentation; it is at %s' % url.toString(),title='Documentation')
+        """Help > Documentation: the quick-start guide (views.helpmenu, shared with the Experiment layout's Help
+        menu since the Help gap, 2026-12-24)."""
+        helpmenu.open_documentation(resource,lambda text:self.notify(text,title='Documentation'))
 
     def showAbout(self):
-        import lss_core
-        from lss_core import buildinfo
-        # the commit and its time (owner, 2026-12-09); the file dates only when the commit can't be told
-        built = buildinfo.describe()
-        if built is not None:
-            when = 'Commit: ' + built
-        else:
-            cwd=os.path.dirname(resource('mainwindow.py'))
-            files=['mainwindow.py','mainwindow.ui','LSS_Reader.py','mca_routines.py','mplwidget.py','spec_routines.py','TwoDDetector.py','logo.png']
-            fname=[cwd+'/'+fname for fname in files if os.path.exists(cwd+'/'+fname)]
-            # a packaged build holds no .py files: date it by its .ui file and logo, or the executable
-            updateTime=max([os.path.getmtime(fn) for fn in fname] or [os.path.getmtime(sys.executable)])
-            when = 'Last Update: '+time.strftime("%m/%d/%Y %I:%M:%S %p",time.localtime(updateTime))
-        self.messageBox('LSS-Reader\n Version: '+lss_core.__version__+'\n'+when+'\nCopyright belongs to:\n\tWei Bu <weibu1977@gmail.com>\n\tMrinal K Bera <nayanbera@gmail.com>',title='About')
-        
+        """Help > About: the version, the commit and its time (views.helpmenu.about_text, shared with the layout)."""
+        self.messageBox(helpmenu.about_text(resource),title='About')
+
     def openSpecFile(self,fname=None):
         self.ui.statusBar.clearMessage()       
         self.ui.imagesLabel.setText('Detector:')
