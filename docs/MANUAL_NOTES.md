@@ -3475,10 +3475,11 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   on show has its run ticked; saved results start unticked. On the right: Data (the page's files for the runs on
   show, and the saved results' formats, greyed when no ticked result's kind has them), Figures (every matplotlib
   figure drawn on the page on show, PNG, SVG or PDF) and Workbook (a copy, <name>_copy.xlsx). Below, the folder:
-  extracted_data beside the SPEC file, as Export all, made if missing, or one picked with Change…. A run on show is
-  written from memory as its page wrote it, named <SPEC file>_<series>, and is not saved again (the owner: "Reduced
-  data is auto saved, so what's on show is already saved"). Messages names every file written; a failure is a
-  warning. The pages' Export… buttons, GID Dynamics' Export and Fluorescence Raw's Save image… are gone from the
+  extracted_data beside the SPEC file, as Export all, made just before the first write, or one picked with
+  Change…. A run on show is written from memory as its page wrote it, named <SPEC file>_<series>, and is not saved
+  again (the owner: "Reduced data is auto saved, so what's on show is already saved"). Messages names every file
+  written and any it replaced; a failure is a warning and stops nothing else, and a folder made for nothing is
+  taken away. The pages' Export… buttons, GID Dynamics' Export and Fluorescence Raw's Save image… are gone from the
   layout (the old window keeps its own); the pages keep Save, and the plots' toolbar save icon stays ("Keep it for
   now, also export from menu"). The formats ticked are kept with Export all's (`export_all_formats`).
 - How: `expgui/exportdialog.py` (`ExportDialog`, its `plan()`; `SAVED_KINDS` maps the workbook kinds to the

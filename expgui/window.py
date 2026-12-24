@@ -66,8 +66,8 @@ PLACEHOLDER_TIPS = {
                                                 'exp.session.placeholder-timeline'),
     'Every saved result, by experiment': ('A placeholder: today this is the workbook and the Compare tab.',
                                           'exp.session.placeholder-saved-results'),
-    'File > Export all…': ('A placeholder: today this is the File menu\'s Export all.',
-                           'exp.session.placeholder-export-all'),
+    'File > Export…': ('A placeholder: today this is this window\'s File › Export….',
+                       'exp.session.placeholder-export-all'),
     'Text files from disk: 1-D plots, 2-D maps': ('A placeholder: today these are the Plot and 2D_Plot tabs.',
                                                   'exp.session.placeholder-text-files'),
     'Reduce new data automatically': ('A placeholder: today this is the live updates.',
@@ -494,13 +494,17 @@ class ExperimentWindow(QMainWindow):
                 if hasattr(self.pages.get((e, s[0])), 'export_to')]
 
     def export_offers(self):
-        """The runs on show the dialog lists: one per page with a result to write (a page without one is left out)."""
+        """The runs on show the dialog lists: one per page with a result to write (a page without one is left out).
+        One whose page reduces, or whose result is of older settings than those on show (the test that greys Save),
+        says so: ' (reducing)', ' (settings changed since)'."""
         out = []
         for key, page in self.export_pages():
             try:
                 if not page.has_export():
                     continue
-                text = 'on show: %s (%s)' % (page.export_what(), page.export_series())
+                state = page.export_state()
+                text = 'on show: %s (%s)%s' % (page.export_what(), page.export_series(),
+                                               ' (%s)' % state if state else '')
             except Exception:                      # noqa: BLE001 (a page that cannot say is not offered)
                 log.exception('Export: %s could not say its run on show', key)
                 continue
@@ -560,101 +564,143 @@ class ExperimentWindow(QMainWindow):
         return []
 
     def export_run(self, plan):
-        """Write ``plan`` (``ExportDialog.plan()``) into its folder, made if missing: each ticked run on show by its
-        page (``export_to``, the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced
-        data is auto saved"); the ticked saved results in the formats ticked (``lss_core.export.export_all``, each
-        export recorded in the workbook); the figures of the page on show; a copy of the workbook. Messages says one
-        line per run, result, the figures and the copy, and one for a folder made; a failure is said as a warning and
-        never raised. The formats are kept in the preferences ('export_all_formats', as Export all keeps them).
-        Returns the paths written."""
+        """Write ``plan`` (``ExportDialog.plan()``) into its folder: each ticked run on show by its page (``export_to``,
+        the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced data is auto saved");
+        the ticked saved results in the formats ticked (``lss_core.export.export_all`` with Export all's options, the
+        ORSO owner; each export recorded in the workbook, saved once after, as ``MainWindow.exportAllRun`` does); the
+        figures of the page on show; a copy of the workbook. The folder is made just before the first write, and
+        taken away again when nothing went into it. Messages says one line per run, result, the figures and the copy
+        (naming a file of the same name replaced), and one for a folder made; a failure is said as a warning and never
+        raised, and one failure stops nothing else. The formats are kept in the preferences ('export_all_formats',
+        as Export all keeps them) when saved results were ticked. Returns the paths written."""
         import shutil
         from lss_core import export, preferences, workbook
+        from .base import series_label
         from .exportdialog import workbook_copy_name
-        written = []
+        written, lines = [], []                     # lines: (text, warning), said once the folder's fate is known
         folder = plan.get('folder') or (export.extracted_folder(self.spec_path) if self.spec_path else '')
         if not folder or not self.spec_path:
             self.say('Export: open a SPEC file first.', warning=True)
             return written
+        rids = list(plan.get('results') or [])
         formats = tuple(plan.get('formats') or ())
         prefs = preferences.load()
-        prefs['export_all_formats'] = list(formats)
-        err = preferences.save(prefs)
-        if err:
-            self.say('Export: the formats ticked were not kept for next time: %s' % err, warning=True)
-        try:
-            made = not os.path.isdir(folder)
-            os.makedirs(folder, exist_ok=True)
-        except OSError as e:
-            self.say('Export: the folder %s could not be made: %s' % (folder, e), warning=True)
-            return written
-        if made:
-            self.say('Export: made the folder %s.' % folder)
-        spec_part = export.slug(os.path.basename(self.spec_path))
+        if rids:
+            prefs['export_all_formats'] = list(formats)
+            err = preferences.save(prefs)
+            if err:
+                lines.append(('Export: the formats ticked were not kept for next time: %s' % err, True))
+        made = []
 
-        def said(what, paths):
-            self.say('Export: %s: wrote %s to %s.' % (what, ', '.join(os.path.basename(p) for p in paths), folder))
+        def ensure():
+            """The folder, made now if missing (OSError when it cannot be)."""
+            if not os.path.isdir(folder):
+                os.makedirs(folder, exist_ok=True)
+                made.append(folder)
+
+        def present():
+            return set(os.listdir(folder)) if os.path.isdir(folder) else set()
+
+        def said(what, paths, replaced):
+            text = 'Export: %s: wrote %s to %s' % (what, ', '.join(os.path.basename(p) for p in paths), folder)
+            if replaced:
+                text += '; replaced the earlier %s' % (os.path.basename(replaced[0]) if len(replaced) == 1 else
+                                                       '%d files' % len(replaced))
+            lines.append((text + '.', False))
+
+        spec_part = export.slug(os.path.basename(self.spec_path))
         for key in plan.get('on_show') or []:
             key = tuple(key)
             what = '%s, the run on show' % self.page_name(key)
             try:
                 page = self.pages[key]
                 stem = os.path.join(folder, '%s_%s' % (spec_part, export.slug(page.export_series()) or 'run'))
+                ensure()
+                before = present()
                 paths = list(page.export_to(stem) or [])
             except Exception as e:                 # noqa: BLE001 (said)
-                self.say('Export: %s was not written: %s' % (what, e), warning=True)
+                lines.append(('Export: %s was not written: %s' % (what, e), True))
                 continue
             written += paths
-            said(what, paths)
-        rids = list(plan.get('results') or [])
+            said(what, paths, [p for p in paths if os.path.basename(p) in before])
         if rids:
-            wbp = self.refl.workbook_path()
             try:
-                _f, _made, dones = export.export_all(workbook.Workbook(wbp), rids, formats, folder, self.spec_path,
-                                                     record=True, save=True)
+                ensure()
+                wb = workbook.Workbook(self.refl.workbook_path())
+                options = dict(owner_name=prefs.get('orso_owner_name', ''),        # MainWindow.exportOptions
+                               owner_affiliation=prefs.get('orso_owner_affiliation', ''))
+                _f, _made, dones = export.export_all(wb, rids, formats, folder, self.spec_path, options,
+                                                     record=True, save=False)
             except Exception as e:                 # noqa: BLE001 (said)
-                self.say('Export: the saved results were not written: %s' % e, warning=True)
+                lines.append(('Export: the saved results were not written: %s' % e, True))
                 dones = []
             for d in dones:
                 written += d.files
-                self.say('Export: %s' % d.text(), warning=bool(d.missing and not d.files))
+                lines.append(('Export: %s' % d.text(), bool(d.missing and not d.files)))
+            if any(d.recorded for d in dones):
+                try:
+                    wb.save()
+                except Exception as e:             # noqa: BLE001 (said; the files are written all the same)
+                    lines.append(('Export: the exports were not recorded in the workbook: %s' % e, True))
         exts = tuple(plan.get('figures') or ())
         if exts:
             key = tuple(self.cell_shown())
             what = 'the figures of %s' % self.page_name(key)
             page = self.pages.get(key)
-            label = getattr(page, 'export_series', None)
-            try:
-                series = label() if callable(label) else ''
+            try:                                   # the series in every stem: no series' frame replaces another's
+                if callable(getattr(page, 'export_series', None)):
+                    series = page.export_series()
+                else:
+                    m = getattr(page, 'model', None)
+                    series = (m.label or series_label(m.scans)) if m is not None else ''
             except Exception:                      # noqa: BLE001 (the file name goes without it)
                 series = ''
             stem = os.path.join(folder, '_'.join(p for p in (spec_part, export.slug(series)) if p))
-            paths = []
-            try:
-                for n, (canvas, title) in enumerate(self.export_canvases(page) if page is not None else [], 1):
-                    for ext in exts:
-                        path = '%s_%d_%s.%s' % (stem, n, export.slug(title) or 'figure', ext)
+            paths, replaced = [], []
+            canvases = self.export_canvases(page) if page is not None else []
+            for n, (canvas, title) in enumerate(canvases, 1):
+                for ext in exts:
+                    path = '%s_%d_%s.%s' % (stem, n, export.slug(title) or 'figure', ext)
+                    try:
+                        ensure()
+                        existed = os.path.exists(path)
                         canvas.figure.savefig(path, format=ext)
-                        paths.append(path)
-            except Exception as e:                 # noqa: BLE001 (said, with what was written before it)
-                self.say('Export: %s: not all written (%s)%s' % (
-                    what, e, '; wrote %s' % ', '.join(os.path.basename(p) for p in paths) if paths else ''),
-                    warning=True)
-            else:
-                if paths:
-                    said(what, paths)
-                else:
-                    self.say('Export: %s: no figure is drawn on the page on show.' % what, warning=True)
+                    except Exception as e:         # noqa: BLE001 (said; the other figures go on)
+                        lines.append(('Export: %s: figure %d (%s) was not written: %s' % (what, n, ext.upper(), e),
+                                      True))
+                        continue
+                    paths.append(path)
+                    if existed:
+                        replaced.append(path)
+            if paths:
+                said(what, paths, replaced)
+            elif not canvases:
+                lines.append(('Export: %s: no figure is drawn on the page on show.' % what, True))
             written += paths
         if plan.get('workbook'):
             wbp = self.refl.workbook_path()
             dst = os.path.join(folder, workbook_copy_name(wbp))
             try:
+                if not os.path.exists(wbp):
+                    raise OSError('nothing is saved yet (no %s)' % os.path.basename(wbp))
+                ensure()
+                existed = os.path.exists(dst)
                 shutil.copyfile(wbp, dst)
             except OSError as e:
-                self.say('Export: the workbook was not copied: %s' % e, warning=True)
+                lines.append(('Export: the workbook was not copied: %s' % e, True))
             else:
                 written.append(dst)
-                said('a copy of the workbook', [dst])
+                said('a copy of the workbook', [dst], [dst] if existed else [])
+        if made and not written:                   # made for nothing: taken away again, and not said
+            try:
+                os.rmdir(folder)
+                made.clear()
+            except OSError:                        # something is in it after all: it stays, and is said
+                pass
+        if made:
+            self.say('Export: made the folder %s.' % folder)
+        for text, warning in lines:
+            self.say(text, warning=warning)
         return written
 
     # ---- Tools > Compress frames to a copy… (#581; framecopy) ----

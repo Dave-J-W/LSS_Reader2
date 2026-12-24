@@ -186,11 +186,11 @@ Ticked: the Data dock shows [the series, routed by kind](#exp.session.data-tree)
 A placeholder for a control of the planned Session page. Today: Workbook, Compare tab. Prototype: a placeholder for the control.
 
 <a id="exp.session.placeholder-export-all"></a>
-### File > Export all…
+### File > Export… (Session page)
 <!-- key: exp.session.placeholder-export-all; controls: -->
 *Experiment layout › Session page › Session*
 
-A placeholder for a control of the planned Session page. Today: File menu (#287). Prototype: a placeholder for the control.
+A placeholder for a control of the planned Session page. Today: this window's [File › Export…](#exp.export.dialog) (#795), every write-out of the layout in one dialog. Prototype: a placeholder for the control.
 
 <a id="exp.session.placeholder-reduce-new"></a>
 ### Reduce new data automatically
@@ -307,7 +307,7 @@ Every write-out of the layout in one dialog (the owner, 2026-12-23, #795: "Let's
 <!-- key: exp.export.results; controls: expExportTree -->
 *Experiment layout › File › Export…, left*
 
-One item per experiment, then Other. Under each, first the runs on show that its pages write (Reduce & fit's result; GID's Dynamics run too), as "on show: what (series)"; only the experiment on show has its run ticked to start. A run on show is written from memory, as its page wrote it, and exporting does not save it: it is saved already (the owner: "Reduced data is auto saved, so what's on show is already saved"). A page with no result is not listed. Then the experiment's saved results from the workbook, the latest version of each, by id, scans, label and version, unticked; a kind several experiments save ("burn test", "other") or none does is under Other. An experiment with nothing to offer is greyed, "(nothing)".
+One item per experiment, then Other. Under each, first the runs on show that its pages write (Reduce & fit's result; GID's Dynamics run too), as "on show: what (series)", with "(reducing)" while its page reduces and "(settings changed since)" when it is of older settings than those on show; only the experiment on show has its run ticked to start. A run on show is written from memory, as its page wrote it, and exporting does not save it: it is saved already (the owner: "Reduced data is auto saved, so what's on show is already saved"). A page with no result is not listed. Then the experiment's saved results from the workbook, the latest version of each, by id, scans, label and version, unticked; a kind several experiments save ("burn test", "other") or none does is under Other. An experiment with nothing to offer is greyed, "(nothing)".
 
 
 <a id="exp.export.data"></a>
@@ -315,7 +315,7 @@ One item per experiment, then Other. Under each, first the runs on show that its
 <!-- key: exp.export.data; controls: expExportDataGroup, expExportOnShowCheckBox, expExportFormatRefCheckBox, expExportFormatRrfCheckBox, expExportFormatOrtCheckBox, expExportFormatCovCheckBox, expExportFormatTxtCheckBox -->
 *Experiment layout › File › Export…, right*
 
-"The page's files for the ticked on-show runs": each run on show as its page's Export… wrote it, named <SPEC file>_<series> (Reflectivity: _ref.txt, _rrf.txt and the covariance sidecars; GID: the map files, the cuts and _peaks.txt; Fluorescence: _flu.txt and its companions, or _exafs.txt; GIXOS: the profiles and the cut; GISAXS: the map and the cuts; Alignment: one text file per curve; GID Dynamics: _dynamics.txt). The formats below are for the ticked saved results, as File › Export all writes them (lss_core.export.export_all, each export recorded in the workbook): a format greyed out applies to none of the ticked results' kinds. The formats ticked are kept for next time, with Export all's.
+"The page's files for the ticked on-show runs": each run on show as its page's Export… wrote it, named <SPEC file>_<series> (Reflectivity: _ref.txt, _rrf.txt and the covariance sidecars; GID: the map files, the cuts and _peaks.txt; Fluorescence: _flu.txt and its companions, or _exafs.txt; GIXOS: the profiles and the cut; GISAXS: the map and the cuts; Alignment: one text file per curve; GID Dynamics: _dynamics.txt). The formats below are for the ticked saved results, as File › Export all writes them (lss_core.export.export_all, with the ORSO owner from the Preferences, each export recorded in the workbook; if the workbook cannot be saved, the files stay written and a warning says the exports were not recorded): a format greyed out applies to none of the ticked results' kinds. The formats ticked are kept for next time, with Export all's, when saved results were ticked.
 
 
 <a id="exp.export.figures"></a>
@@ -323,7 +323,7 @@ One item per experiment, then Other. Under each, first the runs on show that its
 <!-- key: exp.export.figures; controls: expExportFiguresGroup, expExportFiguresCheckBox, expExportFigPngCheckBox, expExportFigSvgCheckBox, expExportFigPdfCheckBox -->
 *Experiment layout › File › Export…, right*
 
-Every matplotlib figure drawn on the page on show (a figure on a sub-tab not on show, or with nothing drawn, is left out), one file per figure and format ticked: <SPEC file>_<series>_<n>_<the figure's title>.png (.svg, .pdf), n counting the page's figures from 1. A pyqtgraph panel (Fluorescence's Raw spectra) is not written. Unticked to start.
+Every matplotlib figure drawn on the page on show (a figure on a sub-tab not on show, or with nothing drawn, is left out), one file per figure and format ticked: <SPEC file>_<series>_<n>_<the figure's title>.png (.svg, .pdf), n counting the page's figures from 1; the series is in every name, so one series' figure never replaces another's. A pyqtgraph image is not included (Reflectivity's Raw frame, Fluorescence's Raw spectra): its toolbar's or the page's own save covers it. A figure that cannot be written is said as a warning, and the others are still written. Unticked to start.
 
 
 <a id="exp.export.workbook"></a>
@@ -339,7 +339,7 @@ A copy of this SPEC file's workbook of saved results, <workbook name>_copy.xlsx,
 <!-- key: exp.export.folder; controls: expExportFolderLabel, expExportFolderButton -->
 *Experiment layout › File › Export…, bottom*
 
-The folder the files go into: the extracted_data folder beside the SPEC file, as Export all (the owner, 2026-11-30), made if missing (Messages says so). Change… picks another for this export. A file of the same name is replaced. The workbook stays in the output folder (File › Output folder…).
+The folder the files go into: the extracted_data folder beside the SPEC file, as Export all (the owner, 2026-11-30), made just before the first file is written (Messages says so) and never for nothing. Change… picks another for this export. A file of the same name is replaced, and Messages names it. The workbook stays in the output folder (File › Output folder…).
 
 
 <a id="exp.badges.norm"></a>

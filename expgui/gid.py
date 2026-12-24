@@ -1258,6 +1258,14 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
     def export_series(self):
         return series_label(self.result.scans) if self.result is not None else ''
 
+    def export_state(self):
+        """'reducing' while a run is in flight; 'settings changed since' when the run on show is not of the series and
+        settings on show here (``on_show``, the test that says a landed run is not drawn)."""
+        r = self.result
+        if self.running:
+            return 'reducing'
+        return '' if r is None or self.on_show(r.scans, r.kw) else 'settings changed since'
+
     def export_files(self, stem):
         """The run as the window's Dynamics Export writes it (DynamicsResult.save: ``<stem>_dynamics.txt``); a run
         with no frame is not written (ValueError, saying why)."""

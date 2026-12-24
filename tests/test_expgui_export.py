@@ -171,8 +171,16 @@ def test_the_dialog_lists_the_run_on_show_and_its_auto_save(qapp, recorder, tmp_
             assert d.folder == export.extracted_folder(nx)
             assert d.figuresCheck.isEnabled() and d.workbookCheck.isEnabled()
             assert d.plan()['on_show'] == [('reflectivity', 'reduce')]
+            assert not _children(d, 'reflectivity')[0].text(0).endswith('since)')            # of what is on show
         finally:
             d.close()
+        # a result of older settings, or a page reducing, says so (the test that greys Save)
+        text = lambda: next(o['text'] for o in w.export_offers() if o['key'] == ('reflectivity', 'reduce'))  # noqa
+        m.made_with = (m.made_with[0], ('older',))
+        assert text().endswith(') (settings changed since)')
+        m.running = True
+        assert text().endswith(') (reducing)')
+        m.running = False
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -223,6 +231,71 @@ def test_export_run_writes_the_run_a_saved_result_a_figure_and_the_workbook(qapp
         assert w.export_run(dict(on_show=[('reflectivity', 'reduce')], folder=folder)) == []
         assert [(x, warn) for _t, x, warn in w.panes.messages[said:]] == [
             ('Export: Reflectivity › Reduce & fit, the run on show was not written: disk full', True)]
+        # nothing written: no folder is left made for nothing, and none is said
+        empty = str(tmp_path / 'never' / 'made')
+        said = len(w.panes.messages)
+        assert w.export_run(dict(on_show=[('reflectivity', 'reduce')], folder=empty)) == []
+        assert not os.path.exists(empty)
+        assert not any('made the folder' in x for _t, x, _w in w.panes.messages[said:])
+        assert w.export_run(dict(on_show=[], results=[], figures=(), workbook=False, folder=empty)) == []
+        assert not os.path.exists(empty)
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_export_run_says_replaced_files_and_failures_but_stops_for_none(qapp, recorder, tmp_path, prefs, nx,
+                                                                         monkeypatch):
+    """A second export of the same plan names the files it replaced; a workbook that cannot be saved leaves the
+    files written and says the exports were not recorded; a figure that cannot be written in one format stops none
+    of the others."""
+    from lss_core import workbook
+    from matplotlib.figure import Figure
+    w, m = _reduced(qapp, tmp_path, nx)
+    try:
+        folder = str(tmp_path / 'twice')
+        plan = dict(on_show=[('reflectivity', 'reduce')], results=[m.last_saved], formats=('ref',), figures=('png',),
+                    workbook=True, folder=folder)
+        first = w.export_run(plan)
+        said = len(w.panes.messages)
+        assert sorted(w.export_run(plan)) == sorted(first)
+        new = [(x, warn) for _t, x, warn in w.panes.messages[said:]]
+        assert not any(warn for _x, warn in new) and not any('made the folder' in x for x, _w in new)
+        replaced = [x for x, _w in new if '; replaced the earlier' in x]
+        assert len(replaced) == 4                    # the run on show, the saved result, the figures, the copy
+        assert any(x.endswith('replaced the earlier 20260923_reader_copy.xlsx.') for x in replaced)
+        # the workbook cannot be saved: the files are written and named all the same, and a warning says so
+        def locked(self):
+            raise OSError('the workbook is locked')
+        monkeypatch.setattr(workbook.Workbook, 'save', locked)
+        folder2 = str(tmp_path / 'locked')
+        said = len(w.panes.messages)
+        paths = w.export_run(dict(results=[m.last_saved], formats=('ref', 'rrf'), folder=folder2))
+        names = sorted(os.path.basename(p) for p in paths)
+        assert len(names) == 2 and all(n.endswith(('_ref.txt', '_rrf.txt')) for n in names)
+        assert sorted(os.listdir(folder2)) == names
+        new = [(x, warn) for _t, x, warn in w.panes.messages[said:]]
+        assert any(all(n in x for n in names) and not warn for x, warn in new)
+        assert ('Export: the exports were not recorded in the workbook: the workbook is locked', True) in new
+        monkeypatch.undo()
+        # an SVG that cannot be written: every PNG still is, and each failure is said with its figure and format
+        real = Figure.savefig
+
+        def no_svg(self, path, *a, **k):
+            if k.get('format') == 'svg':
+                raise RuntimeError('no SVG today')
+            return real(self, path, *a, **k)
+        monkeypatch.setattr(Figure, 'savefig', no_svg)
+        n = len(w.export_canvases(w.pages[('reflectivity', 'reduce')]))
+        assert n >= 1
+        folder3 = str(tmp_path / 'figures')
+        said = len(w.panes.messages)
+        paths = w.export_run(dict(figures=('svg', 'png'), folder=folder3))
+        assert len(paths) == n and all(p.endswith('.png') and os.path.exists(p) for p in paths)
+        warns = [x for _t, x, warn in w.panes.messages[said:] if warn]
+        assert warns == ['Export: the figures of Reflectivity › Reduce & fit: figure %d (SVG) was not written: '
+                         'no SVG today' % k for k in range(1, n + 1)]
     finally:
         w.close()
     assert recorder.exceptions == []

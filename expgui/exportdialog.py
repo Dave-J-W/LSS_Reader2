@@ -180,8 +180,8 @@ class ExportDialog(QDialog):
     def _figures_box(self):
         box = QGroupBox('Figures', self)
         box.setObjectName('expExportFiguresGroup')
-        addendumtip.tip(box, 'The matplotlib figures of the page on show, one file per figure and format.',
-                        'exp.export.figures')
+        addendumtip.tip(box, 'The page on show\'s matplotlib figures, one file each per format; pyqtgraph images are '
+                             'not included.', 'exp.export.figures')
         v = QVBoxLayout(box)
         self.figuresCheck = QCheckBox('the figures of the page on show', box)
         self.figuresCheck.setObjectName('expExportFiguresCheckBox')
@@ -189,8 +189,8 @@ class ExportDialog(QDialog):
         n = int(self.figure_count or 0)
         where = ('%s, %d figure%s' % (self.page_name, n, '' if n == 1 else 's') if n else
                  '%s has no figure drawn' % (self.page_name or 'the page on show'))
-        addendumtip.tip(self.figuresCheck, 'Write every figure drawn on the page on show (%s).' % where,
-                        'exp.export.figures')
+        addendumtip.tip(self.figuresCheck, 'Write every matplotlib figure drawn on the page on show (%s); not a '
+                                           'pyqtgraph image.' % where, 'exp.export.figures')
         self.figuresCheck.setEnabled(n > 0)
         v.addWidget(self.figuresCheck)
         row = QHBoxLayout()

@@ -174,6 +174,14 @@ class ExportsOnShow:
         m = self.model
         return m.label or series_label(m.scans)
 
+    def export_state(self):
+        """'' for a result of what is on show; 'reducing' while the page's job runs, 'settings changed since' when
+        the result is of older series or settings (``ExperimentModel.current``, the test that greys Save)."""
+        m = self.model
+        if getattr(m, 'running', False):
+            return 'reducing'
+        return '' if m.current() else 'settings changed since'
+
     def export_files(self, stem):
         return self.model.export(stem)
 
