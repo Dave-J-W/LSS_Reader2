@@ -393,7 +393,9 @@ class SpectraPanel(QtWidgets.QWidget):
     view_changed = QtCore.pyqtSignal(object, str)
     save_requested = QtCore.pyqtSignal()
 
-    def __init__(self, parent=None, name='spectra', plot_key='spectra'):
+    def __init__(self, parent=None, name='spectra', plot_key='spectra', save_image=True):
+        """``save_image``: the bar's Save image… button; the Experiment layout's Fluorescence Raw page has none (its
+        write-outs are File › Export…'s, the owner, 2026-12-23)."""
         super().__init__(parent)
         self.plot_options = None              # the tab's options (F112), a callable set by the window
         self._plot_key = str(plot_key)
@@ -472,10 +474,13 @@ class SpectraPanel(QtWidgets.QWidget):
         self.all_button = self._button(name + 'ShowAllPushButton', 'Show all', self.show_all,
                                        'Every point drawn, whatever the fixed ranges of Plot options (the image '
                                        'panel\'s Fit all; named apart from the Fit All fit)')
-        self.save_button = self._button(name + 'SaveImagePushButton', 'Save image…', self.save_requested.emit,
-                                        'Saves the plot as drawn to PNG, PDF or SVG.', 'mca.spectra-save-image')
+        self.save_button = None
+        if save_image:
+            self.save_button = self._button(name + 'SaveImagePushButton', 'Save image…', self.save_requested.emit,
+                                            'Saves the plot as drawn to PNG, PDF or SVG.', 'mca.spectra-save-image')
         for b in (self.home_button, self.back_button, self.all_button, self.save_button):
-            bar.addWidget(b)
+            if b is not None:
+                bar.addWidget(b)
         self.readout = QtWidgets.QLabel('')
         self.readout.setObjectName(name + 'CursorLabel')
         self.readout.setToolTip('Where the mouse is, in the plot\'s units, and the spectrum drawn nearest it (within '
@@ -1104,7 +1109,8 @@ class SpectraPanel(QtWidgets.QWidget):
 
     def _update_buttons(self):
         self.back_button.setEnabled(bool(self._history))
-        self.save_button.setEnabled(bool(self._plot['spectra']))
+        if self.save_button is not None:
+            self.save_button.setEnabled(bool(self._plot['spectra']))
 
     def _user_moved(self, k, how):
         """The user moved the view (views.image._TileBox calls this): a 'drag' or 'box' is reported at once, a wheel's

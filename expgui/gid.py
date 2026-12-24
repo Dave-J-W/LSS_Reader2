@@ -6,7 +6,7 @@ in a worker thread (expgui/base.py's Worker):
   header's S4–detector distance), the usable pinhole columns (lss_core.pinhole.frame_columns), Monc and absorber;
 - Reduce & fit: Experiment.gid's map in Qxy × Qz, the Qxy cut over a Qz band with its peak fits
   (GIDResult.fit_cut and cut_distance_errors), the Qz rod at the strongest peak, each peak's d-spacing and coherence
-  length (lss_core.gidpeaks), Save and Export;
+  length (lss_core.gidpeaks), and Save (File › Export… writes the files, #795);
 - Dynamics: a GID burn's peaks against time (Experiment.dynamics, drawn by the main window's DynamicsTab) and the
   burn test's verdict (Experiment.burn with its defaults);
 - Compare: the workbook's saved GID cuts overlaid with a linear ratio, and each fitted peak's position against the
@@ -17,13 +17,12 @@ with a recipe lss_core.live remakes. Nothing is fitted or reduced here."""
 import collections
 import dataclasses
 import glob
-import os
 import textwrap
 import threading
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView,
                              QLabel, QLineEdit, QPushButton, QSlider, QTableWidget, QTableWidgetItem, QVBoxLayout,
                              QWidget)
 
@@ -650,11 +649,14 @@ def facts_text(r):
     return '\n'.join(lines + list(r.notes))
 
 
-class ReducePage(QWidget):
+class ReducePage(base.ExportsOnShow, QWidget):
     """GID › Reduce & fit: Experiment.gid's map in Qxy × Qz (the pinhole patch with the Response and Distance
     chosen), the Qxy cut over a Qz band with its peaks fitted as the window's "Fit peaks" (GIDResult.fit_cut, the
     centres' S4–detector distance σ beside), the Qz rod at the strongest peak, and each peak's d-spacing and
-    coherence length (lss_core.gidpeaks). Saved by itself once per series and settings; Save and Export."""
+    coherence length (lss_core.gidpeaks). Saved by itself once per series and settings; Save. File › Export… writes
+    the result on show (``export_to``, the model's ``export``; the page's Export… moved there, #795)."""
+
+    EXPORT_WHAT = 'the GID map, cuts and peaks'
 
     def __init__(self, model):
         super().__init__()
@@ -725,12 +727,7 @@ class ReducePage(QWidget):
         self.saveButton.setObjectName('gidReduceSavePushButton')
         addendumtip.tip(self.saveButton, 'Save the map, the Qxy cut with its fits and the rod into the workbook again, '
                                          'as your own copy.', 'exp.gid.save')
-        self.exportButton = QPushButton('Export…')
-        self.exportButton.setObjectName('gidReduceExportPushButton')
-        addendumtip.tip(self.exportButton, 'Write the GID files, the Qxy cut and the rod, and the peak table as '
-                                           'text.', 'exp.gid.export')
         f.addRow(self.saveButton)
-        f.addRow(self.exportButton)
         lv.addWidget(box)
         self.facts = QLabel('')
         self.facts.setObjectName('gidReduceFactsLabel')
@@ -801,7 +798,6 @@ class ReducePage(QWidget):
         self.reduceButton.clicked.connect(model.reduce)
         self.stopButton.clicked.connect(model.stop_clicked)
         self.saveButton.clicked.connect(self.save)
-        self.exportButton.clicked.connect(self.export)
         model.reduced.connect(self.show_result)
         model.busy.connect(self.show_state)
         model.saved.connect(self.show_provenance)
@@ -853,21 +849,6 @@ class ReducePage(QWidget):
         except Exception as e:                     # noqa: BLE001 (said)
             self.status.setText('Not saved: %s' % e)
 
-    def export(self):
-        stem = QFileDialog.getSaveFileName(self, 'Export the GID map, its cuts and peaks (a stem)',
-                                           self.model.out_dir or '')[0]
-        if stem:
-            self.export_to(stem)
-
-    def export_to(self, stem):
-        try:
-            paths = self.model.export(stem)
-        except Exception as e:                     # noqa: BLE001 (said)
-            self.status.setText('Not exported: %s' % e)
-            return []
-        self.status.setText('Exported %d files: %s' % (len(paths), ', '.join(os.path.basename(p) for p in paths)))
-        return paths
-
     def show_provenance(self, *_a):
         """A save: the provenance line names its id."""
         self.provenance.setText(provenance(self.model) if self.model.scans else '')
@@ -881,7 +862,6 @@ class ReducePage(QWidget):
         self.stopButton.setEnabled(bool(m.running) and not m.stopping())
         self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
         self.saveButton.setEnabled(r is not None)
-        self.exportButton.setEnabled(r is not None)
         self.show_provenance()
         if r is None:
             self.draw_map()
@@ -1109,11 +1089,14 @@ def dynamics_job(exp, scans, kw):
     return out
 
 
-class DynamicsPage(base.DynamicsBase):
+class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
     """GID › Dynamics: a GID burn's peaks against time (Experiment.dynamics: lss_core.dynamics.run, as the main
     window's Dynamics tab runs it for GID frames, drawn by that same tab) and the burn test of its first scan
     (Experiment.burn with its defaults: the existing verdict), saved once per series and settings with their recipes
-    (kind 'other' and 'burn test'). The run, its queue and the save once are base.DynamicsBase's."""
+    (kind 'other' and 'burn test'). The run, its queue and the save once are base.DynamicsBase's. File › Export…
+    writes the run on show (``export_to``: ``<stem>_dynamics.txt``); the tab's Export button is left out here (#795)."""
+
+    EXPORT_WHAT = 'the Dynamics run (_dynamics.txt)'
 
     WHAT = 'The run'
     CHOOSE = 'Choose a series: a GID burn, or a series on show'
@@ -1155,12 +1138,11 @@ class DynamicsPage(base.DynamicsBase):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        self.tab = DynamicsTab(self)
+        self.tab = DynamicsTab(self, export=False)      # File › Export… writes the run (#795)
         self.tab.usePushButton.setText('Run')
         addendumtip.tip(self.tab.usePushButton, 'Follow the peaks of the series frame by frame and test the first '
                                                 'scan for a change in time.', 'dynamics.use')
         self.tab.runRequested = self.run
-        self.tab.exportRequested = self.export
         rv.addWidget(self.tab, 3)
         c, self.fig, self.can = figure_card('Peak against time', height=240,
                                             tip='Burn: the peak against time, with the models\' fits.')
@@ -1267,37 +1249,32 @@ class DynamicsPage(base.DynamicsBase):
         # the burn's keywords too (the estimator, the beam size): a burn made otherwise is another item
         return self.save_once((tuple(out.scans), rrec, repr(out.burn_kw)), out.scans, items)
 
-    def _exportable(self):
-        """Whether the run on show can be exported; if not, the status says why."""
+    # ---- File › Export… (base.ExportsOnShow)
+    def has_export(self):
+        """A run on show with a frame (one with none has nothing to write)."""
+        r = self.result
+        return r is not None and r.run is not None and bool(r.run.frames)
+
+    def export_series(self):
+        return series_label(self.result.scans) if self.result is not None else ''
+
+    def export_state(self):
+        """'reducing' while a run is in flight; 'settings changed since' when the run on show is not of the series and
+        settings on show here (``on_show``, the test that says a landed run is not drawn)."""
+        r = self.result
+        if self.running:
+            return 'reducing'
+        return '' if r is None or self.on_show(r.scans, r.kw) else 'settings changed since'
+
+    def export_files(self, stem):
+        """The run as the window's Dynamics Export writes it (DynamicsResult.save: ``<stem>_dynamics.txt``); a run
+        with no frame is not written (ValueError, saying why)."""
         r = self.result
         if r is None or r.run is None:
-            self.status.setText('Run first: there is nothing to export')
-            return False
+            raise ValueError('run first: there is nothing to export')
         if not r.run.frames:
-            self.status.setText('Not exported: the run has no frame (%s)' % ('; '.join(r.run.notes) or 'none read'))
-            return False
-        return True
-
-    def export(self):
-        if not self._exportable():
-            return
-        stem = QFileDialog.getSaveFileName(self, 'Export the run (the name gets _dynamics.txt)',
-                                           self.model.out_dir or '')[0]
-        if stem:
-            self.export_to(stem)
-
-    def export_to(self, stem):
-        """The run as the window's Dynamics Export writes it (DynamicsResult.save: ``<stem>_dynamics.txt``); a run
-        with no frame is not written (None, and the status says why)."""
-        if not self._exportable():
-            return None
-        try:
-            path = self.result.run.save(stem)
-        except (AttributeError, OSError) as e:
-            self.status.setText('Not exported: %s' % e)
-            return None
-        self.status.setText('Exported %s' % os.path.basename(path))
-        return path
+            raise ValueError('the run has no frame (%s)' % ('; '.join(r.run.notes) or 'none read'))
+        return [r.run.save(stem)]
 
     def draw_message(self, text):
         self.tab.clear(text)

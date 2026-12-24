@@ -88,9 +88,9 @@ def test_each_part_sits_where_the_owner_puts_it(pages, recorder):
     for name in ('reflJoinTree', 'reflMethodComboBox', 'reflBetweenScansCheckBox', 'reflJoinNextPushButton',
                  'reflJoinFactor_known'):
         assert patching.findChild(QWidget, name) is not None and reduce.findChild(QWidget, name) is None, name
-    for name in ('reflSlitLineEdit', 'reflQcSpinBox', 'reflQoffSpinBox', 'reflErrorsComboBox', 'reflAtlasWidget',
-                 'reflExportPushButton'):
+    for name in ('reflSlitLineEdit', 'reflQcSpinBox', 'reflQoffSpinBox', 'reflErrorsComboBox', 'reflAtlasWidget'):
         assert reduce.findChild(QWidget, name) is not None and patching.findChild(QWidget, name) is None, name
+    assert reduce.findChild(QWidget, 'reflExportPushButton') is None      # File › Export… writes it (#795)
     for gone in ('reflJoinTableWidget', 'reflJoinPointsTable', 'reflJoinProcessCheckBox'):
         assert patching.findChild(QWidget, gone) is None, gone                # one list, no tick
     t = patching.joinTree

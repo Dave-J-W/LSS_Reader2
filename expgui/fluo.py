@@ -21,7 +21,7 @@ import time
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
-from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QGroupBox,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox,
                              QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
@@ -643,7 +643,7 @@ class RawPage(QWidget):
         lv.addStretch(1)
         h.addWidget(scroll)
         from views.spectra import SpectraPanel
-        self.panel = SpectraPanel(self, name='fluoRawSpectra', plot_key='fluo_raw')
+        self.panel = SpectraPanel(self, name='fluoRawSpectra', plot_key='fluo_raw', save_image=False)   # #795
         self.panel.setObjectName('fluoRawSpectraPanel')
         self.panel.setToolTip('The first %d spectra of the series, counts per monitor count against energy (eV), '
                               'each in its colour' % RAW_SHOWN)
@@ -711,10 +711,11 @@ class RawPage(QWidget):
 
 
 # ---------------------------------------------------------------- Reduce & fit
-class ReducePage(QWidget):
+class ReducePage(base.ExportsOnShow, QWidget):
     """Fluorescence › Reduce & fit: an XFNTR series' line by Fit lines (the main window's, lss_core.fitlines) with
-    its Fit check, Elements and Element checks and I(Qz); for energy scans, the EXAFS curve (Task 7's panel). Save
-    and Export."""
+    its Fit check, Elements and Element checks and I(Qz); for energy scans, the EXAFS curve (Task 7's panel). Save;
+    File › Export… writes the result on show (``export_to``, the model's ``export``; the page's Export… moved
+    there, #795)."""
 
     def __init__(self, model):
         super().__init__()
@@ -739,12 +740,7 @@ class ReducePage(QWidget):
         self.saveButton.setObjectName('fluoSavePushButton')
         self.saveButton.setToolTip('Save the result on show into the workbook in the output folder, with its recipe '
                                    '(a fitted result is saved by itself once per series and settings)')
-        self.exportButton = QPushButton('Export…')
-        self.exportButton.setObjectName('fluoExportPushButton')
-        addendumtip.tip(self.exportButton, 'Write the result as the main window\'s Export writes it, or the EXAFS '
-                        'curve for Athena and Larch.', 'exp.fluo.export')
         row.addWidget(self.saveButton)
-        row.addWidget(self.exportButton)
         lv.addLayout(row)
         self.status = QLabel('')
         self.status.setObjectName('fluoReduceStatusLabel')
@@ -765,7 +761,6 @@ class ReducePage(QWidget):
         self.stack.addWidget(self._exafs_view())
         h.addWidget(self.stack, 1)
         self.saveButton.clicked.connect(self.save)
-        self.exportButton.clicked.connect(self.export)
         model.reduced.connect(self.show_result)
         model.busy.connect(self.show_result)
         model.saved.connect(self.show_result)
@@ -1120,22 +1115,16 @@ class ReducePage(QWidget):
             return
         self.status.setText('Saved %s' % rid if rid else 'Nothing to save')
 
-    def export(self):
-        m = self.model
-        start = os.path.join(m.out_dir or '', os.path.splitext(os.path.basename(m.spec or 'fluorescence'))[0])
-        stem, _f = QFileDialog.getSaveFileName(self, 'Export the result', start, 'Text files (*.txt)')
-        if stem:
-            self.export_to(os.path.splitext(stem)[0])
+    # ---- File › Export… (base.ExportsOnShow)
+    def has_export(self):
+        """A result on show with something to write: an EXAFS result waiting for its curve has none."""
+        r = self.model.result
+        return r is not None and (r.mode != 'exafs' or r.exafs is not None)
 
-    def export_to(self, stem):
-        os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
-        try:
-            paths = self.model.export(stem)
-        except Exception as e:                     # noqa: BLE001 (said on the page)
-            self.status.setText('Not exported: %s' % e)
-            return []
-        self.status.setText('Written: %s' % ', '.join(os.path.basename(p) for p in paths))
-        return paths
+    def export_what(self):
+        r = self.model.result
+        return ('the EXAFS curve (_exafs.txt)' if r is not None and r.mode == 'exafs' else
+                'XFNTR (_flu.txt and its companions)')
 
     # ---- drawing
     def show_result(self, *_a):
@@ -1149,7 +1138,6 @@ class ReducePage(QWidget):
         self.fitButton.setText(STOPPING if stopping else 'Stop fitting' if m.running else 'Fit lines')
         self.fitButton.setEnabled(not stopping)        # the Stop is taken: nothing more to press until it lands
         self.saveButton.setEnabled(r is not None and m.current())
-        self.exportButton.setEnabled(r is not None)
         self.status.setText(self.typed_error or status_text(m))
         self.prov.setText(provenance(m))
         show_scan_tau(self.scanTauLabel, getattr(r, 'scan_tau', None))

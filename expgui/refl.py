@@ -17,8 +17,8 @@ settings are set once and every stage uses them.
   (Back, Discard, Restore, Apply, Next). A click on a join in Reduce & fit's atlas opens it here.
 - ``ReducePage``: the ROI and the corrections, Reduce (by itself after a change), the reflectivity atlas (#449,
   ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's
-  dialog), the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
-  sidecars).
+  dialog), the provenance line and Save (the workbook); File › Export… writes the result on show (``export_to``:
+  ``_ref.txt``, ``_rrf.txt``, the covariance sidecars), the page's Export… having moved there (#795).
 - ``ResultBox``: on both of those pages (m882c, kept in step): Reduce as settings change, Reduce, Save, the status
   line and what the last drop changed.
 - ``DynamicsPage``: a burn scan's test (``Experiment.burn``), drawn by ``lss_core.burn.plot``, with its verdict.
@@ -34,7 +34,7 @@ import os
 import numpy as np
 from PyQt5.QtCore import QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont
-from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
                              QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                              QRadioButton, QSlider, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                              QWidget)
@@ -342,10 +342,10 @@ class ResultBox(QGroupBox):
     """Reduce · Save with the status line, on Patching and on Reduce & fit, kept in step (the owner, 2026-12-23,
     m882c): one model, so both show the same series and result, and Save on either saves that one result. The
     "Reduce as settings change" tick is one setting (``ReflModel.auto_reduce``). ``prefix``: '' keeps Reduce & fit's
-    objectNames, 'Patch' makes Patching's. ``export``: the page's Export (Reduce & fit's only: write-outs move to
-    File › Export…, #795)."""
+    objectNames, 'Patch' makes Patching's. No Export…: the write-outs are File › Export…'s (#795; the owner,
+    2026-12-23: "leaving only save results buttons")."""
 
-    def __init__(self, model, prefix='', export=None, strip=False):
+    def __init__(self, model, prefix='', strip=False):
         super().__init__('' if strip else 'Result')
         self.model = model
         self.strip_form = strip
@@ -376,14 +376,6 @@ class ResultBox(QGroupBox):
         self.saveButton.clicked.connect(lambda: model.save(auto=False))
         row.addWidget(self.reduceButton)
         row.addWidget(self.saveButton)
-        self.exportButton = None
-        if export is not None:
-            self.exportButton = QPushButton('Export…')
-            self.exportButton.setObjectName('reflExportPushButton')
-            self.exportButton.setToolTip('Write <name>_ref.txt and <name>_rrf.txt, and the covariance sidecars '
-                                         '<name>_ref.cov.json / _rrf.cov.json (on by default, #340), for XModFit')
-            self.exportButton.clicked.connect(export)
-            row.addWidget(self.exportButton)
         v.addLayout(row)
         self.status = QLabel('')
         self.status.setObjectName(name('StatusLabel'))
@@ -423,8 +415,6 @@ class ResultBox(QGroupBox):
             self.status.setToolTip(doubt[0][0] if doubt else '')
         elif not m.scans:
             self.status.setText('Choose a series (Input, or double-click one in the Data dock).')
-        if self.exportButton is not None:
-            self.exportButton.setEnabled(r is not None)
         stale = r is not None and not m.current()   # a change waits to be reduced: Save would write the old one
         self.saveButton.setEnabled(r is not None and not stale)
         addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'ref.save')
@@ -1058,8 +1048,12 @@ class PatchingPage(_ReflPage):
         self.canC.draw_idle()
 
 
-class ReducePage(_ReflPage):
-    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882)."""
+class ReducePage(base.ExportsOnShow, _ReflPage):
+    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882). File ›
+    Export… writes its result on show (``export_to``: the model's ``export``, ``<stem>_ref.txt``, ``_rrf.txt`` and
+    the covariance sidecars, as the page's Export… wrote them before it moved there, #795)."""
+
+    EXPORT_WHAT = 'R, R/RF and the covariance'
 
     def __init__(self, model):
         super().__init__()
@@ -1072,8 +1066,8 @@ class ReducePage(_ReflPage):
                                  'of the reader\'s Ref Patch and of scripts')
         lv.addWidget(self._settings_box())
         model.settingsChanged.connect(self.follow_errors)    # the Errors pane sets the same setting
-        self.resultBox = ResultBox(model, '', export=self.export)
-        for k in ('autoCheck', 'reduceButton', 'saveButton', 'exportButton', 'status', 'dropEffect'):
+        self.resultBox = ResultBox(model, '')
+        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
             setattr(self, k, getattr(self.resultBox, k))
         lv.addWidget(self.resultBox)
         lv.addStretch(1)
@@ -1201,25 +1195,6 @@ class ReducePage(_ReflPage):
 
     def changed(self, *_a):                                # the name the page's callers used before #882
         self.settings_changed()
-
-    def export(self):
-        if self.model.result is None:
-            self.status.setText('Reduce first: there is nothing to export.')
-            return
-        start = os.path.join(self.model.out_dir or '', '%s_S%s' % (os.path.basename(self.model.spec or 'run'),
-                                                                   scans_text(self.model.scans).replace(', ', '_')))
-        name, _ = QFileDialog.getSaveFileName(self, 'Export reflectivity (the name gets _ref.txt, _rrf.txt)', start)
-        if not name:
-            return
-        for end in ('_ref.txt', '_rrf.txt'):
-            if name.endswith(end):
-                name = name[:-len(end)]
-        try:
-            paths = self.model.export(name)
-        except Exception as e:                     # noqa: BLE001 (said)
-            self.status.setText('Not exported: %s' % e)
-            return
-        self.status.setText('Exported: %s' % ', '.join(os.path.basename(p) for p in paths))
 
     # ---- the figures
     def show_result(self, *_a):

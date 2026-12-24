@@ -11,12 +11,13 @@ the flip, as a menu to the owner.
 - ``'hosted'``: the layout does the control's job. ``names``: the layout widgets that do it, each an objectName or
   ``'<experiment>/<stage>:<attribute path>'`` on a page (``'session:…'`` for the Session page).
 - ``'gap'``: the layout lacks it yet. ``names``: one key of ``GAPS``, the piece of work that brings it in.
-- ``'export'``: it writes to a file; every write-out moves to File › Export… (the owner: "move all exporting
-  to a top level menu function, leaving only save results buttons").
+- ``'export'``: it writes to a file, and File › Export… (gap 4b, ``expgui/exportdialog.py``) does not do it yet;
+  every write-out moves there (the owner: "move all exporting to a top level menu function, leaving only save
+  results buttons"). A write-out it does is ``'hosted'`` by ``expExportAction``.
 - ``'old'``: it only means something in the old window.
 
 ``note``: in words, what hosts it or what is missing. ``EXPORT_PENDING``: the write-out buttons still on layout
-pages until File › Export… is built. ``tests/test_expgui_parity.py`` checks the table against a running
+pages (none since File › Export… was built). ``tests/test_expgui_parity.py`` checks the table against a running
 layout; ``tests/tools/parity_table.py`` writes it out as ``docs/gui/parity.md``.
 """
 
@@ -63,12 +64,9 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
     'align-typed-centres': 'typed instead of fitted centres in the g_l2 and g_l3 calculations',
 }
 
-# write-out buttons on layout pages, waiting for File › Export… (gap 4b: the owner's export answers first);
-# the list only shrinks
-EXPORT_PENDING = [
-    'alignExportButton', 'dynamicsExportPushButton', 'fluoExportPushButton', 'fluoRawSpectraSaveImagePushButton',
-    'gidReduceExportPushButton', 'gisaxsReduceExportPushButton', 'gixosReduceExportPushButton', 'reflExportPushButton',
-]
+# write-out buttons on layout pages, waiting for File › Export…; the list only shrinks, and gap 4b emptied it
+# (2026-12-24): every page's write-out is File › Export…'s now (#795, mexb1)
+EXPORT_PENDING = []
 
 ROWS = {
     # ---- compare.yaml ----
@@ -87,7 +85,9 @@ ROWS = {
     'cutOffsetLineEdit': ('gap', ['gid-classic'], 'no offset factor between cuts'),
     'cutErrorbarCheckBox': ('gap', ['plot-options'], 'no error-bar tick on cuts'),
     'cutClearGraphPushButton': ('gap', ['plot-options'], 'no Clear Graph on cuts'),
-    'cutExportPushButton': ('export', [], 'writes each cut as a text file'),
+    'cutExportPushButton': ('hosted', ['expExportAction'],
+                            'File › Export… writes the cuts on show of GID, GIXOS and GISAXS Reduce & fit, and '
+                            'saved line cuts as columns (.txt)'),
     'cutSaveWorkbookPushButton': ('gap', ['gid-classic'], 'no Save of hand-made cuts into the workbook'),
     'cutPlotMplWidget': ('gap', ['gid-classic'], 'no multi-cut plot of the selected frames'),
     'cutLogXCheckBox': ('gap', ['plot-options'], 'no log-x tick on cuts'),
@@ -208,7 +208,9 @@ ROWS = {
     'burnAnalysePushButton': ('hosted', ['reflBurnPushButton', 'fluoDynamicsRunPushButton'],
         'Burn test and Run buttons of the Dynamics pages'),
     'burnSavePushButton': ('gap', ['burn'], 'Reflectivity > Dynamics does not save the burn test'),
-    'burnExportPushButton': ('export', [], 'writes the burn values over time to text files'),
+    'burnExportPushButton': ('export', [],
+                             'File › Export… writes a saved burn test\'s columns (.txt, under Other), not the '
+                             '_burn.txt and _burn_trends.txt pair, and no burn test on show'),
     'burnTrendPlotWidget': ('hosted', ['reflectivity/dynamics:can', 'fluorescence/dynamics:can'],
         'trend plot of the Dynamics pages'),
     'burnResultLabel': ('hosted', ['reflBurnVerdictLabel'], 'verdict card of Reflectivity > Dynamics & burn'),
@@ -292,7 +294,9 @@ ROWS = {
     'pdgioxs.frameLineEdit': ('hosted', ['gixosReduceAveFrameLineEdit'], 'Average frames box'),
     'pdgioxs.pointLineEdit': ('hosted', ['gixosReduceAvePointSpinBox'], 'Average points box'),
     'pdgioxs.runPushButton': ('hosted', ['gixosReduceReducePushButton'], 'the Reduce button'),
-    'pdgioxs.savePushButton': ('export', [], 'writes the profiles to text files'),
+    'pdgioxs.savePushButton': ('hosted', ['expExportAction'],
+                               'File › Export… writes GIXOS Reduce & fit\'s profiles on show (_gio.txt, '
+                               '_bg_gio.txt)'),
     'pdgioxs.closePushButton': ('old', [], 'closes the dialog; the profiles are a page of the layout'),
     'pdgioxs.plotWidget': ('hosted', ['gixos/reduce:canG'], 'the GIOXS profiles plot'),
     'mcamerge': ('gap', ['mca-integral'], 'merging integral rows by an x window is not in the layout'),
@@ -331,7 +335,9 @@ ROWS = {
         'peak fit options and panel are not in the layout (it fits with defaults)'),
     'cutFitNowPushButton': ('gap', ['peak-fit'],
         'peak fit options and panel are not in the layout (it fits with defaults)'),
-    'cutFitSavePushButton': ('export', [], 'writes the fit results to files (its workbook save is the Save buttons)'),
+    'cutFitSavePushButton': ('hosted', ['expExportAction'],
+                             'File › Export… writes GID Reduce & fit\'s peak table on show (_peaks.txt); its '
+                             'workbook save is the Save buttons'),
     'peakfit': ('gap', ['peak-fit'], 'peak fit options and panel are not in the layout (it fits with defaults)'),
     'peakfit.peakTypeComboBox': ('gap', ['peak-fit'],
         'peak fit options and panel are not in the layout (it fits with defaults)'),
@@ -349,8 +355,12 @@ ROWS = {
         'peak fit options and panel are not in the layout (it fits with defaults)'),
     'peakfit.fitPushButton': ('gap', ['peak-fit'],
         'peak fit options and panel are not in the layout (it fits with defaults)'),
-    'peakfit.exportFitPushButton': ('export', [], 'writes the fit to a text file'),
-    'peakfit.exportParaPushButton': ('export', [], 'writes the fit to a text file'),
+    'peakfit.exportFitPushButton': ('export', [],
+                                    'the peak fit panel is gap peak-fit: File › Export… has no write-out of its '
+                                    'fit'),
+    'peakfit.exportParaPushButton': ('export', [],
+                                     'the peak fit panel is gap peak-fit: File › Export… has no write-out of '
+                                     'its parameters'),
     'peakfit.closePushButton': ('gap', ['peak-fit'],
         'peak fit options and panel are not in the layout (it fits with defaults)'),
     'peakpara': ('gap', ['peak-fit'], 'peak fit options and panel are not in the layout (it fits with defaults)'),
@@ -425,17 +435,21 @@ ROWS = {
     'plotOptPlotResetPushButton': ('gap', ['plot-options'],
         'plot style, scale and limits dialogs are not in the layout'),
     'plotOptAllTabsPushButton': ('gap', ['plot-options'], 'plot style, scale and limits dialogs are not in the layout'),
-    'exportAllDialog': ('export', [], 'Export all writes saved results to files'),
-    'exportAllFolderLabel': ('export', [], 'Export all writes saved results to files'),
-    'exportAllListWidget': ('export', [], 'Export all writes saved results to files'),
-    'exportAllSelectAllPushButton': ('export', [], 'Export all writes saved results to files'),
-    'exportAllShownPushButton': ('export', [], 'Export all writes saved results to files'),
-    'exportAllFormatRefCheckBox': ('export', [], 'Export all writes saved results to files'),
-    'exportAllFormatRrfCheckBox': ('export', [], 'Export all writes saved results to files'),
-    'exportAllFormatOrtCheckBox': ('export', [], 'Export all writes saved results to files'),
-    'exportAllFormatCovCheckBox': ('export', [], 'Export all writes saved results to files'),
-    'exportAllFormatTxtCheckBox': ('export', [], 'Export all writes saved results to files'),
-    'exportAllButtonBox': ('export', [], 'Export all writes saved results to files'),
+    'exportAllDialog': ('hosted', ['expExportAction'], 'File › Export…, grown from Export all'),
+    'exportAllFolderLabel': ('hosted', ['expExportAction'],
+                             'File › Export…\'s Into line: extracted_data beside the SPEC file'),
+    'exportAllListWidget': ('hosted', ['expExportAction'],
+                            'File › Export…\'s tree lists the saved results under their experiments'),
+    'exportAllSelectAllPushButton': ('hosted', ['expExportAction'],
+                                     'ticking an experiment in File › Export…\'s tree ticks all its items'),
+    'exportAllShownPushButton': ('hosted', ['expExportAction'],
+                                 'File › Export… starts with the run on show of the experiment on show ticked'),
+    'exportAllFormatRefCheckBox': ('hosted', ['expExportAction'], 'File › Export…\'s _ref.txt tick'),
+    'exportAllFormatRrfCheckBox': ('hosted', ['expExportAction'], 'File › Export…\'s _rrf.txt tick'),
+    'exportAllFormatOrtCheckBox': ('hosted', ['expExportAction'], 'File › Export…\'s .ort (ORSO) tick'),
+    'exportAllFormatCovCheckBox': ('hosted', ['expExportAction'], 'File › Export…\'s + covariance tick'),
+    'exportAllFormatTxtCheckBox': ('hosted', ['expExportAction'], 'File › Export…\'s columns (.txt) tick'),
+    'exportAllButtonBox': ('hosted', ['expExportAction'], 'File › Export…\'s Export and Close'),
     'prefMcaElementsCheckBox': ('hosted', ['fluoElementsCheckBox'], 'Per element box of Fluorescence > Reduce & fit'),
     'mcaPresetComboBox': ('gap', ['mca-fit-options'],
         'MCA fit presets and pile-up settings cannot be edited in the layout'),
@@ -508,7 +522,9 @@ ROWS = {
     'dynamicsAxisComboBox': ('hosted', ['dynamicsAxisComboBox'], 'the time or dose axis box of GID Dynamics & burn'),
     'dynamicsShapeComboBox': ('hosted', ['dynamicsShapeComboBox'], 'the peak shape box of GID Dynamics & burn'),
     'dynamicsAllCutsCheckBox': ('hosted', ['dynamicsAllCutsCheckBox'], 'the all-cuts tick of GID Dynamics & burn'),
-    'dynamicsExportPushButton': ('export', [], 'writes the run as _dynamics.txt'),
+    'dynamicsExportPushButton': ('hosted', ['expExportAction'],
+                                 'File › Export… writes GID Dynamics\' run on show (_dynamics.txt); the layout '
+                                 'runs no MCA Dynamics run'),
     'dynamicsSaveWorkbookPushButton': ('hosted', ['gidDynamicsPage'],
         'GID Dynamics saves each run into the workbook by itself'),
     'dynamicsInfoLabel': ('hosted', ['dynamicsInfoLabel'], 'the info line of GID Dynamics & burn'),
@@ -561,7 +577,9 @@ ROWS = {
     'mcaSpectraBackPushButton': ('hosted', ['fluoRawSpectraBackPushButton'], 'Back button of the Raw data spectra bar'),
     'mcaSpectraShowAllPushButton': ('hosted', ['fluoRawSpectraShowAllPushButton'],
         'Show all button of the Raw data spectra bar'),
-    'mcaSpectraSaveImagePushButton': ('export', [], 'writes the plot to an image file'),
+    'mcaSpectraSaveImagePushButton': ('export', [],
+                                      'File › Export… writes matplotlib figures only: the spectra panel '
+                                      '(pyqtgraph, Fluorescence › Raw data) has no image write-out'),
     'mcaCalibCheckBox': ('gap', ['mca-input'], 'no choice of file or typed energy calibration in the layout'),
     'mcaCalibConLineEdit': ('gap', ['mca-input'], 'no typed calibration terms in the layout'),
     'mcaCalibLinLineEdit': ('gap', ['mca-input'], 'no typed calibration terms in the layout'),
@@ -577,7 +595,7 @@ ROWS = {
     'mcaLegendLocComboBox': ('gap', ['plot-options'], 'legend position is not offered'),
     'mcaLinesComboBox': ('hosted', ['fluoRawElementComboBox'],
         "Lines of: marks an element's lines and the scatter on Raw data"),
-    'mcaExportPushButton': ('export', [], 'writes each normalised spectrum to text files'),
+    'mcaExportPushButton': ('export', [], 'File › Export… has no write-out of the normalised spectra'),
     'mcaSpectraSaveWorkbookPushButton': ('hosted', ['fluoSavePushButton'],
         'Save of Reduce & fit puts the result in the workbook'),
     'mcaFitPushButton': ('gap', ['peak-fit'], 'no legacy peak fit panel on one spectrum'),
@@ -591,7 +609,8 @@ ROWS = {
     'mcaXAxisComboBox': ('hosted', ['fluoXComboBox'], 'x of Reduce & fit: Frame, Qz or Energy'),
     'mcaDelPushButton': ('gap', ['mca-integral'], 'no editable list of integral rows'),
     'mcaMergePushButton': ('gap', ['mca-integral'], 'no merge of close points'),
-    'mcaExportIntPushButton': ('export', [], 'writes the integral as a text file'),
+    'mcaExportIntPushButton': ('export', [],
+                               'the MCA integral rows (gap mca-integral) have no write-out in File › Export…'),
     'mcaSaveWorkbookPushButton': ('hosted', ['fluoSavePushButton'],
         'Save of Reduce & fit puts the integral and fits in the workbook'),
     'mcaDataListWidget': ('gap', ['mca-integral'], 'no table of the integral rows (x, intensity, error)'),
@@ -619,7 +638,8 @@ ROWS = {
     # ---- menus.yaml ----
     'menuFile': ('hosted', ['expOpenAction'], 'the layout has its own File menu'),
     'actionOpen_Spec_File': ('hosted', ['expOpenAction'], 'File > Open SPEC file'),
-    'actionExportAll': ('export', [], 'writes every saved result to files'),
+    'actionExportAll': ('hosted', ['expExportAction'],
+                        'File › Export… lists the saved results and writes them in the formats ticked'),
     'actionPreferences': ('gap', ['preferences'], 'no Preferences in the layout yet'),
     'actionQuit': ('hosted', ['ExperimentLayoutWindow'], 'File > Close closes the layout window'),
     'menuCalculations': ('hosted', ['alignG_l2Button', 'alignG_l3Button', 'alignAbsorberButton'],
@@ -709,7 +729,9 @@ ROWS = {
         'the ROI checks line of the atlas close-up'),
     'pilHomePushButton': ('gap', ['plot-options'], 'no Home button on the frame views'),
     'pilFitAllPushButton': ('gap', ['plot-options'], 'no Fit all button on the frame views'),
-    'pilSaveImagePushButton': ('export', [], 'saves the frames as an image file'),
+    'pilSaveImagePushButton': ('hosted', ['expExportAction'],
+                               'File › Export…\'s Figures writes the figures of the page on show, a GID, GIXOS '
+                               'or GISAXS Raw page\'s frame among them (PNG, SVG, PDF)'),
     'pilAutoScalePushButton': ('gap', ['plot-options'], 'no colour-scale limits to reset'),
     'pilFullScalePushButton': ('gap', ['plot-options'], 'no colour-scale limits to set to full range'),
     'pilLogIntCheckBox': ('hosted', [
@@ -770,7 +792,7 @@ ROWS = {
     'plotRSPushButton': ('gap', ['plot-options'], 'no Plot Scale (factor, offset) table'),
     'plotPFPushButton': ('gap', ['peak-fit'], 'no legacy Peak Fit panel'),
     'graPushButton': ('gap', ['files'], 'no derivative plot of text files'),
-    'savegraPushButton': ('export', [], 'writes the derivative as a text file'),
+    'savegraPushButton': ('export', [], 'File › Export… has no write-out of a derivative'),
     'plotSaveWorkbookPushButton': ('gap', ['files'], 'no Save of plotted text files into the workbook'),
     'plotLogXCheckBox': ('gap', ['plot-options'], 'no log-x tick'),
     'plotLogYCheckBox': ('gap', ['plot-options'], 'no log-y tick'),
@@ -838,10 +860,15 @@ ROWS = {
     'refNormRefListWidget': ('gap', ['roi-manual'], 'no list of the normalised curve points'),
     'refRefDataPlotwidget': ('hosted', ['reflAtlasCanvas'], 'the atlas draws R or R/RF against Qz'),
     'refProvenanceLabel': ('hosted', ['reflProvenanceLabel'], 'the provenance line under the atlas'),
-    'refExportPushButton': ('export', [], 'writes _ref.txt and _rrf.txt'),
-    'refCovarianceCheckBox': ('export', [], 'a tick of what the export writes (covariance files)'),
-    'refOrsoCheckBox': ('export', [], 'a tick of what the export writes (ORSO file)'),
-    'refLegacyCheckBox': ('export', [], 'a tick of what the export writes (legacy files)'),
+    'refExportPushButton': ('hosted', ['expExportAction'],
+                            'File › Export… writes Reflectivity\'s run on show (_ref.txt, _rrf.txt, the '
+                            'covariance) and its saved results'),
+    'refCovarianceCheckBox': ('hosted', ['expExportAction'],
+                              'File › Export…\'s + covariance tick; a run on show always gets its sidecars'),
+    'refOrsoCheckBox': ('hosted', ['expExportAction'],
+                        'File › Export…\'s .ort (ORSO) tick, for saved reflectivities'),
+    'refLegacyCheckBox': ('export', [],
+                          'File › Export… writes no legacy-method files (_ref_legacy.txt, _rrf_legacy.txt)'),
     'refSaveWorkbookPushButton': ('hosted', ['reflSavePushButton'], 'Save into the workbook on Reduce & fit'),
     'refQcLineEdit': ('hosted', ['reflQcSpinBox'], 'the Qc box of Reduce & fit'),
     'refQoffLineEdit': ('hosted', ['reflQoffSpinBox'], 'the Qoff box of Reduce & fit'),
@@ -873,7 +900,7 @@ ROWS = {
     'spLegendCheckBox': ('gap', ['plot-options'], 'no legend tick'),
     'spPointLabelsCheckBox': ('gap', ['scan-plot'], 'no point number labels'),
     'spLegendLocComboBox': ('gap', ['plot-options'], 'no legend position'),
-    'spExportPushButton': ('export', [], 'writes one text file per scan'),
+    'spExportPushButton': ('export', [], 'one text file per raw scan: the layout has no scan export'),
     'specSaveWorkbookPushButton': ('gap', ['scan-plot'],
         'no Save of the plotted scan curves into the workbook from Raw data'),
     # ---- timeline.yaml ----

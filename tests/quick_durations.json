@@ -80,6 +80,7 @@
  "tests/test_expgui_panes.py": 12.0,
  "tests/test_expgui_errors.py": 14.0,
  "tests/test_expgui_badges.py": 10.0,
+ "tests/test_expgui_export.py": 14.0,
  "tests/test_expgui_short_titles.py": 12.0,
  "tests/test_expgui_window.py": 25.4,
  "tests/test_export.py": 4.5,
