@@ -609,10 +609,10 @@ class ExperimentWindow(QMainWindow):
             return written
         rids = list(plan.get('results') or [])
         formats = tuple(plan.get('formats') or ())
-        prefs = preferences.load()
+        prefs = preferences.load()                 # the ORSO header's owner (below)
         if rids:
-            prefs['export_all_formats'] = list(formats)
-            err = preferences.save(prefs)
+            from . import prefs as layout_prefs
+            err = layout_prefs.keep(self, 'export_all_formats', list(formats))
             if err:
                 lines.append(('Export: the formats ticked were not kept for next time: %s' % err, True))
         made = []
@@ -1084,19 +1084,14 @@ class ExperimentWindow(QMainWindow):
 
     def errors_monitor_changed(self, value):
         """The monitor's model: every experiment's that takes one (each reduces again), and the preference."""
-        from lss_core import preferences
         if value == self.monitor_model:
             return
         self.monitor_model = value
         for model in self.models.values():
             if getattr(model, 'ERRORS', True):
                 model.change(monitor_model=None if value is None else dict(value))
-        prefs = preferences.load()
-        if value is None:                          # the default: nothing kept
-            prefs.pop(MONITOR_PREF, None)
-        else:
-            prefs[MONITOR_PREF] = dict(value)
-        err = preferences.save(prefs)
+        from . import prefs as layout_prefs
+        err = layout_prefs.keep(self, MONITOR_PREF, None if value is None else dict(value))   # the default: nothing kept
         self.update_errors()
         self.say('Monitor (every experiment): %s' % self.errorsPanel.monitor_model().describe())
         if err:
@@ -1499,10 +1494,8 @@ class ExperimentWindow(QMainWindow):
     def series_selector_toggled(self, on):
         """The tick beside the list: the series selector or the scan list, the choice kept in the preferences."""
         self.show_selector(on)
-        from lss_core import preferences
-        prefs = preferences.load()
-        prefs[SERIES_SELECTOR_PREF] = bool(on)
-        err = preferences.save(prefs)
+        from . import prefs as layout_prefs
+        err = layout_prefs.keep(self, SERIES_SELECTOR_PREF, bool(on))
         if err:
             self.say('The choice is not kept: %s' % err, warning=True, timeout=8000)
 

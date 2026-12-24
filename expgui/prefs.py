@@ -131,6 +131,26 @@ def old_window(window):
     return None
 
 
+def keep(window, key, value):
+    """Keep one of the layout's own preferences, which are no row of the dialog (the monitor's model, the series
+    selector's tick, File › Export…'s formats): written into the file as it holds the preferences now (``None`` takes
+    the key out). Opened from the old window, that window's ``prefs`` take it too: it saves its whole dict at its next
+    change, which would otherwise drop it. Returns the save's error, or None."""
+    p = prefs_store.load()
+    if value is None:
+        p.pop(key, None)
+    else:
+        p[key] = value
+    err = prefs_store.save(p)
+    owner = old_window(window)
+    if owner is not None:
+        if value is None:
+            owner.prefs.pop(key, None)
+        else:
+            owner.prefs[key] = value
+    return err
+
+
 class LayoutPrefs:
     """The window ``prefsdialog.build`` is given in the Experiment layout: the preferences (``prefs``), the writes
     its rows call and the reads its rows take their value from, each with the old window's meaning.

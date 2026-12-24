@@ -291,6 +291,46 @@ def test_from_the_old_window_every_change_goes_through_it(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_the_layouts_own_writes_survive_the_old_windows_next_save(qapp, recorder, tmp_path, prefs):
+    """The layout's own preferences (the series selector's tick, File › Export…'s formats, the monitor's model, the
+    scan list's Whole series) reach the old window's prefs too: its next change saves its whole dict, and keeps them."""
+    from PyQt5.QtWidgets import QWidget
+    from lss_core import preferences
+    from expgui import prefs as layout_prefs
+    from expgui.errors import MONITOR_PREF
+    from expgui.window import SERIES_SELECTOR_PREF, ExperimentWindow
+    from views.scanlist import WHOLE_SERIES_PREF
+
+    class Old(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.prefs = preferences.load()
+
+        def setPreference(self, key, value):
+            self.prefs[key] = value
+            preferences.save(self.prefs)
+
+    old = Old()
+    w = ExperimentWindow(old, None, 'experiment', str(tmp_path / 'out'))
+    w.timer.stop()
+    try:
+        w.series_selector_toggled(True)
+        w.scanList._keep_whole(False)
+        assert layout_prefs.keep(w, 'export_all_formats', ['csv']) is None
+        assert layout_prefs.keep(w, MONITOR_PREF, {'kind': 'made up'}) is None
+        old.setPreference('state_badges', 'off')
+        p = preferences.load()
+        assert p[SERIES_SELECTOR_PREF] is True and p[WHOLE_SERIES_PREF] is False
+        assert p['export_all_formats'] == ['csv'] and p[MONITOR_PREF] == {'kind': 'made up'}
+        assert layout_prefs.keep(w, MONITOR_PREF, None) is None                    # the default: taken out
+        old.setPreference('state_badges', 'on')
+        assert MONITOR_PREF not in preferences.load() and MONITOR_PREF not in old.prefs
+    finally:
+        w.close()
+        old.deleteLater()
+    assert recorder.exceptions == []
+
+
 def test_from_the_real_old_window_its_prefs_hold_the_change(window, qapp, recorder, tmp_path):
     from lss_core import preferences
     from expgui.window import ExperimentWindow
