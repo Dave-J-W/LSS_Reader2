@@ -41,6 +41,7 @@ from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFram
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import layout as L
+from . import badges as B
 from . import refl as R
 from .base import series_label, set_dock_selection
 from .errors import MONITOR_PREF
@@ -582,6 +583,9 @@ class ExperimentWindow(QMainWindow):
                     log.exception('Experiment %s could not open the file', exp)
         self.spec_path, self.out_dir = path, self.refl.out_dir
         self.real = True
+        if getattr(self, 'specFileLabel', None) is not None:
+            self.specFileLabel.setText(os.path.basename(path))
+        self.update_badges()                        # the models read the file's settings without a signal
         self.reading = reading
         self.load_session(series, path)
         self.simulateButton.setEnabled(False)
@@ -731,6 +735,7 @@ class ExperimentWindow(QMainWindow):
             self.follow_series()
             self.update_script()
             self.update_errors()
+            self.update_badges()
 
     # ---- the panes: Script, Messages, Errors (#679 idea 1, the owner's m679c3) ----
 
@@ -755,6 +760,11 @@ class ExperimentWindow(QMainWindow):
             self.viewMenu.addAction(act)
             self.paneActions[name] = act
         self.panes.shownChanged.connect(lambda n, on: self.paneActions[n].setChecked(on))
+        self.specFileLabel = QLabel('')                    # the open file's name, as the old GUI's SpecFile label
+        self.specFileLabel.setObjectName('expSpecFileLabel')
+        self.specFileLabel.setStyleSheet('color: %s;' % theme.MUTED)
+        addendumtip.tip(self.specFileLabel, 'The SPEC file open in the layout.', 'exp.badges.file')
+        self.statusBar().addPermanentWidget(self.specFileLabel)
         self.statusMessages = StatusMessages(self.panes)
         self.statusBar().addPermanentWidget(self.statusMessages)
         for text, warning in getattr(self, '_early_messages', []):     # said before the panes were built
@@ -763,6 +773,7 @@ class ExperimentWindow(QMainWindow):
                 self.statusMessages.warned(text)
         self._early_messages = []
         self.build_errors()
+        self.build_badges()
 
     # ---- the Errors pane: each experiment's own model, the monitor's shared (the owner, 2026-12-23, mockup e2) ----
 
@@ -838,6 +849,51 @@ class ExperimentWindow(QMainWindow):
             if other is not model and getattr(other, 'ERRORS', True):
                 other.change(errors=value)
         self.say('Errors: %s\'s model copied to every experiment.' % L.EXP_NAME.get(model.NAME, model.NAME))
+
+    # ---- the badges: a core set on every page, then the page's own (the owner, 2026-12-23, #679 idea 2) ----
+
+    def build_badges(self):
+        """The status bar's badges, right of Messages (``expgui.badges``): they follow the page on show, every
+        experiment's settings and the file."""
+        self.badgeBar = B.BadgeBar()
+        self.statusBar().addPermanentWidget(self.badgeBar)
+        self.badgeBar.clicked.connect(self.badge_clicked)
+        self.shared_keys = B.shared_keys(self.models.values())
+        for model in self.models.values():
+            model.settingsChanged.connect(self.update_badges)
+            model.seriesChanged.connect(self.update_badges)     # a series or a file: some reset settings quietly
+            model.reduced.connect(self.update_badges)
+        self.update_badges()
+
+    def update_badges(self):
+        """The badges of the page on show, as Preferences' ``state_badges`` says (read each time: the old GUI may
+        change it)."""
+        from lss_core import preferences
+        if getattr(self, 'badgeBar', None) is None:
+            return
+        exp = self.cell_shown()[0] if self.main is not None else 'session'
+        model = self.models.get(exp)
+        mode = preferences.load().get('state_badges', 'on')
+        self.badgeBar.show_badges(B.page_badges(exp, model, self.monitor_model, self.shared_keys),
+                                  mode if mode in B.MODES else 'on')
+
+    def badge_clicked(self, badge):
+        """A badge clicked: the Errors pane for the error models, else its control put on show and flashed; with
+        no control in the layout, its tooltip said."""
+        if badge.target == 'errors':
+            self.panes.show_pane('errors', True)
+            return
+        w = self.findChild(QWidget, badge.target) if badge.target else None
+        if w is None:
+            self.say(B.NO_CONTROL % badge.tip)
+            return
+        a = w
+        while a is not None and a is not self:     # every tab on the way to it put on show, outermost last
+            tabs = a.parentWidget().parentWidget() if a.parentWidget() is not None else None
+            if isinstance(tabs, QTabWidget) and tabs.indexOf(a) >= 0:
+                tabs.setCurrentWidget(a)
+            a = a.parentWidget()
+        QTimer.singleShot(0, lambda: B.flash(w))
 
     def panes_shown(self, visible):
         """The first time the panes show: the dock made short (``PANES_HEIGHT``); a height dragged since stays."""
