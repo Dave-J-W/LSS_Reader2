@@ -433,7 +433,8 @@ class ExperimentWindow(QMainWindow):
         m.addAction(a)
         b = QAction('Output &folder…', self)
         b.setObjectName('expOutputAction')
-        b.setToolTip('Where the workbook (<SPEC file>_reader.xlsx) and exports go; never beside the data')
+        b.setToolTip('Where the workbook (<SPEC file>_reader.xlsx) goes, never beside the data; File › Export… writes '
+                     'into extracted_data beside the SPEC file')
         b.triggered.connect(self.choose_out)
         m.addAction(b)
         e = QAction('&Export…', self)               # gap 4b (#795, mexb1): every write-out of the layout
