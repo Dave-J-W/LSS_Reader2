@@ -660,3 +660,75 @@ def test_a_table_gone_since_the_import_leaves_no_law_with_words(monkeypatch, tmp
     w = []
     assert presets._rate_law({'law_file': None, 'detector': BELOW}, w) is None
     assert len(w) == 1 and 'could not be read' in w[0] and 'KeyError' in w[0]
+
+
+# --- the warning on a slow window (#810; the owner's ruling of 2026-12-22: "Not a default and should carry a warning")
+
+LINE = 8.04
+
+
+def _box(lo, hi, centres=(LINE,)):
+    return peaks.FitOptions(x_range=(LINE + lo, LINE + hi), centres=centres)
+
+
+def test_no_built_in_on_the_census_box_is_slow():
+    """Every built-in on the box card s120's census fitted them on (the line -0.53 to +0.425 keV) has no warning,
+    nor any box whose top stays within SLOW_TOP_KEV of the line; just past it, every built-in has."""
+    for p in presets.BUILT_IN:
+        assert presets.slow_warning(p, _box(-0.53, 0.425)) is None, p['meta']['id']
+        assert presets.slow_warning(p, _box(-0.53, presets.SLOW_TOP_KEV - 0.01)) is None, p['meta']['id']
+        assert presets.slow_warning(p, _box(-0.53, presets.SLOW_TOP_KEV + 0.01)), p['meta']['id']
+
+
+def test_the_threshold_is_where_the_scatters_sizing_window_starts():
+    assert presets.SLOW_TOP_KEV == S.LINE_GAP == 0.45
+
+
+def test_the_wide_box_warns_on_every_built_in_with_card_s123s_cost():
+    """#789's 'wide' box (the line -0.9 to +1.0 keV): the one sentence, with the window's top, the cost against the
+    default window card s123's same-load census measured after the below-edge model (up to 82 times, on short scans
+    below their edge) and the publication fit. The guard no longer refits below the edge nor in the tail law's first
+    pass, so the words no longer name its refits, nor a second pass."""
+    for p in presets.BUILT_IN:
+        words = presets.slow_warning(p, _box(-0.9, 1.0))
+        assert words.startswith("Slow: this window's top, 1.00 keV above the line,"), words
+        assert ('a few short scans below their edge can then take up to about 80 times as long as with the default '
+                'window') in words
+        assert words.endswith('worth it only for a final, publication fit.') and words.count('. ') == 0
+        assert 'refit' not in words and 'twice' not in words and 'hundred' not in words
+
+
+def test_the_tail_laws_pull_leaves_the_words_as_they_are():
+    """The cost measured is the whole fit's, the tail law's two passes in it (tail-scatter's), so the words are the
+    same without the pull or with it toward the held value."""
+    words = presets.slow_warning(presets.built_in('tail-scatter'), _box(-0.9, 1.0))
+    assert presets.slow_warning(with_('tail-scatter', 'line.pull_length_ev', 0.0), _box(-0.9, 1.0)) == words
+    assert presets.slow_warning(with_('tail-scatter', 'line.pull_target', 'held'), _box(-0.9, 1.0)) == words
+
+
+def test_a_pinned_range_or_centres_win_over_the_windows():
+    """As in to_options: a pinned range or centres replace the window's own."""
+    p = presets.built_in('tail-scatter')
+    presets.set_path(p, 'window.range_kev', [LINE - 0.9, LINE + 1.0])
+    assert presets.slow_warning(p, _box(-0.53, 0.425))
+    p = presets.built_in('tail-scatter')
+    presets.set_path(p, 'window.range_kev', [LINE - 0.53, LINE + 0.425])
+    assert presets.slow_warning(p, _box(-0.9, 1.0)) is None
+    p = presets.built_in('tail-scatter')
+    presets.set_path(p, 'peaks.centres_kev', '%.3f' % (LINE + 0.6))       # the line asked for 0.6 keV higher
+    assert presets.slow_warning(p, _box(-0.9, 1.0)) is None
+
+
+def test_no_line_says_nothing_and_no_range_is_the_whole_spectrum():
+    """Without a line asked for the window's top cannot be placed against it: None. Without a range the fit takes
+    the whole spectrum, which takes in the scatter peak: the words, saying so."""
+    p = presets.built_in('tail-scatter')
+    assert presets.slow_warning(p, _box(-0.9, 1.0, centres=())) is None
+    assert presets.slow_warning(p) is None
+    words = presets.slow_warning(p, peaks.FitOptions(centres=(LINE,)))
+    assert words.startswith('Slow: this window, the whole spectrum,'), words
+
+
+def test_the_reader_facade_gives_fitcores_warning():
+    from lss_core import mcapresets
+    assert mcapresets.slow_warning is presets.slow_warning
