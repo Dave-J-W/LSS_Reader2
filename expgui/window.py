@@ -328,6 +328,7 @@ class ExperimentWindow(QMainWindow):
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
             model.reduced.connect(lambda e=exp: self.model_reduced(e))
+        self.follow_auto_save()
         self.build_menus()
         self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
         self.main = None
@@ -452,6 +453,15 @@ class ExperimentWindow(QMainWindow):
         c.triggered.connect(lambda: self.spec_path and self.open_spec(self.spec_path, self.out_dir))
         m.addAction(c)
         m.addSeparator()
+        pr = QAction('&Preferences…', self)      # the Preferences gap (2026-12-24): the old window's dialog, hosted
+        pr.setObjectName('expPreferencesAction')
+        addendumtip.tip(pr, 'The preferences both windows share; rows the layout does not follow are greyed.',
+                        'exp.preferences')
+        pr.triggered.connect(self.show_preferences)
+        m.addAction(pr)
+        self.preferencesAction = pr
+        self.preferencesDialog = None
+        m.addSeparator()
         q = QAction('&Close', self)
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
@@ -474,6 +484,20 @@ class ExperimentWindow(QMainWindow):
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
+
+    def show_preferences(self):
+        """File › Preferences…: the old window's dialog on the shared preferences (``expgui.prefs``), one at a time."""
+        from . import prefs
+        return prefs.open_dialog(self)
+
+    def follow_auto_save(self):
+        """Every model's auto-save as Preferences' "Save every reduction automatically" holds it (on by default), read
+        when the window opens and when a file opens (the old GUI may have changed it); the dialog's change acts at
+        once (``expgui.prefs``)."""
+        from lss_core import preferences
+        on = bool(preferences.load().get('auto_save', True))
+        for model in self.models.values():
+            model.auto_save = on
 
     # ---- File > Export… (gap 4b; #795, mockup mexb1) ----
 
@@ -803,6 +827,7 @@ class ExperimentWindow(QMainWindow):
         reflectivity series put on show and reduced. The file is read once (one ``lss_core.Experiment``), and every
         model opens that one."""
         from lss_core.experiment import Experiment
+        self.follow_auto_save()
         try:
             reading = Experiment(path)
             series = session_from_spec(path, exp=reading)

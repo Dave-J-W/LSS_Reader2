@@ -24,6 +24,8 @@ VARIABLE = {                              # (file, enclosing function, the key's
     ('mainwindow.py', 'apply', 'pref'): ('peak_fit', 'mca_fit'),          # buildCutFitDialog's Apply
     ('mainwindow.py', 'setMapPreference', 'key'): ('map_display', 'map_export'),
     ('mainwindow.py', 'flushSplitterSizes', 'key'): ('mca_split',),       # keepSplitter's key= (setupMcaLayout)
+    # the Experiment layout's File › Preferences… (expgui.prefs.LayoutPrefs): its map rows, greyed there
+    ('expgui/prefs.py', 'setMapPreference', 'key'): ('map_display', 'map_export'),
 }
 
 

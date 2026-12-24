@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 210 |
-| gap | 403 |
+| hosted | 225 |
+| gap | 388 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,7 +24,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| preferences | 32 | the Preferences dialog |
+| prefs-follow | 13 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
 | normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
@@ -34,7 +34,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | plot-options | 103 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
 | movie | 1 | the frame movie's loop tick |
 | peak-fit | 36 | the peak fit panel, its limits and its options |
-| mca-fit-options | 37 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
+| mca-fit-options | 41 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
 | mca-elements | 22 | choosing the MCA detector elements, and the Elements, Sum, Combined and Ratio views |
 | mca-input | 5 | typed or file energy calibration, and the monitor MCA spectra are divided by |
 | mca-integral | 7 | the MCA integral rows: edit, delete, and merge rows by an x window |
@@ -90,13 +90,13 @@ No write-out button is left on a layout page: File › Export… writes them all
 
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
-| `preferencesDialog` | Preferences | Preferences | gap | preferences — no Preferences in the layout yet |
-| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
-| `prefFoilTable` |  | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
-| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
-| `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox` — Patch method combo of Reflectivity > Patching |
+| `preferencesDialog` | Preferences | Preferences | hosted | `expPreferencesAction` — File › Preferences… opens the same dialog on the shared preferences |
+| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | prefs-follow — greyed: the layout's reductions always take the calibrated foils where they apply |
+| `prefFoilTable` |  | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foil table of File › Preferences…, read-only as in the old GUI |
+| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foils' energy range of File › Preferences… |
+| `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
+| `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
+| `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox`, `expPreferencesAction` — Patch method combo of Reflectivity > Patching; File › Preferences… sets it for each file opened |
 | `prefMcaChannel1CheckBox` | 1 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaChannel2CheckBox` | 2 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaChannel3CheckBox` | 3 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
@@ -106,33 +106,33 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `prefMcaChannel7CheckBox` | 7 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaAllPushButton` | All | Preferences > Fluorescence detector | gap | mca-elements — no All elements button |
 | `prefMcaCentrePushButton` | Centre | Preferences > Fluorescence detector | gap | mca-elements — no Centre element button |
-| `prefSaveNoteCheckBox` | Ask for a note on every Save | Preferences > Saving | gap | preferences — no Preferences in the layout yet |
-| `prefAutoSaveCheckBox` | Save every reduction automatically | Preferences > Saving | gap | preferences — no Preferences in the layout yet |
-| `prefRestoreSettingsCheckBox` | Restore a file's settings when it is opened | Preferences > Saving | gap | preferences — no Preferences in the layout yet |
-| `prefNguiCheckBox` | ngui (new layout, prototype) | Preferences > Layout | old GUI only | opens the older ngui prototype from the old window |
-| `prefSumAllLegacyCheckBox` | Sum All: average of normalised frames (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefRepeatsLegacyCheckBox` | Ref Patch repeats: average (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaFitLegacyCheckBox` | Fluorescence fit: legacy Fit dialog | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaPymcaCheckBox` | Fit lines: PyMca beside (SNIP 15) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaPymcaEachCheckBox` | PyMca beside: each spectrum alone | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
+| `prefSaveNoteCheckBox` | Ask for a note on every Save | Preferences > Saving | gap | prefs-follow — greyed: the layout's Save asks for no note |
+| `prefAutoSaveCheckBox` | Save every reduction automatically | Preferences > Saving | hosted | `expPreferencesAction` — every experiment's auto-save follows it, at once and when a file opens |
+| `prefRestoreSettingsCheckBox` | Restore a file's settings when it is opened | Preferences > Saving | gap | prefs-follow — greyed: opening a file in the layout applies no workbook settings |
+| `prefNguiCheckBox` | ngui (new layout, prototype) | Preferences > Layout | old GUI only | opens the older ngui prototype from the old window; greyed in the layout's Preferences |
+| `prefSumAllLegacyCheckBox` | Sum All: average of normalised frames (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the old frame list's Sum All (gap frames) |
+| `prefRepeatsLegacyCheckBox` | Ref Patch repeats: average (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout merges no repeated scans |
+| `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | hosted | `expPreferencesAction` — GISAXS's reductions and frames follow it, at once (follow_preference) |
+| `prefMcaFitLegacyCheckBox` | Fluorescence fit: legacy Fit dialog | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
+| `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout's Fit lines takes it when a file opens |
+| `prefMcaPymcaCheckBox` | Fit lines: PyMca beside (SNIP 15) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
+| `prefMcaPymcaEachCheckBox` | PyMca beside: each spectrum alone | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
 | `prefMcaFitRecommendedCheckBox` | Choose the fit method from the conditions (experimental) | Preferences > Reduction options | hosted | `fluoRecommendedCheckBox` — From the conditions box of Fluorescence > Reduce & fit |
-| `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | gap | preferences — no Preferences in the layout yet; its badges follow this one |
-| `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox` — between-scan step error box of Reflectivity > Patching |
-| `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | gap | preferences — no Preferences in the layout yet |
-| `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
-| `prefMapExportComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
-| `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
-| `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | gap | preferences — no Preferences in the layout yet |
-| `prefOrsoAffiliationLineEdit` | ORSO header: Affiliation | Preferences > ORSO header | gap | preferences — no Preferences in the layout yet |
-| `prefClosePushButton` | Close | Preferences | gap | preferences — no Preferences in the layout yet |
+| `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | prefs-follow — greyed: the old burn dialog's Legacy tab |
+| `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | hosted | `expPreferencesAction` — the layout's status-bar badges follow it, at once |
+| `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when off |
+| `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox`, `expPreferencesAction` — between-scan step error box of Reflectivity > Patching; File › Preferences… sets it for each file opened |
+| `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch gives the stitched curve |
+| `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when not 3.5 |
+| `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
+| `prefMapExportComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
+| `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's figures keep their own line widths |
+| `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout does not set the PILATUS3 reading |
+| `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when on |
+| `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | hosted | `expPreferencesAction` — the layout's reductions use the program's worker processes; a change starts or stops them |
+| `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
+| `prefOrsoAffiliationLineEdit` | ORSO header: Affiliation | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
+| `prefClosePushButton` | Close | Preferences | hosted | `expPreferencesAction` — the Close button of File › Preferences… |
 | `refpatchsamescan` | Dialog | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.mergePushButton` | Merge | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.dropPushButton` | Drop | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
@@ -375,8 +375,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `mcaPreset_background_scatter_rate_blur` | rate blur | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPresetDetectorComboBox` | Detector | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPreset_background_scatter_other_lines` | Other lines | Fit options (MCA) > Background (per-element fits) | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
-| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `fluoExafsLevelComboBox` — Monitor rule level of the EXAFS box |
-| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | gap | preferences — no Preferences in the layout yet |
+| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `fluoExafsLevelComboBox`, `expPreferencesAction` — Monitor rule level of the EXAFS box; File › Preferences…'s level, which every reduction of the layout takes |
+| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | hosted | `expPreferencesAction` — the monitor rule's tests and thresholds of File › Preferences…, which every reduction of the layout takes |
 
 ## dynamics
 
@@ -501,7 +501,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `menuFile` | File | Menu bar | hosted | `expOpenAction` — the layout has its own File menu |
 | `actionOpen_Spec_File` | Open Spec File | Menu bar > File | hosted | `expOpenAction` — File > Open SPEC file |
 | `actionExportAll` | Export all... | Menu bar > File | hosted | `expExportAction` — File › Export… lists the saved results and writes them in the formats ticked |
-| `actionPreferences` | Preferences... | Menu bar > File | gap | preferences — no Preferences in the layout yet |
+| `actionPreferences` | Preferences... | Menu bar > File | hosted | `expPreferencesAction` — File › Preferences… of the layout |
 | `actionQuit` | Quit | Menu bar > File | hosted | `ExperimentLayoutWindow` — File > Close closes the layout window |
 | `menuCalculations` | Calculations | Menu bar | hosted | `alignG_l2Button`, `alignG_l3Button`, `alignAbsorberButton` — the three calculations are buttons of Alignment > Reduce & fit |
 | `actionG_l2` | g_l2 | Menu bar > Calculations | hosted | `alignG_l2Button` — g_l2 button of Alignment > Reduce & fit |

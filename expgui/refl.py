@@ -100,6 +100,11 @@ def reflectivity_kwargs(st):
         kw['factors'] = {int(j): tuple(f) for j, f in st['factors'].items()}
     if st['method'] != 'legacy' and st.get('monitor_doubt') is not None:   # #621 (the legacy patch never takes it)
         kw['monitor_doubt'] = dict(st['monitor_doubt'])
+    # Preferences' Foil prior and keep saturated points (ReflModel.follow_preferences): only away from their defaults
+    if st['method'] != 'legacy' and not st.get('foil_prior', True):
+        kw['foil_prior'] = False
+    if st.get('keep_saturated'):
+        kw['saturated'] = 'keep'
     return kw
 
 
@@ -116,12 +121,12 @@ def script_line(scans, st):
     kw = reflectivity_kwargs(st)
     errors = kw.pop('errors', None)
     if st['method'] != 'legacy':                                         # between_scans is already said
-        kw['foil_prior'] = True
+        kw['foil_prior'] = kw.pop('foil_prior', True)                     # in its place, off or on
     used = output_used(None, st['method'], kw.get('factors'))
     if used != 'averaged':
         kw['output'] = used
         kw['step_error'] = patching.step_error_mode()                     # None: the default, or the session's (#374)
-    kw['saturated'] = 'exclude'
+    kw['saturated'] = kw.pop('saturated', 'exclude')
     parts = ['%s=%r' % (k, v) for k, v in kw.items()] + [errmod.script_kw(errmod.as_model(errors))]
     return 'ref = exp.reflectivity(%r, %s)' % (list(scans), ', '.join(parts))
 
@@ -156,7 +161,33 @@ class ReflModel(ExperimentModel):
 
     # ---- the file
     def reset_file(self):
+        """Another file: no burn test, and the patch method and the between-scan step as Preferences hold them (the
+        Preferences gap, 2026-12-24, as FluoModel.reset_file takes Fit lines'); at their defaults, DEFAULTS'."""
+        from lss_core import preferences
+        from .prefs import patch_method
         self.burn, self.burn_error, self.burn_scan = None, None, None
+        p = preferences.load()
+        self.settings.update(method=patch_method(p), between_scans=bool(p.get('patch_between_scans', True)))
+
+    # ---- the preferences with no control in the layout (the Preferences gap, 2026-12-24)
+    def reduce(self):
+        self.follow_preferences()
+        return super().reduce()
+
+    def follow_preferences(self):
+        """Preferences' Foil prior, low-background count and keep saturated points set in the settings as a reduction
+        starts (as follow_monitor_doubt), each only while away from its default: at the defaults the settings, their
+        key and the recipe are as before."""
+        from lss_core import preferences
+        from .prefs import low_background
+        p = preferences.load()
+        for key, value, default in (('foil_prior', bool(p.get('patch_foil_prior', True)), True),
+                                    ('low_background', low_background(p), _errmod.LOW_BACKGROUND),
+                                    ('keep_saturated', bool(p.get('ref_keep_saturated', False)), False)):
+            if value == default:
+                self.settings.pop(key, None)
+            else:
+                self.settings[key] = value
 
     def reset(self):
         """The base's reset (the result, error and what it was made with), then Reflectivity's own: the join
@@ -673,6 +704,12 @@ class PatchingPage(_ReflPage):
     def new_series(self):
         self.accepted.clear()
         self.index, self.pending = 0, None
+        for w in (self.methodCombo, self.betweenCheck):   # a file opened takes them from Preferences (reset_file)
+            w.blockSignals(True)
+        self.methodCombo.setCurrentIndex(max(0, self.methodCombo.findData(self.model.settings.get('method'))))
+        self.betweenCheck.setChecked(bool(self.model.settings.get('between_scans')))
+        for w in (self.methodCombo, self.betweenCheck):
+            w.blockSignals(False)
 
     def show_result(self, *_a):
         self.show_provenance()

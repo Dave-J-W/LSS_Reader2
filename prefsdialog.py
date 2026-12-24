@@ -534,10 +534,40 @@ def _connect(window, row, w):
         w.editingFinished.connect(lambda: write(str(w.text()).strip()))
 
 
-def build(window):
+def _with_clause(short, clause):
+    """``short`` with ``clause`` (it starts with '; ') added to its one sentence."""
+    return short.rstrip().rstrip('.') + clause + '.'
+
+
+def _layout_rows(made, greyed, notes):
+    """The Experiment layout's use of the dialog (the Preferences gap, 2026-12-24): each row of ``greyed`` (key ->
+    clause) disabled, with its label, and its tooltip given the clause; each row of ``notes`` keeps its control and
+    gains its clause."""
+    for row in ROWS:
+        clause = greyed.get(row.key) or notes.get(row.key)
+        if not (clause and row.name and row.name in made):
+            continue
+        w = made[row.name]
+        _tip(w, _with_clause(row.tip, clause), row.entry)
+        if row.key not in greyed:
+            continue
+        if row.enabled_by:                               # its box no longer enables it
+            made[row.enabled_by].toggled.disconnect(w.setEnabled)
+        w.setEnabled(False)
+        lay = w.parentWidget().layout()
+        label = lay.labelForField(w) if isinstance(lay, QFormLayout) else None
+        if label is not None:
+            label.setEnabled(False)
+
+
+def build(window, greyed=None, notes=None, parent=None):
     """The Preferences dialog of ``window`` (a MainWindow): GROUPS and ROWS laid out in three columns in a scroll
-    area no larger than the screen, each control showing window.prefs, each change written through the window."""
-    d = QDialog(window)
+    area no larger than the screen, each control showing window.prefs, each change written through the window.
+
+    The Experiment layout (the Preferences gap, 2026-12-24) passes a stand-in for ``window`` (expgui.prefs.LayoutPrefs),
+    its own window as ``parent``, ``greyed`` (key -> a clause for the tooltip: the row is disabled) and ``notes`` (key
+    -> a clause for the tooltip). With none of them, the old window's dialog is as before."""
+    d = QDialog(window if parent is None else parent)
     d.setObjectName('preferencesDialog')
     d.setWindowTitle('Preferences')
     # #479 (owner, 2026-12-06: "too tall, make 3 column layout"): three columns of about equal height, Close
@@ -591,6 +621,8 @@ def build(window):
     for row in ROWS:
         if row.name and row.kind in ('check', 'combo', 'spin', 'line'):
             _connect(window, row, made[row.name])
+    if greyed or notes:
+        _layout_rows(made, greyed or {}, notes or {})
     for name, w in made.items():
         setattr(d, name, w)
     d.prefFoilTable = d.findChild(QTableWidget, 'prefFoilTable')
