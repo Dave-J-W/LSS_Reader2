@@ -220,7 +220,47 @@ What the layout said, each line timed, newest last: a file opened, a reduction t
 <!-- key: exp.panes.errors; controls: expPaneTitle_errors, expPaneView_errors -->
 *Experiment layout › the panes at the bottom, right*
 
-Not set here yet. It will set the error model of the experiment on show, with the monitor's share one setting for every experiment (the owner, 2026-12-23); until then each page keeps its own, Reflectivity's under Reduce & fit › Errors. It never opens itself: View › Errors.
+The error model of the experiment on show, which its header names ("Errors · Reflectivity"): each experiment keeps its own, and the monitor's model, in a frame of its own below, is one setting for every experiment (the owner, 2026-12-23, on mockup e2: "The one thing in common is the monitor's contribution"). A change reduces again what it touches. Alignment's curves take no error model. It never opens itself: View › Errors.
+
+
+<a id="exp.errors.model"></a>
+### Model (Errors)
+<!-- key: exp.errors.model; controls: expErrorsModelComboBox -->
+*Experiment layout › Errors pane*
+
+The experiment on show's own error model: Default (the budget model with the counting part × 1.08 and X = 0.135 % of each point, `lss_core.errors.DEFAULT`), Budget (counting scale and X as typed, 1 and 0 to start), or Legacy (the old files' per-pixel errors; it takes no monitor model). Reflectivity › Reduce & fit's Errors box is the same setting.
+
+
+<a id="exp.errors.counting-scale"></a>
+### Counting scale (Errors)
+<!-- key: exp.errors.counting-scale; controls: expErrorsCountingScale -->
+*Experiment layout › Errors pane*
+
+Budget only: the factor on the counting part of each point's error.
+
+
+<a id="exp.errors.excess"></a>
+### Excess X (Errors)
+<!-- key: exp.errors.excess; controls: expErrorsExcessFraction -->
+*Experiment layout › Errors pane*
+
+Budget only: this percentage of each point is added to its error, in quadrature.
+
+
+<a id="exp.errors.copy"></a>
+### Copy to every experiment (Errors)
+<!-- key: exp.errors.copy; controls: expErrorsCopyButton -->
+*Experiment layout › Errors pane*
+
+Gives every experiment that takes an error model the one on show's own model (Model, Counting scale, Excess X); the monitor's is shared already.
+
+
+<a id="exp.errors.monitor"></a>
+### Monitor (every experiment)
+<!-- key: exp.errors.monitor; controls: expErrorsMonitorFrame, expErrorsMonitorKind -->
+*Experiment layout › Errors pane*
+
+The Monc monitor's model, one setting for every experiment (the owner, 2026-12-23): Gaussian (a relative σ), Student t (the scan's scatter, a width and ν) or Counting (a floor, a dark σ and the quanta per count), the fields of the model chosen shown beside it. It is kept in the preferences; a change reduces every experiment again. Legacy errors take none.
 
 
 <a id="exp.panes.view-script"></a>

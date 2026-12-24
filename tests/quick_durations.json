@@ -78,6 +78,7 @@
  "tests/test_expgui_refl.py": 31.1,
  "tests/test_expgui_dock_only.py": 5.2,
  "tests/test_expgui_panes.py": 12.0,
+ "tests/test_expgui_errors.py": 14.0,
  "tests/test_expgui_short_titles.py": 12.0,
  "tests/test_expgui_window.py": 25.4,
  "tests/test_export.py": 4.5,

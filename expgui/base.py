@@ -183,6 +183,8 @@ class ExperimentModel(QObject):
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
     PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
     MONITOR_DOUBT = False                 # True: its reductions take the monitor rule (#621), settings['monitor_doubt']
+    ERRORS = True                         # its reductions take an error model (expgui.errors: settings['errors'] and
+                                          # the shared settings['monitor_model']); False: none (Alignment's curves)
 
     def __init__(self, parent=None):
         super().__init__(parent)

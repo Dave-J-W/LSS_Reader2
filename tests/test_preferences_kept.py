@@ -118,6 +118,7 @@ def test_an_optional_key_is_absent_until_chosen(tmp_path, monkeypatch):
     assert preferences.OPTIONAL == {'timeline_env': str, 'private_studies_dir': str,    # the second: Studies window
                                       'mca_preset': dict,                       # the MCA fit presets (#636)
                                       'mca_presets': dict,                      # the user's own presets (#636)
+                                      'exp_monitor_model': dict,                # the layout's monitor (e2)
                                       'burn_scatter_quantity': str,             # the burn's Scatter of (#716)
                                       'monitor_doubt_mca': int,                 # the MCA's monitor rule (#738)
                                       'mca_check_panels': int}                  # the Fit check's 1/2/4 (#738 7b)

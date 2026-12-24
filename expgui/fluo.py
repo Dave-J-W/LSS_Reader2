@@ -27,6 +27,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialo
 
 from expgui import base
 from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
+from expgui.errors import model_of as errors_model
 from views import addendumtip
 from views import mcapresettips
 from views.mcapresettips import SCAN_TAU_TIP, show_scan_tau
@@ -71,7 +72,7 @@ def fluo_kwargs(st):
     """Experiment.fluorescence's keywords from the settings (None: the core's default), as the recipe writes them."""
     from lss_core import fitlines
     kw = {k: st.get(k) for k in fitlines.RECIPE_KEYS if st.get(k) is not None}
-    kw['errors'] = st.get('errors')
+    kw['errors'] = errors_model(st)          # its own terms and the shared monitor (None: the default)
     kw['absfac'] = st.get('absfac')
     if st.get('monitor_doubt') is not None:      # #621: the monitor rule, run and written into the recipe
         kw['monitor_doubt'] = dict(st['monitor_doubt'])
@@ -175,7 +176,7 @@ def exafs_kwargs(st):
     ``FluoModel.recut`` writes the recipe of a result cut again): the monitor rule of the preference (#621) and,
     only when set, the level and the bar's drift cut (#558), so that a recipe at the defaults keeps its text."""
     ekw = dict(channels=st.get('channels'), monitor=st.get('monitor'), monitor_gain=st.get('monitor_gain'),
-               absorbers=st.get('absorbers'), errors=st.get('errors'))
+               absorbers=st.get('absorbers'), errors=errors_model(st))
     if st.get('monitor_doubt') is not None:  # #621: the preference's rule (EXAFS took the defaults before)
         ekw['monitor_doubt'] = dict(st['monitor_doubt'])
     for k in ('monc_level', 'drift_cut'):
@@ -1823,7 +1824,7 @@ class DynamicsPage(base.DynamicsBase):
             window = None
         lo_ = st.get('line_options') or {}
         return dict(window=window, options=st.get('fit_options') if window is not None else None,
-                    channels=st.get('channels'), monitor=st.get('monitor'), errors=st.get('errors'),
+                    channels=st.get('channels'), monitor=st.get('monitor'), errors=errors_model(st),
                     poisson=bool(st.get('poisson', True)), detector_width=lo_.get('detector_width'),
                     noise_kev=float(lo_.get('noise_kev', 0.12)), strip_escapes=lo_.get('strip_escape', True))
 

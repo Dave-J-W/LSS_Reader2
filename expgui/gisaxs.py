@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui.errors import errors_kw
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -58,7 +59,7 @@ def map_kwargs(exp, st):
     dist = st.get('distance')
     return dict(raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
                 db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
-                background=background_points(exp, st.get('background')))
+                background=background_points(exp, st.get('background')), **errors_kw(st))
 
 
 def parse_distance(text):

@@ -204,6 +204,7 @@ class AlignModel(ExperimentModel):
 
     KINDS = KINDS
     NAME = 'alignment'
+    ERRORS = False                       # the curves take no error model (expgui.errors)
     DEFAULTS = DEFAULTS
     DISPLAY_ONLY = DISPLAY_ONLY
 
