@@ -3192,6 +3192,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   - Caveat: the guard gives an honest error, not the right number. Where it refits, the line may still be read on the
     scatter peak (#810's next step keeps the line's centre near its listed energy). A widened error is a model-spread
     term, which #799's error audit will review.
+- **Below the edge, the per-element fit's cheap model** (#810; the owner, 2026-12-22: "Pre-edge is not an interesting
+  place to spend resources on"):
+  - What it does: a point whose beam is more than 30 eV under the edge that excites the line asked for has no line
+    to measure. Its Sum and element fits hold the line at the energy asked for, at the series' width there (else the
+    detector's), with no tail, step or family lines, and solve the rest in one linear step. Each fit takes, where its
+    BIC is lower, a background up to a cubic (the scatter peak's low side), the resonant Raman peak, and the scatter's
+    escape peak, the last two only a width or more from the line. Where no scatter is held, the box stops 0.5 keV
+    under the beam. A scan with no point above its edge fits in seconds. Each such fit's words begin "below the edge
+    (the beam ... keV): the cheap model" and name what it took.
+  - When to use it: nothing to set. Points above the edge are fitted as before.
+  - Caveat: a reading below the edge is a check that the line reads zero, not a measurement; it is noisy. Just under
+    the edge a resonant Raman peak sits less than a width below the line and is read partly as the line, and a
+    contaminant's line at the same energy would be read there as the line.
 - **The family's lines are on in every built-in** (#739 (c), the owner's choice of 2026-12-19; cards s99 and s106):
   - What it does: Family lines is 'window' and Ratios 'free' in every built-in preset. Where the series' sum shows
     another line group of the line's own element near the window (an L line's beta group, a K line's Kbeta), each
