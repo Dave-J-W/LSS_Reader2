@@ -426,6 +426,11 @@ def collect(window, qapp, tmp_path, names=None):
     from expgui.window import ExperimentWindow
     built('Experiment layout', lambda: ExperimentWindow(None, None, 'experiment', str(tmp_path)))
 
+    def export_dialog():         # the layout's File › Export… (gap 4b), offering nothing: its controls and tooltips
+        from expgui.exportdialog import ExportDialog
+        return ExportDialog(folder=str(tmp_path))
+    built('Experiment layout export', export_dialog)
+
     def tools_window():          # as tests/test_toolbox_gui.py builds it: the catalogue's runs go to a folder of ours
         from lss_toolbox import window as tw
         w = tw.ToolsWindow(host=tw.Host(spec_file=lambda: None, open_spec=lambda p: None, notify=lambda m: None))

@@ -4,7 +4,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 - **hosted:** the layout does its job; the layout widgets that do it are named (a control may be hosted in more than one place while the two windows overlap).
 - **gap:** the layout lacks it yet; the gap says which piece of work brings it in.
-- **to File › Export…:** it writes to a file; all write-outs move to one top-level menu.
+- **to File › Export…:** it writes to a file, and File › Export… does not do it yet; all write-outs move to that one top-level menu (one it does is hosted by `expExportAction`).
 - **old GUI only:** it only means something in the old window.
 
 `tests/test_expgui_parity.py` fails when a control has no row, when a hosted widget is gone, and when a write-out sits on a layout page that is not on the pending list.
@@ -13,9 +13,9 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 190 |
+| hosted | 210 |
 | gap | 403 |
-| to File › Export… | 29 |
+| to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
 
@@ -50,7 +50,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | scan-details | 3 | the Scan Details dialog |
 | align-typed-centres | 2 | typed instead of fitted centres in the g_l2 and g_l3 calculations |
 
-Write-out buttons still on layout pages, until File › Export… is built: `alignExportButton`, `dynamicsExportPushButton`, `fluoExportPushButton`, `fluoRawSpectraSaveImagePushButton`, `gidReduceExportPushButton`, `gisaxsReduceExportPushButton`, `gixosReduceExportPushButton`, `reflExportPushButton`.
+No write-out button is left on a layout page: File › Export… writes them all (gap 4b).
 
 
 ## compare
@@ -75,7 +75,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `cutOffsetLineEdit` | 1.0 | Line/Area Cuts | gap | gid-classic — no offset factor between cuts |
 | `cutErrorbarCheckBox` | Errorbar | Line/Area Cuts | gap | plot-options — no error-bar tick on cuts |
 | `cutClearGraphPushButton` | Clear Graph | Line/Area Cuts | gap | plot-options — no Clear Graph on cuts |
-| `cutExportPushButton` | Export | Line/Area Cuts | to File › Export… | writes each cut as a text file |
+| `cutExportPushButton` | Export | Line/Area Cuts | hosted | `expExportAction` — File › Export… writes the cuts on show of GID, GIXOS and GISAXS Reduce & fit, and saved line cuts as columns (.txt) |
 | `cutSaveWorkbookPushButton` | Save | Line/Area Cuts | gap | gid-classic — no Save of hand-made cuts into the workbook |
 | `cutPlotMplWidget` |  | Line/Area Cuts | gap | gid-classic — no multi-cut plot of the selected frames |
 | `cutLogXCheckBox` | LogX | Line/Area Cuts | gap | plot-options — no log-x tick on cuts |
@@ -179,7 +179,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `burnRowsLineEdit` |  | Burn test dock > Trends | gap | burn — no burn test dock options in the layout |
 | `burnAnalysePushButton` | Analyse | Burn test dock > Trends | hosted | `reflBurnPushButton`, `fluoDynamicsRunPushButton` — Burn test and Run buttons of the Dynamics pages |
 | `burnSavePushButton` | Save | Burn test dock > Trends | gap | burn — Reflectivity > Dynamics does not save the burn test |
-| `burnExportPushButton` | Export | Burn test dock > Trends, left of Save | to File › Export… | writes the burn values over time to text files |
+| `burnExportPushButton` | Export | Burn test dock > Trends, left of Save | to File › Export… | File › Export… writes a saved burn test's columns (.txt, under Other), not the _burn.txt and _burn_trends.txt pair, and no burn test on show |
 | `burnTrendPlotWidget` |  | Burn test dock > Trends | hosted | `reflectivity/dynamics:can`, `fluorescence/dynamics:can` — trend plot of the Dynamics pages |
 | `burnResultLabel` |  | Burn test dock > Trends | hosted | `reflBurnVerdictLabel` — verdict card of Reflectivity > Dynamics & burn |
 | `pdburn.plotWidget` |  | Burn test dock > Legacy | gap | burn — no Legacy burn plot |
@@ -234,7 +234,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `pdgioxs.frameLineEdit` | ave frames | Dialog (GIOXS) | hosted | `gixosReduceAveFrameLineEdit` — Average frames box |
 | `pdgioxs.pointLineEdit` | ave points | Dialog (GIOXS) | hosted | `gixosReduceAvePointSpinBox` — Average points box |
 | `pdgioxs.runPushButton` | RUN | Dialog (GIOXS) | hosted | `gixosReduceReducePushButton` — the Reduce button |
-| `pdgioxs.savePushButton` | Export | Dialog (GIOXS) | to File › Export… | writes the profiles to text files |
+| `pdgioxs.savePushButton` | Export | Dialog (GIOXS) | hosted | `expExportAction` — File › Export… writes GIXOS Reduce & fit's profiles on show (_gio.txt, _bg_gio.txt) |
 | `pdgioxs.closePushButton` | CLOSE | Dialog (GIOXS) | old GUI only | closes the dialog; the profiles are a page of the layout |
 | `pdgioxs.plotWidget` |  | Dialog (GIOXS) | hosted | `gixos/reduce:canG` — the GIOXS profiles plot |
 | `mcamerge` | Dialog | Dialog (Merge window) | gap | mca-integral — merging integral rows by an x window is not in the layout |
@@ -258,7 +258,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaFitEscapeComboBox` | Si escapes | Fluorescence line fit options | gap | mca-fit-options — line width, noise and escape choices are not editable in the layout |
 | `cutFitResultLabel` |  | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `cutFitNowPushButton` | Fit now | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitSavePushButton` | Export results... / Save to workbook | Peak fit options / Fluorescence line fit options | to File › Export… | writes the fit results to files (its workbook save is the Save buttons) |
+| `cutFitSavePushButton` | Export results... / Save to workbook | Peak fit options / Fluorescence line fit options | hosted | `expExportAction` — File › Export… writes GID Reduce & fit's peak table on show (_peaks.txt); its workbook save is the Save buttons |
 | `peakfit` | Dialog | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.peakTypeComboBox` | Peak type | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.numberOfPeakSpinBox` | Number of Peak | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
@@ -269,8 +269,8 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `peakfit.bgTW` | bg Parameters | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.chiLineEdit` | Chi_Sqaure | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.fitPushButton` | Fit | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `peakfit.exportFitPushButton` | Export Fit | Dialog (Peak Fit Panel) | to File › Export… | writes the fit to a text file |
-| `peakfit.exportParaPushButton` | Export Para | Dialog (Peak Fit Panel) | to File › Export… | writes the fit to a text file |
+| `peakfit.exportFitPushButton` | Export Fit | Dialog (Peak Fit Panel) | to File › Export… | the peak fit panel is gap peak-fit: File › Export… has no write-out of its fit |
+| `peakfit.exportParaPushButton` | Export Para | Dialog (Peak Fit Panel) | to File › Export… | the peak fit panel is gap peak-fit: File › Export… has no write-out of its parameters |
 | `peakfit.closePushButton` | Close | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakpara` | Dialog | Dialog (Limits Setup) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakpara.minCB` | Min: | Dialog (Limits Setup) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
@@ -332,17 +332,17 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `plotOptCurveResetPushButton` | Curve as drawn | Plot options > This plot > Curves | gap | plot-options — plot style, scale and limits dialogs are not in the layout |
 | `plotOptPlotResetPushButton` | Plot as drawn | Plot options > This plot | gap | plot-options — plot style, scale and limits dialogs are not in the layout |
 | `plotOptAllTabsPushButton` | Copy to all tabs | Plot options | gap | plot-options — plot style, scale and limits dialogs are not in the layout |
-| `exportAllDialog` | Export all | File > Export all... | to File › Export… | Export all writes saved results to files |
-| `exportAllFolderLabel` | Into <folder>/extracted_data | Export all > top | to File › Export… | Export all writes saved results to files |
-| `exportAllListWidget` | R0003   reflectivity   S# 6,7,8,9   R   v2   ... | Export all | to File › Export… | Export all writes saved results to files |
-| `exportAllSelectAllPushButton` | Select all | Export all > under the list | to File › Export… | Export all writes saved results to files |
-| `exportAllShownPushButton` | The one on show | Export all > under the list | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatRefCheckBox` | _ref.txt | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatRrfCheckBox` | _rrf.txt | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatOrtCheckBox` | .ort (ORSO) | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatCovCheckBox` | + covariance | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatTxtCheckBox` | columns (.txt) | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllButtonBox` | Export \| Cancel | Export all > bottom | to File › Export… | Export all writes saved results to files |
+| `exportAllDialog` | Export all | File > Export all... | hosted | `expExportAction` — File › Export…, grown from Export all |
+| `exportAllFolderLabel` | Into <folder>/extracted_data | Export all > top | hosted | `expExportAction` — File › Export…'s Into line: extracted_data beside the SPEC file |
+| `exportAllListWidget` | R0003   reflectivity   S# 6,7,8,9   R   v2   ... | Export all | hosted | `expExportAction` — File › Export…'s tree lists the saved results under their experiments |
+| `exportAllSelectAllPushButton` | Select all | Export all > under the list | hosted | `expExportAction` — ticking an experiment in File › Export…'s tree ticks all its items |
+| `exportAllShownPushButton` | The one on show | Export all > under the list | hosted | `expExportAction` — File › Export… starts with the run on show of the experiment on show ticked |
+| `exportAllFormatRefCheckBox` | _ref.txt | Export all > Formats | hosted | `expExportAction` — File › Export…'s _ref.txt tick |
+| `exportAllFormatRrfCheckBox` | _rrf.txt | Export all > Formats | hosted | `expExportAction` — File › Export…'s _rrf.txt tick |
+| `exportAllFormatOrtCheckBox` | .ort (ORSO) | Export all > Formats | hosted | `expExportAction` — File › Export…'s .ort (ORSO) tick |
+| `exportAllFormatCovCheckBox` | + covariance | Export all > Formats | hosted | `expExportAction` — File › Export…'s + covariance tick |
+| `exportAllFormatTxtCheckBox` | columns (.txt) | Export all > Formats | hosted | `expExportAction` — File › Export…'s columns (.txt) tick |
+| `exportAllButtonBox` | Export \| Cancel | Export all > bottom | hosted | `expExportAction` — File › Export…'s Export and Close |
 | `prefMcaElementsCheckBox` | Per-element fits | Preferences > Fluorescence detector | hosted | `fluoElementsCheckBox` — Per element box of Fluorescence > Reduce & fit |
 | `mcaPresetComboBox` | Preset | Fit options (MCA), top | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPresetSavePushButton` | Save... | Fit options (MCA), under the preset | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
@@ -387,7 +387,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `dynamicsAxisComboBox` | clock (min) | Dynamics > top, after x | hosted | `dynamicsAxisComboBox` — the time or dose axis box of GID Dynamics & burn |
 | `dynamicsShapeComboBox` | Gaussian | Dynamics > top, after Peak | hosted | `dynamicsShapeComboBox` — the peak shape box of GID Dynamics & burn |
 | `dynamicsAllCutsCheckBox` | All cuts | Dynamics > top | hosted | `dynamicsAllCutsCheckBox` — the all-cuts tick of GID Dynamics & burn |
-| `dynamicsExportPushButton` | Export | Dynamics > top | to File › Export… | writes the run as _dynamics.txt |
+| `dynamicsExportPushButton` | Export | Dynamics > top | hosted | `expExportAction` — File › Export… writes GID Dynamics' run on show (_dynamics.txt); the layout runs no MCA Dynamics run |
 | `dynamicsSaveWorkbookPushButton` | Save | Dynamics > top, after Export | hosted | `gidDynamicsPage` — GID Dynamics saves each run into the workbook by itself |
 | `dynamicsInfoLabel` | 5 GID steps (30 frames), 4 MCA steps (16 spectra); 2 peaks; line 6.405 keV | Dynamics > top, right | hosted | `dynamicsInfoLabel` — the info line of GID Dynamics & burn |
 | `dynamicsCutsPlotWidget` |  | Dynamics > left | hosted | `dynamicsCutsPlotWidget` — the cuts plot of GID Dynamics & burn |
@@ -443,7 +443,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaSpectraHomePushButton` | Home | MCA > Spectra (the panel's bar) | hosted | `fluoRawSpectraHomePushButton` — Home button of the Raw data spectra bar |
 | `mcaSpectraBackPushButton` | Back | MCA > Spectra (the panel's bar) | hosted | `fluoRawSpectraBackPushButton` — Back button of the Raw data spectra bar |
 | `mcaSpectraShowAllPushButton` | Show all | MCA > Spectra (the panel's bar) | hosted | `fluoRawSpectraShowAllPushButton` — Show all button of the Raw data spectra bar |
-| `mcaSpectraSaveImagePushButton` | Save image… | MCA > Spectra (the panel's bar) | to File › Export… | writes the plot to an image file |
+| `mcaSpectraSaveImagePushButton` | Save image… | MCA > Spectra (the panel's bar) | to File › Export… | File › Export… writes matplotlib figures only: the spectra panel (pyqtgraph, Fluorescence › Raw data) has no image write-out |
 | `mcaCalibCheckBox` | Calib= | MCA > right | gap | mca-input — no choice of file or typed energy calibration in the layout |
 | `mcaCalibConLineEdit` | 0 | MCA > right | gap | mca-input — no typed calibration terms in the layout |
 | `mcaCalibLinLineEdit` | 1 | MCA > right | gap | mca-input — no typed calibration terms in the layout |
@@ -457,7 +457,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaLegendCheckBox` | Legend | MCA > right | gap | plot-options — legend on or off is not offered |
 | `mcaLegendLocComboBox` |  | MCA > right | gap | plot-options — legend position is not offered |
 | `mcaLinesComboBox` | No lines | MCA > right, after the legend's place | hosted | `fluoRawElementComboBox` — Lines of: marks an element's lines and the scatter on Raw data |
-| `mcaExportPushButton` | Export Spectrum | MCA > right | to File › Export… | writes each normalised spectrum to text files |
+| `mcaExportPushButton` | Export Spectrum | MCA > right | to File › Export… | File › Export… has no write-out of the normalised spectra |
 | `mcaSpectraSaveWorkbookPushButton` | Save | MCA > right, beside Export Spectrum | hosted | `fluoSavePushButton` — Save of Reduce & fit puts the result in the workbook |
 | `mcaFitPushButton` | Fit | MCA > right | gap | peak-fit — no legacy peak fit panel on one spectrum |
 | `mcaFitAllPushButton` | Fit All | MCA > right | gap | peak-fit — no legacy peak fit panel for every spectrum |
@@ -469,7 +469,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaXAxisComboBox` | X-axis | MCA > right | hosted | `fluoXComboBox` — x of Reduce & fit: Frame, Qz or Energy |
 | `mcaDelPushButton` | Delete | MCA > right | gap | mca-integral — no editable list of integral rows |
 | `mcaMergePushButton` | Merge | MCA > right | gap | mca-integral — no merge of close points |
-| `mcaExportIntPushButton` | Export Integral | MCA > right | to File › Export… | writes the integral as a text file |
+| `mcaExportIntPushButton` | Export Integral | MCA > right | to File › Export… | the MCA integral rows (gap mca-integral) have no write-out in File › Export… |
 | `mcaSaveWorkbookPushButton` | Save | MCA > right | hosted | `fluoSavePushButton` — Save of Reduce & fit puts the integral and fits in the workbook |
 | `mcaDataListWidget` |  | MCA > right | gap | mca-integral — no table of the integral rows (x, intensity, error) |
 | `mcaIntPlotMplWidget` |  | MCA > bottom | hosted | `fluorescence/reduce:canI` — the I against x plot of Reduce & fit |
@@ -500,7 +500,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 |---|---|---|---|---|
 | `menuFile` | File | Menu bar | hosted | `expOpenAction` — the layout has its own File menu |
 | `actionOpen_Spec_File` | Open Spec File | Menu bar > File | hosted | `expOpenAction` — File > Open SPEC file |
-| `actionExportAll` | Export all... | Menu bar > File | to File › Export… | writes every saved result to files |
+| `actionExportAll` | Export all... | Menu bar > File | hosted | `expExportAction` — File › Export… lists the saved results and writes them in the formats ticked |
 | `actionPreferences` | Preferences... | Menu bar > File | gap | preferences — no Preferences in the layout yet |
 | `actionQuit` | Quit | Menu bar > File | hosted | `ExperimentLayoutWindow` — File > Close closes the layout window |
 | `menuCalculations` | Calculations | Menu bar | hosted | `alignG_l2Button`, `alignG_l3Button`, `alignAbsorberButton` — the three calculations are buttons of Alignment > Reduce & fit |
@@ -583,7 +583,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `pilRoiCuesLabel` | off centre 30 % · clipped 2 % | Pilatus > ROI close-up | hosted | `reflectivity/reduce:atlasWidget.roiCues` — the ROI checks line of the atlas close-up |
 | `pilHomePushButton` | Home | Pilatus (image toolbar) | gap | plot-options — no Home button on the frame views |
 | `pilFitAllPushButton` | Fit all | Pilatus (image toolbar) | gap | plot-options — no Fit all button on the frame views |
-| `pilSaveImagePushButton` | Save image… | Pilatus (image toolbar) | to File › Export… | saves the frames as an image file |
+| `pilSaveImagePushButton` | Save image… | Pilatus (image toolbar) | hosted | `expExportAction` — File › Export…'s Figures writes the figures of the page on show, a GID, GIXOS or GISAXS Raw page's frame among them (PNG, SVG, PDF) |
 | `pilAutoScalePushButton` | Auto scale | Pilatus, after the Max field (the colour scale's row) | gap | plot-options — no colour-scale limits to reset |
 | `pilFullScalePushButton` | Full scale | Pilatus, after Auto scale | gap | plot-options — no colour-scale limits to set to full range |
 | `pilLogIntCheckBox` | Log Int | Pilatus | hosted | `reflRawLogCheckBox`, `gidRawLogCheckBox`, `gisaxsRawLogCheckBox`, `gixosRawLogCheckBox` — the log tick of each Raw data page |
@@ -632,7 +632,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `plotRSPushButton` | Rescale | Plot | gap | plot-options — no Plot Scale (factor, offset) table |
 | `plotPFPushButton` | Peak Fit | Plot | gap | peak-fit — no legacy Peak Fit panel |
 | `graPushButton` | Gradient | Plot | gap | files — no derivative plot of text files |
-| `savegraPushButton` | Export Gradient | Plot | to File › Export… | writes the derivative as a text file |
+| `savegraPushButton` | Export Gradient | Plot | to File › Export… | File › Export… has no write-out of a derivative |
 | `plotSaveWorkbookPushButton` | Save | Plot, right of Export Gradient | gap | files — no Save of plotted text files into the workbook |
 | `plotLogXCheckBox` | LogX | Plot | gap | plot-options — no log-x tick |
 | `plotLogYCheckBox` | LogY | Plot | gap | plot-options — no log-y tick |
@@ -702,10 +702,10 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refNormRefListWidget` | Norm Ref | Reflectivity > bottom > Norm Ref | gap | roi-manual — no list of the normalised curve points |
 | `refRefDataPlotwidget` |  | Reflectivity > bottom | hosted | `reflAtlasCanvas` — the atlas draws R or R/RF against Qz |
 | `refProvenanceLabel` | joint patch · legacy errors · calibrated foils · scans 6, 7, 8, 9 · 2 points dropped · saved v3 | Reflectivity > under the result plot | hosted | `reflProvenanceLabel` — the provenance line under the atlas |
-| `refExportPushButton` | Export | Reflectivity > bottom | to File › Export… | writes _ref.txt and _rrf.txt |
-| `refCovarianceCheckBox` | + covariance | Reflectivity > bottom, after Save | to File › Export… | a tick of what the export writes (covariance files) |
-| `refOrsoCheckBox` | + ORSO | Reflectivity > bottom, after + covariance | to File › Export… | a tick of what the export writes (ORSO file) |
-| `refLegacyCheckBox` | + legacy | Reflectivity > bottom, after + ORSO | to File › Export… | a tick of what the export writes (legacy files) |
+| `refExportPushButton` | Export | Reflectivity > bottom | hosted | `expExportAction` — File › Export… writes Reflectivity's run on show (_ref.txt, _rrf.txt, the covariance) and its saved results |
+| `refCovarianceCheckBox` | + covariance | Reflectivity > bottom, after Save | hosted | `expExportAction` — File › Export…'s + covariance tick; a run on show always gets its sidecars |
+| `refOrsoCheckBox` | + ORSO | Reflectivity > bottom, after + covariance | hosted | `expExportAction` — File › Export…'s .ort (ORSO) tick, for saved reflectivities |
+| `refLegacyCheckBox` | + legacy | Reflectivity > bottom, after + ORSO | to File › Export… | File › Export… writes no legacy-method files (_ref_legacy.txt, _rrf_legacy.txt) |
 | `refSaveWorkbookPushButton` | Save | Reflectivity > bottom | hosted | `reflSavePushButton` — Save into the workbook on Reduce & fit |
 | `refQcLineEdit` | Qc: | Reflectivity > bottom | hosted | `reflQcSpinBox` — the Qc box of Reduce & fit |
 | `refQoffLineEdit` | Qoff: | Reflectivity > bottom | hosted | `reflQoffSpinBox` — the Qoff box of Reduce & fit |
@@ -740,7 +740,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `spLegendCheckBox` | Legend | SpecPlot | gap | plot-options — no legend tick |
 | `spPointLabelsCheckBox` | Point # | SpecPlot | gap | scan-plot — no point number labels |
 | `spLegendLocComboBox` |  | SpecPlot | gap | plot-options — no legend position |
-| `spExportPushButton` | Export | SpecPlot | to File › Export… | writes one text file per scan |
+| `spExportPushButton` | Export | SpecPlot | to File › Export… | one text file per raw scan: the layout has no scan export |
 | `specSaveWorkbookPushButton` | Save | SpecPlot | gap | scan-plot — no Save of the plotted scan curves into the workbook from Raw data |
 
 ## timeline

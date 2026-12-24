@@ -436,6 +436,14 @@ class ExperimentWindow(QMainWindow):
         b.setToolTip('Where the workbook (<SPEC file>_reader.xlsx) and exports go; never beside the data')
         b.triggered.connect(self.choose_out)
         m.addAction(b)
+        e = QAction('&Export…', self)               # gap 4b (#795, mexb1): every write-out of the layout
+        e.setObjectName('expExportAction')
+        e.setShortcut('Ctrl+E')
+        e.triggered.connect(self.export_dialog)
+        m.addAction(e)
+        self.exportAction = e
+        m.setToolTipsVisible(True)                  # the Export item says why it is greyed
+        self.follow_export_action()
         c = QAction('&Reload', self)
         c.setObjectName('expReloadAction')
         c.setShortcut('F5')
@@ -465,6 +473,189 @@ class ExperimentWindow(QMainWindow):
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
+
+    # ---- File > Export… (gap 4b; #795, mockup mexb1) ----
+
+    def follow_export_action(self):
+        """File › Export… is offered once a SPEC file is open, and says why it is greyed before."""
+        a = getattr(self, 'exportAction', None)
+        if a is None:
+            return
+        on = bool(self.spec_path) and bool(getattr(self, 'real', False))
+        a.setEnabled(on)
+        addendumtip.tip(a, 'Write runs on show, saved results, figures or a workbook copy into one folder.' if on
+                        else 'Open a SPEC file first: File › Export… writes its runs and saved results.',
+                        'exp.export.dialog')
+
+    def export_pages(self):
+        """[((experiment, stage), page)] of the pages that write their run on show (``base.ExportsOnShow``), in the
+        layout's order."""
+        return [((e, s[0]), self.pages[(e, s[0])]) for e in L.EXP_IDS for s in L.stages_of(e)
+                if hasattr(self.pages.get((e, s[0])), 'export_to')]
+
+    def export_offers(self):
+        """The runs on show the dialog lists: one per page with a result to write (a page without one is left out)."""
+        out = []
+        for key, page in self.export_pages():
+            try:
+                if not page.has_export():
+                    continue
+                text = 'on show: %s (%s)' % (page.export_what(), page.export_series())
+            except Exception:                      # noqa: BLE001 (a page that cannot say is not offered)
+                log.exception('Export: %s could not say its run on show', key)
+                continue
+            out.append(dict(key=key, exp=key[0], text=text))
+        return out
+
+    def export_canvases(self, page):
+        """[(canvas, card title)] of the matplotlib figures the page shows that have something drawn, in the page's
+        order. The title is the figure card's caption (``base.figure_card``), else the nearest objectName."""
+        from matplotlib.backend_bases import FigureCanvasBase
+        out = []
+        for w in page.findChildren(QWidget):
+            if not isinstance(w, FigureCanvasBase) or not w.isVisibleTo(page) or not w.figure.axes:
+                continue
+            title, p = '', w
+            while p is not None and p is not page and not title:
+                cap = getattr(p, 'caption', None)
+                title = cap.text() if isinstance(cap, QLabel) else ''
+                p = p.parentWidget()
+            p = w
+            while p is not None and p is not page and not title:
+                title = p.objectName()
+                p = p.parentWidget()
+            out.append((w, title or 'figure'))
+        return out
+
+    def page_name(self, key):
+        return 'Session' if key[0] == 'session' else '%s › %s' % (L.EXP_NAME.get(key[0], key[0]),
+                                                                  L.STAGE_NAME.get(key[1], key[1]))
+
+    def make_export_dialog(self):
+        """The File › Export… dialog for what is on show now (``exportdialog.ExportDialog``), not yet shown."""
+        from lss_core import export, preferences, workbook
+        from .exportdialog import DEFAULT_FORMATS, ExportDialog
+        wbp = self.refl.workbook_path()
+        rows = []
+        if os.path.exists(wbp):
+            try:
+                rows = export.exportable(workbook.Workbook(wbp))
+            except Exception as e:                 # noqa: BLE001 (said; the runs on show are still offered)
+                self.say('Export: the workbook %s could not be read: %s' % (wbp, e), warning=True)
+        want = preferences.load().get('export_all_formats') or list(DEFAULT_FORMATS)
+        key = tuple(self.cell_shown())
+        figures = (self.page_name(key), len(self.export_canvases(self.pages[key])) if key in self.pages else 0)
+        return ExportDialog(self.export_offers(), rows, key[0], want, export.extracted_folder(self.spec_path), figures,
+                            wbp, self)
+
+    def export_dialog(self):
+        """File › Export…: choose in the dialog, then ``export_run`` writes it. Returns the paths written."""
+        from PyQt5.QtWidgets import QDialog
+        if not self.spec_path:
+            self.say('Open a SPEC file first: File › Export… writes its runs and saved results.')
+            return []
+        d = self.exportDialog = self.make_export_dialog()
+        if d.exec_() == QDialog.Accepted:
+            return self.export_run(d.plan())
+        return []
+
+    def export_run(self, plan):
+        """Write ``plan`` (``ExportDialog.plan()``) into its folder, made if missing: each ticked run on show by its
+        page (``export_to``, the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced
+        data is auto saved"); the ticked saved results in the formats ticked (``lss_core.export.export_all``, each
+        export recorded in the workbook); the figures of the page on show; a copy of the workbook. Messages says one
+        line per run, result, the figures and the copy, and one for a folder made; a failure is said as a warning and
+        never raised. The formats are kept in the preferences ('export_all_formats', as Export all keeps them).
+        Returns the paths written."""
+        import shutil
+        from lss_core import export, preferences, workbook
+        from .exportdialog import workbook_copy_name
+        written = []
+        folder = plan.get('folder') or (export.extracted_folder(self.spec_path) if self.spec_path else '')
+        if not folder or not self.spec_path:
+            self.say('Export: open a SPEC file first.', warning=True)
+            return written
+        formats = tuple(plan.get('formats') or ())
+        prefs = preferences.load()
+        prefs['export_all_formats'] = list(formats)
+        err = preferences.save(prefs)
+        if err:
+            self.say('Export: the formats ticked were not kept for next time: %s' % err, warning=True)
+        try:
+            made = not os.path.isdir(folder)
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            self.say('Export: the folder %s could not be made: %s' % (folder, e), warning=True)
+            return written
+        if made:
+            self.say('Export: made the folder %s.' % folder)
+        spec_part = export.slug(os.path.basename(self.spec_path))
+
+        def said(what, paths):
+            self.say('Export: %s: wrote %s to %s.' % (what, ', '.join(os.path.basename(p) for p in paths), folder))
+        for key in plan.get('on_show') or []:
+            key = tuple(key)
+            what = '%s, the run on show' % self.page_name(key)
+            try:
+                page = self.pages[key]
+                stem = os.path.join(folder, '%s_%s' % (spec_part, export.slug(page.export_series()) or 'run'))
+                paths = list(page.export_to(stem) or [])
+            except Exception as e:                 # noqa: BLE001 (said)
+                self.say('Export: %s was not written: %s' % (what, e), warning=True)
+                continue
+            written += paths
+            said(what, paths)
+        rids = list(plan.get('results') or [])
+        if rids:
+            wbp = self.refl.workbook_path()
+            try:
+                _f, _made, dones = export.export_all(workbook.Workbook(wbp), rids, formats, folder, self.spec_path,
+                                                     record=True, save=True)
+            except Exception as e:                 # noqa: BLE001 (said)
+                self.say('Export: the saved results were not written: %s' % e, warning=True)
+                dones = []
+            for d in dones:
+                written += d.files
+                self.say('Export: %s' % d.text(), warning=bool(d.missing and not d.files))
+        exts = tuple(plan.get('figures') or ())
+        if exts:
+            key = tuple(self.cell_shown())
+            what = 'the figures of %s' % self.page_name(key)
+            page = self.pages.get(key)
+            label = getattr(page, 'export_series', None)
+            try:
+                series = label() if callable(label) else ''
+            except Exception:                      # noqa: BLE001 (the file name goes without it)
+                series = ''
+            stem = os.path.join(folder, '_'.join(p for p in (spec_part, export.slug(series)) if p))
+            paths = []
+            try:
+                for n, (canvas, title) in enumerate(self.export_canvases(page) if page is not None else [], 1):
+                    for ext in exts:
+                        path = '%s_%d_%s.%s' % (stem, n, export.slug(title) or 'figure', ext)
+                        canvas.figure.savefig(path, format=ext)
+                        paths.append(path)
+            except Exception as e:                 # noqa: BLE001 (said, with what was written before it)
+                self.say('Export: %s: not all written (%s)%s' % (
+                    what, e, '; wrote %s' % ', '.join(os.path.basename(p) for p in paths) if paths else ''),
+                    warning=True)
+            else:
+                if paths:
+                    said(what, paths)
+                else:
+                    self.say('Export: %s: no figure is drawn on the page on show.' % what, warning=True)
+            written += paths
+        if plan.get('workbook'):
+            wbp = self.refl.workbook_path()
+            dst = os.path.join(folder, workbook_copy_name(wbp))
+            try:
+                shutil.copyfile(wbp, dst)
+            except OSError as e:
+                self.say('Export: the workbook was not copied: %s' % e, warning=True)
+            else:
+                written.append(dst)
+                said('a copy of the workbook', [dst])
+        return written
 
     # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
 
@@ -963,6 +1154,7 @@ class ExperimentWindow(QMainWindow):
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
         self.fill_scan_list(real)
+        self.follow_export_action()
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
             functional_names(self.modules).rsplit(' ', 1)[0], source))
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real

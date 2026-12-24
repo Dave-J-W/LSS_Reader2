@@ -3465,3 +3465,29 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   later gets a core badge. The normalisation is fixed by the recipes except Alignment's (gap `normalisation` in
   the parity table). The window-wide Live and read-only badges of m679e2 wait for their own gaps (`live`,
   `write-access`).
+
+## Experiment layout: File › Export…, every write-out in one dialog (2026-12-24)
+- What it does: the owner's decision on #795 (mockup mexb1, 2026-12-23): "Let's move all exporting to a top level
+  menu function, leaving only save results buttons". File › Export… (Ctrl+E, greyed until a SPEC file is open) opens
+  one dialog grown from the old window's Export all. On the left, under each experiment, its runs on show that a
+  page writes (every Reduce & fit result, and GID's Dynamics run), then its saved results from the workbook, grouped
+  by the experiment that saves their kind ("burn test", "other" and unknown kinds under Other). Only the experiment
+  on show has its run ticked; saved results start unticked. On the right: Data (the page's files for the runs on
+  show, and the saved results' formats, greyed when no ticked result's kind has them), Figures (every matplotlib
+  figure drawn on the page on show, PNG, SVG or PDF) and Workbook (a copy, <name>_copy.xlsx). Below, the folder:
+  extracted_data beside the SPEC file, as Export all, made if missing, or one picked with Change…. A run on show is
+  written from memory as its page wrote it, named <SPEC file>_<series>, and is not saved again (the owner: "Reduced
+  data is auto saved, so what's on show is already saved"). Messages names every file written; a failure is a
+  warning. The pages' Export… buttons, GID Dynamics' Export and Fluorescence Raw's Save image… are gone from the
+  layout (the old window keeps its own); the pages keep Save, and the plots' toolbar save icon stays ("Keep it for
+  now, also export from menu"). The formats ticked are kept with Export all's (`export_all_formats`).
+- How: `expgui/exportdialog.py` (`ExportDialog`, its `plan()`; `SAVED_KINDS` maps the workbook kinds to the
+  experiments), `ExperimentWindow.make_export_dialog`, `export_dialog`, `export_run`, `export_offers`,
+  `export_canvases`; `base.ExportsOnShow` on the pages that write (`has_export`, `export_what`, `export_series`,
+  `export_to`), the saved results through `lss_core.export.export_all` (each export recorded in the workbook).
+  `DynamicsTab(export=False)` and `SpectraPanel(save_image=False)` leave the buttons out on the layout's pages.
+- Caveat: the Output folder's tooltip still says exports go to the output folder, while File › Export… writes into
+  extracted_data beside the SPEC file (the owner's mockup and Export all). Write-outs the dialog does not do stay
+  "to File › Export…" in the parity table: raw scans (one file per scan), the MCA spectra and integral, the burn
+  test's _burn.txt pair, the peak fit panel, the derivative and the legacy-method files. A pyqtgraph panel's figure
+  (Fluorescence's Raw spectra) is not written, and figures on a sub-tab not on show are left out.

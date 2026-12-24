@@ -146,6 +146,50 @@ def experiment_name(model):
     return layout.EXP_NAME.get(getattr(model, 'NAME', ''), 'this experiment')
 
 
+class ExportsOnShow:
+    """What File › Export… (gap 4b, ``expgui.exportdialog``) asks of a page that writes its run on show. The owner,
+    2026-12-23: "Let's move all exporting to a top level menu function, leaving only save results buttons", and
+    "Reduced data is auto saved, so what's on show is already saved": the run is written from memory, not saved.
+
+    - ``has_export()``: whether there is a run on show to write (no result: the dialog does not list the page);
+    - ``export_what()``: what it is, in the dialog's line 'on show: <what> (<series>)'; ``export_series()``: the
+      series' label;
+    - ``export_to(stem)``: the files, as the page's own Export… wrote them before it went, named from ``stem`` (a path
+      without an ending; its folder made if missing when there is something to write); returns the paths written.
+      The page's status line says what was written, or why not, and a failure raises after it is said (the window
+      says it in Messages).
+
+    A page gives ``EXPORT_WHAT`` and ``export_files(stem)`` (by default the model's ``export(stem)``), and a
+    ``status`` label."""
+
+    EXPORT_WHAT = 'the result'
+
+    def has_export(self):
+        return self.model.result is not None
+
+    def export_what(self):
+        return self.EXPORT_WHAT
+
+    def export_series(self):
+        m = self.model
+        return m.label or series_label(m.scans)
+
+    def export_files(self, stem):
+        return self.model.export(stem)
+
+    def export_to(self, stem):
+        try:
+            if self.has_export():
+                os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
+            paths = list(self.export_files(stem) or [])
+        except Exception as e:                     # said on the page, then raised for the window to say
+            self.status.setText('Not exported: %s' % e)
+            raise
+        self.status.setText('Exported %d file%s: %s' % (len(paths), '' if len(paths) == 1 else 's',
+                                                        ', '.join(os.path.basename(p) for p in paths)))
+        return paths
+
+
 # ---------------------------------------------------------------- the model
 
 class ExperimentModel(QObject):

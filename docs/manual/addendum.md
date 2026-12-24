@@ -294,6 +294,54 @@ Shows or hides the Errors pane, in the dock across the bottom of the window. It 
 
 Shows the Messages pane. While a warning is unread, a red dot and the latest warning stand beside it (its whole text in the tooltip); the button marks them read.
 
+<a id="exp.export.dialog"></a>
+### File › Export…
+<!-- key: exp.export.dialog; controls: expExportAction, expExportDialog, expExportButtonBox -->
+*Experiment layout › File menu (Ctrl+E)*
+
+Every write-out of the layout in one dialog (the owner, 2026-12-23, #795: "Let's move all exporting to a top level menu function, leaving only save results buttons"; mockup mexb1). On the left, what to export: under each experiment its runs on show, then its saved results. On the right, what to write: the data files, the figures of the page on show, a copy of the workbook. Below, the folder. Export writes what is ticked and Messages names each file; a failure is said there as a warning. Greyed until a SPEC file is open. The pages keep only Save; the plots' own toolbar save icon stays (the owner: "Keep it for now, also export from menu").
+
+
+<a id="exp.export.results"></a>
+### What to export (Export)
+<!-- key: exp.export.results; controls: expExportTree -->
+*Experiment layout › File › Export…, left*
+
+One item per experiment, then Other. Under each, first the runs on show that its pages write (Reduce & fit's result; GID's Dynamics run too), as "on show: what (series)"; only the experiment on show has its run ticked to start. A run on show is written from memory, as its page wrote it, and exporting does not save it: it is saved already (the owner: "Reduced data is auto saved, so what's on show is already saved"). A page with no result is not listed. Then the experiment's saved results from the workbook, the latest version of each, by id, scans, label and version, unticked; a kind several experiments save ("burn test", "other") or none does is under Other. An experiment with nothing to offer is greyed, "(nothing)".
+
+
+<a id="exp.export.data"></a>
+### Data (Export)
+<!-- key: exp.export.data; controls: expExportDataGroup, expExportOnShowCheckBox, expExportFormatRefCheckBox, expExportFormatRrfCheckBox, expExportFormatOrtCheckBox, expExportFormatCovCheckBox, expExportFormatTxtCheckBox -->
+*Experiment layout › File › Export…, right*
+
+"The page's files for the ticked on-show runs": each run on show as its page's Export… wrote it, named <SPEC file>_<series> (Reflectivity: _ref.txt, _rrf.txt and the covariance sidecars; GID: the map files, the cuts and _peaks.txt; Fluorescence: _flu.txt and its companions, or _exafs.txt; GIXOS: the profiles and the cut; GISAXS: the map and the cuts; Alignment: one text file per curve; GID Dynamics: _dynamics.txt). The formats below are for the ticked saved results, as File › Export all writes them (lss_core.export.export_all, each export recorded in the workbook): a format greyed out applies to none of the ticked results' kinds. The formats ticked are kept for next time, with Export all's.
+
+
+<a id="exp.export.figures"></a>
+### Figures (Export)
+<!-- key: exp.export.figures; controls: expExportFiguresGroup, expExportFiguresCheckBox, expExportFigPngCheckBox, expExportFigSvgCheckBox, expExportFigPdfCheckBox -->
+*Experiment layout › File › Export…, right*
+
+Every matplotlib figure drawn on the page on show (a figure on a sub-tab not on show, or with nothing drawn, is left out), one file per figure and format ticked: <SPEC file>_<series>_<n>_<the figure's title>.png (.svg, .pdf), n counting the page's figures from 1. A pyqtgraph panel (Fluorescence's Raw spectra) is not written. Unticked to start.
+
+
+<a id="exp.export.workbook"></a>
+### Workbook (Export)
+<!-- key: exp.export.workbook; controls: expExportWorkbookGroup, expExportWorkbookCheckBox -->
+*Experiment layout › File › Export…, right*
+
+A copy of this SPEC file's workbook of saved results, <workbook name>_copy.xlsx, written after the saved results (so it holds their export records). Greyed while nothing is saved. Unticked to start.
+
+
+<a id="exp.export.folder"></a>
+### Into (Export)
+<!-- key: exp.export.folder; controls: expExportFolderLabel, expExportFolderButton -->
+*Experiment layout › File › Export…, bottom*
+
+The folder the files go into: the extracted_data folder beside the SPEC file, as Export all (the owner, 2026-11-30), made if missing (Messages says so). Change… picks another for this export. A file of the same name is replaced. The workbook stays in the output folder (File › Output folder…).
+
+
 <a id="exp.badges.norm"></a>
 ### Normalisation badge (status bar)
 <!-- key: exp.badges.norm; controls: expBadgeBar -->
@@ -2015,13 +2063,6 @@ What a drag on the map sets: the Qz band summed into the Qxy cut (drag up or dow
 
 Each fitted peak (lss_core.gidpeaks): its centre ± the fit's and the S4–detector distance's σ in quadrature, FWHM, area, d = 2π / centre (its σ from the centre's), and the coherence length L = 0.9 × 2π / FWHM (apparent: the resolution is not taken out).
 
-<a id="exp.gid.export"></a>
-### Export… (GID Reduce & fit)
-<!-- key: exp.gid.export; controls: gidReduceExportPushButton -->
-*Experiment layout › GID › Reduce & fit › Save*
-
-Write the window's three GID files (GIDResult.save), the Qxy cut and the rod (_qxy_cut.txt, _qz_cut.txt, as the window's cuts) and the peak table (_peaks.txt: the fits, d and the coherence length).
-
 <a id="exp.gid.map"></a>
 ### Map (GID Reduce & fit)
 <!-- key: exp.gid.map; controls: -->
@@ -2196,13 +2237,6 @@ The direct beam's column and row in pixels, typed as "column, row" (Return). Emp
 
 The sample-detector distance in mm, typed (Return). Empty: the SPEC header's S2D_Dist (shown in grey). No default is given here: which distance is right is for the experiment to say. On Reduce & fit the field is offered when [Use SPEC values](#exp.gisaxs.use-spec) is unticked.
 
-<a id="exp.gisaxs.export"></a>
-### Export… (GISAXS Reduce & fit)
-<!-- key: exp.gisaxs.export; controls: gisaxsReduceExportPushButton -->
-*Experiment layout › GISAXS › Reduce & fit › Save*
-
-Write the map as the window's Export GISAXS (_gisaxs.txt) and each cut as the other cuts are written (_qy_…_cut.txt, _qz_…_cut.txt); offered in the output folder, never beside the data.
-
 <a id="exp.gisaxs.frame"></a>
 ### Frame (GISAXS Raw data)
 <!-- key: exp.gisaxs.frame; controls: gisaxsRawFrameComboBox -->
@@ -2328,13 +2362,6 @@ Experiment.cut of the scans on show, the frames summed (the window's Sum), with 
 *Experiment layout › GIXOS & diffuse › Reduce & fit, the lower figure*
 
 The cut ± its error (Experiment.cut, the frames summed, the background subtracted from each frame first): vertical in the column band, or horizontal in the rows typed, against the axis chosen. A cut sums the columns (or rows) it names, both ends included: columns a–b sum a to b, as the GIOXS profiles do (Experiment.cut, as the window's Line/Area Cuts).
-
-<a id="exp.gixos.export"></a>
-### Export… (GIXOS Reduce & fit)
-<!-- key: exp.gixos.export; controls: gixosReduceExportPushButton -->
-*Experiment layout › GIXOS & diffuse › Reduce & fit › Save*
-
-Write the profiles as the window's GIOXS Export (_frame<a>-<b>_gio.txt, _bg_gio.txt for the background) and the cut as its cut Export (_sumcut.txt); offered in the output folder, never beside the data.
 
 <a id="exp.gixos.gioxs"></a>
 ### GIOXS (GIXOS Reduce & fit)
@@ -2740,8 +2767,8 @@ The plot as drawn: every point, or the fixed ranges set in Plot options. The whe
 
 <a id="mca.spectra-save-image"></a>
 ### Save image… (the spectra panel)
-<!-- key: mca.spectra-save-image; controls: mcaSpectraSaveImagePushButton, fluoRawSpectraSaveImagePushButton -->
-*Main window › MCA tab › Spectra, the panel's bar; also Experiment layout › Fluorescence › Raw data, the same panel*
+<!-- key: mca.spectra-save-image; controls: mcaSpectraSaveImagePushButton -->
+*Main window › MCA tab › Spectra, the panel's bar (the Experiment layout's Fluorescence Raw page has none: its write-outs are File › Export…'s, #795)*
 
 Save the plot as drawn (PNG, PDF or SVG): matplotlib draws the file from what is shown, with the view, the legend and Plot options as on screen. The readout is not in the file.
 
@@ -3205,13 +3232,6 @@ Takes the bar back to the level's own cut (`drift_cut` none): the curve is cut a
 *Experiment layout › Fluorescence › Reduce & fit, the list under the Fit lines box*
 
 What Fit lines said of this series, in the order said, the words of the main window's Messages pane (lss_core.fitlines): checks of the headers, the detector noise, the Si escape, a fallback, the summary.
-
-<a id="exp.fluo.export"></a>
-### Export… (Fluorescence Reduce & fit)
-<!-- key: exp.fluo.export; controls: fluoExportPushButton -->
-*Experiment layout › Fluorescence › Reduce & fit, beside Save*
-
-Write the result as the main window's Export writes it: _flu.txt and its companions (and the per-element files), or the EXAFS curve for Athena and Larch.
 
 <a id="exp.fluo.check-card"></a>
 ### The fit, checked four ways (Fluorescence)

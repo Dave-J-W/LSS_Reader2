@@ -261,7 +261,7 @@ NOT_IN_DIALOG = {
     'fit_residuals': 'the residual panels (setFitResiduals)',
     'plot_options': 'each tab\'s Plot options (setPlotOptions)',
     'export_folder': 'Reflectivity Export\'s folder (saveRefData)',
-    'export_all_formats': 'File > Export all (exportAllRun)',
+    'export_all_formats': 'File > Export all (exportAllRun); the Experiment layout\'s File > Export… (export_run)',
     'mca_range': 'the MCA tab\'s Range field (keepMcaRange)',
     'mca_split': 'the MCA tab\'s splitter (setupMcaLayout)',
     'splitter_sizes': 'the tabs\' other splitters, dragged (keepSplitter, #585)',

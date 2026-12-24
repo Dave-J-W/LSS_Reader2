@@ -928,9 +928,10 @@ def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
     assert len(centre) == 1 and centre[0].child_axes                       # peaks followed: the d axis beside
     fwhm = [a for a in page.tab.plotWidget.canvas.figure.axes if a.get_ylabel() == 'FWHM (Å⁻¹)']
     assert len(fwhm) == 1 and fwhm[0].child_axes                           # and the coherence axis
-    path = page.export_to(str(tmp_path / 'run'))               # Export: the window's Dynamics file
-    assert path == str(tmp_path / 'run_dynamics.txt') and os.path.exists(path)
-    assert page.status.text() == 'Exported run_dynamics.txt'
+    assert page.has_export() and page.tab.exportPushButton is None    # File › Export… writes the run (#795)
+    paths = page.export_to(str(tmp_path / 'run'))               # the window's Dynamics file
+    assert paths == [str(tmp_path / 'run_dynamics.txt')] and os.path.exists(paths[0])
+    assert page.status.text() == 'Exported 1 file: run_dynamics.txt'
     page.close()
     assert recorder.exceptions == []
 
@@ -1078,7 +1079,9 @@ def test_a_run_with_no_peak_shows_its_notes(qapp, recorder, tmp_path):
     centre = [a for a in page.tab.plotWidget.canvas.figure.axes if a.get_ylabel() == 'centre (Å⁻¹)']
     assert len(centre) == 1 and not centre[0].child_axes
     assert page.summary.text() == ''
-    assert page.export_to(str(tmp_path / 'empty')) is None                  # Export: nothing to write
+    assert not page.has_export()                               # File › Export… does not list it
+    with pytest.raises(ValueError, match='the run has no frame'):           # and export_to says why, writing nothing
+        page.export_to(str(tmp_path / 'empty'))
     assert not os.path.exists(str(tmp_path / 'empty_dynamics.txt'))
     assert page.status.text().startswith('Not exported: the run has no frame')
     page.close()
