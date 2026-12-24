@@ -89,16 +89,19 @@ def monitor_value(model):
 
 
 def model_of(settings):
-    """The ``ErrorModel`` an experiment's reductions take, from its own terms and the shared monitor; None while
-    both are the defaults (the core's default: recipes as before). Legacy takes no monitor model."""
+    """The ``ErrorModel`` an experiment's reductions take, from its own terms, the shared monitor and Reflectivity's
+    low-background count (``settings['low_background']``, set only away from Preferences' default); None while they
+    are the defaults (the core's default: recipes as before). Legacy takes no monitor model."""
     settings = settings or {}
     kind, scale, x = own_terms(settings.get('errors'))
     monitor = settings.get('monitor_model')
-    if kind == 'default' and not monitor:
+    low = settings.get('low_background')         # Preferences' (Reflectivity's, away from its default only)
+    if kind == 'default' and not monitor and low is None:
         return None
     if kind == 'legacy':
         return errmod.LEGACY
-    return errmod.ErrorModel('budget', monitor_of(settings), scale, errmod.LOW_BACKGROUND, x)
+    low = errmod.LOW_BACKGROUND if low is None else float(low)
+    return errmod.ErrorModel('budget', monitor_of(settings), scale, low, x)
 
 
 def errors_kw(settings):

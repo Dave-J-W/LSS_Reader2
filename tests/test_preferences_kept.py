@@ -15,6 +15,7 @@ import os
 
 import pytest
 
+import prefsdialog
 from lss_core import preferences
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -24,6 +25,11 @@ VARIABLE = {                              # (file, enclosing function, the key's
     ('mainwindow.py', 'apply', 'pref'): ('peak_fit', 'mca_fit'),          # buildCutFitDialog's Apply
     ('mainwindow.py', 'setMapPreference', 'key'): ('map_display', 'map_export'),
     ('mainwindow.py', 'flushSplitterSizes', 'key'): ('mca_split',),       # keepSplitter's key= (setupMcaLayout)
+    # the Experiment layout's File › Preferences… (expgui.prefs.LayoutPrefs): its map rows, greyed there
+    ('expgui/prefs.py', 'setMapPreference', 'key'): ('map_display', 'map_export'),
+    # and every row's write, passed on to the old window's setPreference when the layout is its child (the fix
+    # round of 2026-12-24: one source of truth): the dialog's keys
+    ('expgui/prefs.py', 'setPreference', 'key'): tuple(sorted(prefsdialog.setting_names())),
 }
 
 

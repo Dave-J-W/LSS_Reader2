@@ -342,6 +342,14 @@ A copy of this SPEC file's workbook of saved results, <workbook name>_copy.xlsx,
 The folder the files go into: the extracted_data folder beside the SPEC file, as Export all (the owner, 2026-11-30), made just before the first file is written (Messages says so) and never for nothing. Change… picks another for this export. A file of the same name is replaced, and Messages names it. The workbook stays in the output folder (File › Output folder…).
 
 
+<a id="exp.preferences"></a>
+### File › Preferences…
+<!-- key: exp.preferences; controls: expPreferencesAction -->
+*Experiment layout › File menu*
+
+The old GUI's Preferences dialog, moved into the layout as it is (the Preferences gap, 2026-12-24); one dialog at a time, raised if it is open. Both windows keep their preferences in one file; opened from the old GUI, the layout's dialog writes through that window, so a change in either holds for both. Each row is one of three kinds in the layout. Followed already: State badges (the badges change at once), GISAXS raw counts (at once), the ORSO header (File › Export…'s .ort files), the monitor rule (every reduction) and Fits on worker processes (ticking it starts or stops the program's worker processes). Wired: the patch method and the between-scan step error when another file opens (Reflectivity › Patching then shows them and can still change them; Reload keeps its choice), Foil prior, the low-background count and Ref Patch: keep points with saturated pixels at Reflectivity's next reduction, and Save every reduction automatically at once; at their defaults nothing changes, and away from them the recipe names the setting. Greyed, the tooltip saying why: what the layout does not follow yet (calibrated foils and their energy range, the known-ratio switch and its threshold, the patch output, the Save note, restoring a file's settings, the maps' resampling, the line weight, the legacy Sum All and repeats, the PILATUS3 legacy reading) and what means something only in the old GUI (ngui, the burn dialog's Legacy tab). A greyed row still applies in the old GUI.
+
+
 <a id="exp.badges.norm"></a>
 ### Normalisation badge (status bar)
 <!-- key: exp.badges.norm; controls: expBadgeBar -->

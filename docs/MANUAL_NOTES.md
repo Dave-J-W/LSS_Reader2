@@ -3492,3 +3492,33 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   "to File › Export…" in the parity table: raw scans (one file per scan), the MCA spectra and integral, the burn
   test's _burn.txt pair, the peak fit panel, the derivative and the legacy-method files. A pyqtgraph panel's figure
   (Fluorescence's Raw spectra) is not written, and figures on a sub-tab not on show are left out.
+
+## Experiment layout: File › Preferences…, the old dialog hosted (2026-12-24)
+- What it does: the Preferences gap of the parity table, part of moving the old window's functions into the layout
+  (the owner, 2026-12-23: "moved in rather than rewritten"). File › Preferences… opens the old window's dialog, built
+  by the same `prefsdialog.build` on the one preferences file both windows share; one dialog at a time. Every row is
+  in one of three buckets. (A) Followed already: State badges (the badges change at once), GISAXS raw counts (at
+  once), the ORSO header (File › Export…), the monitor rule (every reduction), Fits on worker processes (a change
+  starts or stops the program's pool). (B) Wired now: the patch method and the between-scan step error when a file
+  opens (the Patching strip follows), Foil prior, the low-background count and keep saturated points at
+  Reflectivity's next reduction, Save every reduction automatically at once; the tooltip says when. At the defaults
+  every recipe and number is as before; away from them the recipe names the setting (`foil_prior=False`,
+  `saturated='keep'`, `'low_background'` in `errors=`). (C) Greyed, with a clause in the tooltip: calibrated foils,
+  the known-ratio switch and its threshold, the patch output, the Save note, restoring a file's settings, the maps'
+  resampling, the line weight, legacy Sum All, legacy repeats, the PILATUS3 legacy reading (not followed yet), ngui
+  and the burn dialog's Legacy tab (the old GUI only). A greyed row still applies in the old GUI.
+- How: `expgui/prefs.py` (`LayoutPrefs`, the window the dialog is built on: `prefs`, `setPreference`, the reads
+  `refPatchMethod`, `refPatchOutput`, `lowBackground`; `GREYED`, `NOTES`, `ACTS`; `open_dialog`),
+  `ExperimentWindow.show_preferences` and `follow_auto_save`; `ReflModel.reset_file` and `follow_preferences`,
+  `reflectivity_kwargs`, `script_line`; `expgui.errors.model_of` takes `low_background`. `prefsdialog.build` has
+  optional `greyed`, `notes` and `parent`; without them the old window's dialog is as before.
+- Fix round (same day): opened from the old GUI, the layout's dialog reads that window's preferences and writes
+  through its `setPreference`, so the old window's next save keeps the change; opened alone, it reads the file at
+  each use. The patch method and step are seeded only when another file opens (Reload and Output folder… keep the
+  Patching choice). A failed save alone is said as a warning and nothing acts. The layout opened alone starts the
+  worker processes when the preference is on. The foil table shows every column whole, in both windows.
+- Caveat: opening another file resets Reflectivity's patch method and between-scan tick to the preferences (as
+  Fluorescence's fit settings were already). The layout opened on its own (python -m expgui) does not set the
+  PILATUS3 reading from the preferences; opened from the old GUI it shares that window's. The parity table's gap
+  `preferences` is gone: its greyed rows are gap `prefs-follow`, and the four MCA fit rows the dialog lost in #738
+  are gap `mca-fit-options`.

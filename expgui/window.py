@@ -328,6 +328,7 @@ class ExperimentWindow(QMainWindow):
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
             model.reduced.connect(lambda e=exp: self.model_reduced(e))
+        self.follow_auto_save()
         self.build_menus()
         self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
         self.main = None
@@ -452,6 +453,15 @@ class ExperimentWindow(QMainWindow):
         c.triggered.connect(lambda: self.spec_path and self.open_spec(self.spec_path, self.out_dir))
         m.addAction(c)
         m.addSeparator()
+        pr = QAction('&Preferences…', self)      # the Preferences gap (2026-12-24): the old window's dialog, hosted
+        pr.setObjectName('expPreferencesAction')
+        addendumtip.tip(pr, 'The preferences both windows share; rows the layout does not follow are greyed.',
+                        'exp.preferences')
+        pr.triggered.connect(self.show_preferences)
+        m.addAction(pr)
+        self.preferencesAction = pr
+        self.preferencesDialog = None
+        m.addSeparator()
         q = QAction('&Close', self)
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
@@ -474,6 +484,20 @@ class ExperimentWindow(QMainWindow):
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
+
+    def show_preferences(self):
+        """File › Preferences…: the old window's dialog on the shared preferences (``expgui.prefs``), one at a time."""
+        from . import prefs
+        return prefs.open_dialog(self)
+
+    def follow_auto_save(self):
+        """Every model's auto-save as Preferences' "Save every reduction automatically" holds it (on by default), read
+        when the window opens and when a file opens (the old GUI may have changed it); the dialog's change acts at
+        once (``expgui.prefs``)."""
+        from lss_core import preferences
+        on = bool(preferences.load().get('auto_save', True))
+        for model in self.models.values():
+            model.auto_save = on
 
     # ---- File > Export… (gap 4b; #795, mockup mexb1) ----
 
@@ -585,10 +609,10 @@ class ExperimentWindow(QMainWindow):
             return written
         rids = list(plan.get('results') or [])
         formats = tuple(plan.get('formats') or ())
-        prefs = preferences.load()
+        prefs = preferences.load()                 # the ORSO header's owner (below)
         if rids:
-            prefs['export_all_formats'] = list(formats)
-            err = preferences.save(prefs)
+            from . import prefs as layout_prefs
+            err = layout_prefs.keep(self, 'export_all_formats', list(formats))
             if err:
                 lines.append(('Export: the formats ticked were not kept for next time: %s' % err, True))
         made = []
@@ -803,6 +827,7 @@ class ExperimentWindow(QMainWindow):
         reflectivity series put on show and reduced. The file is read once (one ``lss_core.Experiment``), and every
         model opens that one."""
         from lss_core.experiment import Experiment
+        self.follow_auto_save()
         try:
             reading = Experiment(path)
             series = session_from_spec(path, exp=reading)
@@ -1059,19 +1084,14 @@ class ExperimentWindow(QMainWindow):
 
     def errors_monitor_changed(self, value):
         """The monitor's model: every experiment's that takes one (each reduces again), and the preference."""
-        from lss_core import preferences
         if value == self.monitor_model:
             return
         self.monitor_model = value
         for model in self.models.values():
             if getattr(model, 'ERRORS', True):
                 model.change(monitor_model=None if value is None else dict(value))
-        prefs = preferences.load()
-        if value is None:                          # the default: nothing kept
-            prefs.pop(MONITOR_PREF, None)
-        else:
-            prefs[MONITOR_PREF] = dict(value)
-        err = preferences.save(prefs)
+        from . import prefs as layout_prefs
+        err = layout_prefs.keep(self, MONITOR_PREF, None if value is None else dict(value))   # default: nothing kept
         self.update_errors()
         self.say('Monitor (every experiment): %s' % self.errorsPanel.monitor_model().describe())
         if err:
@@ -1474,10 +1494,8 @@ class ExperimentWindow(QMainWindow):
     def series_selector_toggled(self, on):
         """The tick beside the list: the series selector or the scan list, the choice kept in the preferences."""
         self.show_selector(on)
-        from lss_core import preferences
-        prefs = preferences.load()
-        prefs[SERIES_SELECTOR_PREF] = bool(on)
-        err = preferences.save(prefs)
+        from . import prefs as layout_prefs
+        err = layout_prefs.keep(self, SERIES_SELECTOR_PREF, bool(on))
         if err:
             self.say('The choice is not kept: %s' % err, warning=True, timeout=8000)
 
@@ -1514,9 +1532,15 @@ def main(argv=None):
     app = QApplication.instance() or QApplication(argv[:1])
     from views import addendumf1
     addendumf1.install(app)
+    from . import prefs
+    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
     w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
     w.show()
-    return app.exec_()
+    try:
+        return app.exec_()
+    finally:
+        from lss_core import procpool
+        procpool.stop()
 
 
 if __name__ == '__main__':
