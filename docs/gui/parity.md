@@ -221,14 +221,14 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `gidWorksheetPatchPushButton` | Patch | GID patching worksheet | hosted | `gidReduceReducePushButton` — the Reduce button of GID > Reduce |
 | `gidDefaultsPushButton` | Defaults | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
 | `gidClosePushButton` | Close | GID patching worksheet | old GUI only | closes the worksheet window; the layout has no such window |
-| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
-| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
 | `pdgioxs` | Dialog | Dialog (GIOXS) | hosted | `gixosReducePage` — GIXOS > Reduce & fit makes the same profiles |
 | `pdgioxs.frameLineEdit` | ave frames | Dialog (GIOXS) | hosted | `gixosReduceAveFrameLineEdit` — Average frames box |
 | `pdgioxs.pointLineEdit` | ave points | Dialog (GIOXS) | hosted | `gixosReduceAvePointSpinBox` — Average points box |
