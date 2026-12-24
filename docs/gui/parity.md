@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 225 |
-| gap | 388 |
+| hosted | 224 |
+| gap | 389 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,7 +24,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| prefs-follow | 13 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
+| prefs-follow | 14 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
 | normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
@@ -93,7 +93,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `preferencesDialog` | Preferences | Preferences | hosted | `expPreferencesAction` — File › Preferences… opens the same dialog on the shared preferences |
 | `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | prefs-follow — greyed: the layout's reductions always take the calibrated foils where they apply |
 | `prefFoilTable` |  | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foil table of File › Preferences…, read-only as in the old GUI |
-| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foils' energy range of File › Preferences… |
+| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | prefs-follow — greyed with the calibrated foils, whose energy range it is |
 | `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
 | `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
 | `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox`, `expPreferencesAction` — Patch method combo of Reflectivity > Patching; File › Preferences… sets it for each file opened |
@@ -129,7 +129,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's figures keep their own line widths |
 | `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout does not set the PILATUS3 reading |
 | `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when on |
-| `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | hosted | `expPreferencesAction` — the layout's reductions use the program's worker processes; a change starts or stops them |
+| `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | hosted | `expPreferencesAction` — the layout's reductions use the program's worker processes, which the layout opened alone starts when it is on; a change starts or stops them |
 | `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
 | `prefOrsoAffiliationLineEdit` | ORSO header: Affiliation | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
 | `prefClosePushButton` | Close | Preferences | hosted | `expPreferencesAction` — the Close button of File › Preferences… |

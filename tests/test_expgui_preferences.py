@@ -161,7 +161,9 @@ def test_the_dialog_writes_reach_the_layout(qapp, recorder, tmp_path, prefs):
         assert preferences.load()['ref_patch_method'] == 'legacy'
         page = w.pages[('reflectivity', 'patching')]
         assert w.refl.settings['method'] == 'joint' and page.methodCombo.currentData() == 'joint'
-        w.refl.reset_file()                                                                 # as a file opens
+        w.refl.spec = str(tmp_path / 'another.spec')                                       # as another file opens
+        w.refl.reset_file()
+        w.refl.spec = None                                                                  # (no file to read)
         w.refl.seriesChanged.emit()
         assert page.methodCombo.currentData() == 'legacy' and not page.betweenCheck.isChecked()
     finally:
@@ -193,6 +195,7 @@ def test_greyed_rows_are_disabled_and_every_tooltip_stays_one_short_sentence(qap
                 assert c.isEnabled(), row.key
                 if row.key in P.NOTES:
                     assert short.endswith(P.NOTES[row.key] + '.'), row.key
+        assert not d.prefFoilRangeLabel.isEnabled() and _short(d.prefFoilRangeLabel).endswith(P.NOT_YET + '.')
         lay = d.prefMapDisplayComboBox.parentWidget().layout()
         assert not lay.labelForField(d.prefMapDisplayComboBox).isEnabled()                 # its label greyed too
         d.prefPatchAutoCheckBox.setEnabled(True)
@@ -203,7 +206,9 @@ def test_greyed_rows_are_disabled_and_every_tooltip_stays_one_short_sentence(qap
     assert recorder.exceptions == []
 
 
-def test_a_failed_save_is_said_once(qapp, recorder, tmp_path, prefs, monkeypatch):
+def test_a_failed_save_is_said_once_and_nothing_acts(qapp, recorder, tmp_path, prefs, monkeypatch):
+    """Alone, the layout reads its preferences from the file: a change that could not be saved does not hold, the
+    warning says so, and nothing acts on it (the fix round's choice)."""
     from lss_core import preferences
     from expgui.prefs import LayoutPrefs
     w = _window(qapp, tmp_path)
@@ -212,9 +217,9 @@ def test_a_failed_save_is_said_once(qapp, recorder, tmp_path, prefs, monkeypatch
         host = LayoutPrefs(w)
         host.setPreference('save_asks_note', False)
         host.setPreference('auto_save', False)
-        said = [t for _when, t, warn in w.panes.messages if 'could not be saved' in t]
-        assert len(said) == 1 and 'the disk is full' in said[0]
-        assert host.prefs['auto_save'] is False and not w.refl.auto_save
+        said = [(t, warn) for _when, t, warn in w.panes.messages if 'could not be saved' in t]
+        assert len(said) == 1 and 'the disk is full' in said[0][0] and 'does not hold' in said[0][0] and said[0][1]
+        assert host.prefs['auto_save'] is True and all(m.auto_save for m in w.models.values())
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -239,3 +244,126 @@ def test_the_old_windows_dialog_is_as_before(window, qapp, recorder):
     finally:
         d.deleteLater()
     assert recorder.exceptions == []
+
+
+def test_from_the_old_window_every_change_goes_through_it(qapp, recorder, tmp_path, prefs, monkeypatch):
+    """Opened from the old window (its child), the dialog shows that window's preferences and every change goes
+    through its setPreference, so its next save keeps it; its hooks start or stop the worker processes, not ours."""
+    from PyQt5.QtWidgets import QWidget
+    from lss_core import preferences, procpool
+    calls = []
+    monkeypatch.setattr(procpool, 'start', lambda *a, **k: calls.append('start'))
+    monkeypatch.setattr(procpool, 'stop', lambda *a, **k: calls.append('stop'))
+
+    class Old(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.prefs = preferences.load()
+            self.writes = []
+
+        def setPreference(self, key, value):
+            self.writes.append((key, value))
+            self.prefs[key] = value
+            preferences.save(self.prefs)
+
+    old = Old()
+    old.prefs['orso_owner_name'] = 'Only in the old window'
+    from expgui.window import ExperimentWindow
+    w = ExperimentWindow(old, None, 'experiment', str(tmp_path / 'out'))
+    w.timer.stop()
+    w.show()
+    qapp.processEvents()
+    try:
+        d = w.show_preferences()
+        assert d.prefOrsoNameLineEdit.text() == 'Only in the old window'
+        d.prefBadgesComboBox.setCurrentIndex(d.prefBadgesComboBox.findData('off'))
+        d.prefAutoSaveCheckBox.setChecked(False)
+        d.prefWorkerProcessesCheckBox.setChecked(False)
+        assert old.writes == [('state_badges', 'off'), ('auto_save', False), ('worker_processes', False)]
+        assert old.prefs['state_badges'] == 'off' and w.badgeBar.isHidden()
+        assert not any(m.auto_save for m in w.models.values())                             # the layout's own act
+        assert calls == []                                                                  # the old window's hook
+        d.prefAutoSaveCheckBox.setChecked(False)                                           # unchanged: nothing
+        assert len(old.writes) == 3
+    finally:
+        w.close()
+        old.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_from_the_real_old_window_its_prefs_hold_the_change(window, qapp, recorder, tmp_path):
+    from lss_core import preferences
+    from expgui.window import ExperimentWindow
+    w = ExperimentWindow(window, None, 'experiment', str(tmp_path / 'out'))
+    w.timer.stop()
+    try:
+        d = w.show_preferences()
+        d.prefPatchFoilPriorCheckBox.setChecked(False)
+        assert window.prefs['patch_foil_prior'] is False and preferences.load()['patch_foil_prior'] is False
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_alone_another_writers_change_is_not_overwritten(qapp, recorder, tmp_path, prefs):
+    from lss_core import monitordoubt as md, preferences
+    w = _window(qapp, tmp_path)
+    try:
+        d = w.show_preferences()
+        rule = md.Settings.from_prefs({}).as_dict()
+        rule['monc_drop'] = 0.07
+        _store(orso_owner_name='Another writer', monitor_doubt=rule)                       # after the dialog was built
+        d.prefPatchFoilPriorCheckBox.setChecked(False)
+        combo = d.prefMonitorDoubtLevelComboBox
+        combo.setCurrentIndex(combo.findData(3))
+        p = preferences.load()
+        assert p['orso_owner_name'] == 'Another writer' and p['patch_foil_prior'] is False
+        assert p['monitor_doubt']['level'] == 3 and p['monitor_doubt']['monc_drop'] == 0.07
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_reload_keeps_a_patching_choice_and_another_file_is_seeded(tmp_path):
+    from expgui import refl as R
+    m = R.ReflModel()
+    m.spec = str(tmp_path / 'one.spec')
+    m.reset_file()
+    assert m.settings['method'] == 'joint'
+    m.settings.update(method='legacy', between_scans=False)                                # chosen on the strip
+    _store(ref_patch_method='joint', patch_between_scans=True)
+    m.reset_file()                                                                          # File › Reload
+    assert (m.settings['method'], m.settings['between_scans']) == ('legacy', False)
+    m.spec = str(tmp_path / 'two.spec')
+    m.reset_file()                                                                          # another file
+    assert (m.settings['method'], m.settings['between_scans']) == ('joint', True)
+
+
+def test_the_foil_table_shows_every_column_whole(window, qapp, recorder, tmp_path, prefs):
+    """The shared builder (both windows): at the dialog's size, no column of the foil table is cut."""
+    import prefsdialog
+    d = prefsdialog.build(window)
+    w = _window(qapp, tmp_path)
+    try:
+        for dialog in (d, w.show_preferences()):
+            dialog.show()
+            qapp.processEvents()
+            t = dialog.prefFoilTable
+            assert sum(t.columnWidth(c) for c in range(t.columnCount())) <= t.viewport().width()
+    finally:
+        d.deleteLater()
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_layout_alone_starts_the_worker_processes_when_they_are_on(monkeypatch):
+    from lss_core import procpool
+    from expgui import prefs as P
+    calls = []
+    monkeypatch.setattr(procpool, 'state', lambda: 'off')
+    monkeypatch.setattr(procpool, 'start', lambda *a, **k: calls.append('start'))
+    P.start_worker_processes()
+    assert calls == ['start']
+    _store(worker_processes=False)
+    P.start_worker_processes()
+    assert calls == ['start']

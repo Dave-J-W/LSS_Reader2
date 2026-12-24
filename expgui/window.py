@@ -1539,9 +1539,15 @@ def main(argv=None):
     app = QApplication.instance() or QApplication(argv[:1])
     from views import addendumf1
     addendumf1.install(app)
+    from . import prefs
+    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
     w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
     w.show()
-    return app.exec_()
+    try:
+        return app.exec_()
+    finally:
+        from lss_core import procpool
+        procpool.stop()
 
 
 if __name__ == '__main__':

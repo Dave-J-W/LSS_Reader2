@@ -106,7 +106,7 @@ ROWS = {
         "greyed: the layout's reductions always take the calibrated foils where they apply"),
     'prefFoilTable': ('hosted', ['expPreferencesAction'],
         'the foil table of File › Preferences…, read-only as in the old GUI'),
-    'prefFoilRangeLabel': ('hosted', ['expPreferencesAction'], "the foils' energy range of File › Preferences…"),
+    'prefFoilRangeLabel': ('gap', ['prefs-follow'], "greyed with the calibrated foils, whose energy range it is"),
     'prefPatchAutoCheckBox': ('gap', ['prefs-follow'],
         "greyed: the layout's patch never switches to the known ratio by itself"),
     'prefPatchThresholdSpinBox': ('gap', ['prefs-follow'],
@@ -160,7 +160,8 @@ ROWS = {
     'prefRefKeepSaturatedCheckBox': ('hosted', ['expPreferencesAction'],
         "Reflectivity's next reduction takes it; its recipe names it when on"),
     'prefWorkerProcessesCheckBox': ('hosted', ['expPreferencesAction'],
-        "the layout's reductions use the program's worker processes; a change starts or stops them"),
+        "the layout's reductions use the program's worker processes, which the layout opened alone starts when it "
+        "is on; a change starts or stops them"),
     'prefOrsoNameLineEdit': ('hosted', ['expPreferencesAction'], "File › Export…'s ORSO files name it"),
     'prefOrsoAffiliationLineEdit': ('hosted', ['expPreferencesAction'], "File › Export…'s ORSO files name it"),
     'prefClosePushButton': ('hosted', ['expPreferencesAction'], 'the Close button of File › Preferences…'),

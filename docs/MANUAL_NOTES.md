@@ -3512,8 +3512,13 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   `ExperimentWindow.show_preferences` and `follow_auto_save`; `ReflModel.reset_file` and `follow_preferences`,
   `reflectivity_kwargs`, `script_line`; `expgui.errors.model_of` takes `low_background`. `prefsdialog.build` has
   optional `greyed`, `notes` and `parent`; without them the old window's dialog is as before.
-- Caveat: opening a file now resets Reflectivity's patch method and between-scan tick to the preferences (as
-  Fluorescence's fit settings were already). The layout opened on its own (python -m expgui) does not start the
-  worker processes nor set the PILATUS3 reading from the preferences; opened from the old GUI it shares that
-  window's. The parity table's gap `preferences` is gone: its greyed rows are gap `prefs-follow`, and the four MCA
-  fit rows the dialog lost in #738 are gap `mca-fit-options`.
+- Fix round (same day): opened from the old GUI, the layout's dialog reads that window's preferences and writes
+  through its `setPreference`, so the old window's next save keeps the change; opened alone, it reads the file at
+  each use. The patch method and step are seeded only when another file opens (Reload and Output folder… keep the
+  Patching choice). A failed save alone is said as a warning and nothing acts. The layout opened alone starts the
+  worker processes when the preference is on. The foil table shows every column whole, in both windows.
+- Caveat: opening another file resets Reflectivity's patch method and between-scan tick to the preferences (as
+  Fluorescence's fit settings were already). The layout opened on its own (python -m expgui) does not set the
+  PILATUS3 reading from the preferences; opened from the old GUI it shares that window's. The parity table's gap
+  `preferences` is gone: its greyed rows are gap `prefs-follow`, and the four MCA fit rows the dialog lost in #738
+  are gap `mca-fit-options`.

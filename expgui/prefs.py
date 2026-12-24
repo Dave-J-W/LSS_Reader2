@@ -24,6 +24,7 @@ NOT_YET = '; the layout does not follow this yet'
 OLD_ONLY = '; the old GUI only'
 AT_OPEN = '; the layout takes it when a file opens'
 AT_REDUCE = '; the layout takes it at the next reduction'
+AT_ONCE = '; the layout takes it at once'
 
 # the rows the layout follows already (bucket A): State badges (ExperimentWindow.update_badges), GISAXS raw counts
 # (GISAXSModel.follow_preference), the ORSO header (File › Export…), the monitor rule (ExperimentModel.
@@ -49,6 +50,9 @@ GREYED = {
     'burn_legacy_tab': OLD_ONLY,           # the old burn dialog's Legacy tab
 }
 
+# rows with no key greyed with them: the foils' energy range goes with the calibrated foils
+GREYED_NAMES = {'prefFoilRangeLabel': NOT_YET}
+
 # the rows wired in the layout: key -> the clause its tooltip gains (when the layout takes the change)
 NOTES = {
     'ref_patch_method': AT_OPEN,
@@ -56,7 +60,7 @@ NOTES = {
     'patch_foil_prior': AT_REDUCE,
     'ref_low_background': AT_REDUCE,
     'ref_keep_saturated': AT_REDUCE,
-    'auto_save': AT_REDUCE,
+    'auto_save': AT_ONCE,
 }
 
 
@@ -99,6 +103,15 @@ def _worker_processes(window, value):          # #424: the one pool of the progr
         procpool.stop()
 
 
+def start_worker_processes():
+    """The worker processes for the layout opened alone (python -m expgui), as the old window starts them
+    (LSS_Reader.start_workers): when the preference is on and no pool runs. Returns the pool's state."""
+    from lss_core import procpool
+    if prefs_store.load().get('worker_processes', True) and procpool.state() == 'off':
+        procpool.start(on_ready=lambda state: log.info('worker processes: %s', procpool.describe()))
+    return procpool.state()
+
+
 def _auto_save(window, value):
     for model in window.models.values():
         model.auto_save = bool(value)
@@ -109,30 +122,56 @@ def _auto_save(window, value):
 ACTS = {'gisaxs_raw_counts': _gisaxs_raw, 'worker_processes': _worker_processes, 'auto_save': _auto_save}
 
 
+def old_window(window):
+    """The old window the layout was opened from (MainWindow.showExperimentLayouts makes it the parent), or None:
+    a parent with a callable ``setPreference`` and a dict ``prefs``."""
+    p = window.parent()
+    if p is not None and callable(getattr(p, 'setPreference', None)) and isinstance(getattr(p, 'prefs', None), dict):
+        return p
+    return None
+
+
 class LayoutPrefs:
     """The window ``prefsdialog.build`` is given in the Experiment layout: the preferences (``prefs``), the writes
-    its rows call and the reads its rows take their value from, each with the old window's meaning."""
+    its rows call and the reads its rows take their value from, each with the old window's meaning.
+
+    One source of truth (the fix round of 2026-12-24): opened from the old window, ``prefs`` is that window's dict
+    and every change goes through its ``setPreference`` (its hooks act on it, it saves its whole dict, which then
+    holds the change); opened alone, ``prefs`` is the file as it is now, read at each use."""
 
     def __init__(self, window):
         self.window = window
-        self.prefs = prefs_store.load()
+        self.owner = old_window(window)
         self.log = log
         self.save_noted = False
 
+    @property
+    def prefs(self):
+        return self.owner.prefs if self.owner is not None else prefs_store.load()
+
     def setPreference(self, key, value):
-        """Keep ``value``, save it with the preferences as the file holds them now (another window may have changed
-        them), and act on it in the layout (``ACTS``). An unchanged value does nothing; a failed save is said once,
-        as a warning."""
-        if self.prefs.get(key) == value:
+        """Keep ``value`` and act on it in the layout (``ACTS``, then the badges). Opened from the old window: through
+        its ``setPreference``, whose hooks then cover the worker processes. Alone: saved into the file as it holds the
+        preferences now (another writer may have changed them); a failed save is said, once, as a warning, and
+        nothing acts, since the layout reads the file. An unchanged value does nothing."""
+        p = self.prefs
+        if p.get(key) == value:
             return
-        self.prefs = prefs_store.load()
-        self.prefs[key] = value
-        err = prefs_store.save(self.prefs)
-        if err and not self.save_noted:
-            self.save_noted = True
-            self.window.say('Preferences could not be saved (%s); the layout reads them from that file, so this '
-                            'change is not followed.' % err, warning=True)
-        if key in ACTS:
+        if self.owner is not None:
+            import prefsdialog
+            self.owner.setPreference(key, value)
+            hooked = set(prefsdialog.BEFORE_SAVE) | set(prefsdialog.AFTER_SAVE)
+        else:
+            p[key] = value
+            err = prefs_store.save(p)
+            if err:
+                if not self.save_noted:
+                    self.save_noted = True
+                    self.window.say('Preferences could not be saved (%s); the layout reads them from that file, so '
+                                    'this change does not hold.' % err, warning=True)
+                return
+            hooked = set()
+        if key in ACTS and key not in hooked:
             ACTS[key](self.window, value)
         self.window.update_badges()
 
@@ -169,8 +208,8 @@ def open_dialog(window):
     if d is not None:
         d.deleteLater()
     window.preferencesHost = LayoutPrefs(window)
-    d = window.preferencesDialog = prefsdialog.build(window.preferencesHost, greyed=GREYED, notes=NOTES,
-                                                     parent=window)
+    d = window.preferencesDialog = prefsdialog.build(window.preferencesHost, greyed=dict(GREYED, **GREYED_NAMES),
+                                                     notes=NOTES, parent=window)
     d.show()
     d.raise_()
     return d

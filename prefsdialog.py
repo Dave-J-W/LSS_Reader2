@@ -316,6 +316,10 @@ def _foil_table(window, d, g, gl):
                     'prefs.foil-table')
     t.resizeColumnsToContents()
     t.setMinimumHeight(t.verticalHeader().length()+t.horizontalHeader().height()+6)
+    # every column whole (2026-12-24: "calibrated um" was cut to "54." behind a horizontal scroll bar): the group grows
+    # to the table's width, with room for a vertical scroll bar where the dialog is short
+    t.setMinimumWidth(t.verticalHeader().sizeHint().width()+t.horizontalHeader().length()+2*t.frameWidth()
+                      +t.verticalScrollBar().sizeHint().width()+2)
     gl.addWidget(t)
     return t
 
@@ -540,16 +544,17 @@ def _with_clause(short, clause):
 
 
 def _layout_rows(made, greyed, notes):
-    """The Experiment layout's use of the dialog (the Preferences gap, 2026-12-24): each row of ``greyed`` (key ->
-    clause) disabled, with its label, and its tooltip given the clause; each row of ``notes`` keeps its control and
-    gains its clause."""
+    """The Experiment layout's use of the dialog (the Preferences gap, 2026-12-24): each row of ``greyed`` (its key,
+    or its objectName for a row with no key -> clause) disabled, with its label, and its tooltip given the clause;
+    each row of ``notes`` keeps its control and gains its clause."""
     for row in ROWS:
-        clause = greyed.get(row.key) or notes.get(row.key)
+        ident = row.key or row.name
+        clause = greyed.get(ident) or notes.get(ident)
         if not (clause and row.name and row.name in made):
             continue
         w = made[row.name]
         _tip(w, _with_clause(row.tip, clause), row.entry)
-        if row.key not in greyed:
+        if ident not in greyed:
             continue
         if row.enabled_by:                               # its box no longer enables it
             made[row.enabled_by].toggled.disconnect(w.setEnabled)

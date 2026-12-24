@@ -152,6 +152,7 @@ class ReflModel(ExperimentModel):
         self.auto_reduce = True          # "Reduce as settings change", one tick on both result boxes (#882)
         self.drop_before = None          # (the atlas before, the join, the drops) until the drop's reduction lands
         self.drop_said = ''              # what the last drop changed (expgui.atlas.drop_effect), on both boxes
+        self.seeded_for = False          # the SPEC file the patch method and step were last seeded for (reset_file)
 
     def set_auto_reduce(self, on):
         """The "Reduce as settings change" tick of either result box: both follow (``autoReduceChanged``)."""
@@ -162,10 +163,16 @@ class ReflModel(ExperimentModel):
     # ---- the file
     def reset_file(self):
         """Another file: no burn test, and the patch method and the between-scan step as Preferences hold them (the
-        Preferences gap, 2026-12-24, as FluoModel.reset_file takes Fit lines'); at their defaults, DEFAULTS'."""
+        Preferences gap, 2026-12-24, as FluoModel.reset_file takes Fit lines'); at their defaults, DEFAULTS'. Only
+        when the file's path changes: File › Reload and Output folder… open the same file again, and keep the
+        choices made on the Patching strip."""
         from lss_core import preferences
         from .prefs import patch_method
         self.burn, self.burn_error, self.burn_scan = None, None, None
+        path = os.path.normcase(os.path.abspath(self.spec)) if self.spec else None
+        if path == self.seeded_for:
+            return
+        self.seeded_for = path
         p = preferences.load()
         self.settings.update(method=patch_method(p), between_scans=bool(p.get('patch_between_scans', True)))
 
