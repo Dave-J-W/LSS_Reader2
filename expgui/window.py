@@ -43,6 +43,7 @@ from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFram
 from . import layout as L
 from . import refl as R
 from .base import series_label, set_dock_selection
+from .errors import MONITOR_PREF
 from .panes import DEFAULT_HEIGHT as PANES_HEIGHT, PANES, TITLE as PANE_TITLE, PanesDock, StatusMessages
 from ngui import theme
 from views import addendumtip
@@ -729,6 +730,7 @@ class ExperimentWindow(QMainWindow):
             self.current = tuple(self.cell_shown())
             self.follow_series()
             self.update_script()
+            self.update_errors()
 
     # ---- the panes: Script, Messages, Errors (#679 idea 1, the owner's m679c3) ----
 
@@ -760,6 +762,82 @@ class ExperimentWindow(QMainWindow):
             if warning:
                 self.statusMessages.warned(text)
         self._early_messages = []
+        self.build_errors()
+
+    # ---- the Errors pane: each experiment's own model, the monitor's shared (the owner, 2026-12-23, mockup e2) ----
+
+    def build_errors(self):
+        """The Errors pane edits the experiment on show; the monitor's model, kept in the preferences
+        (``MONITOR_PREF``), is put in every experiment's settings that takes an error model."""
+        from lss_core import errors as errmod, preferences
+        self.errorsPanel = self.panes.views['errors']
+        mon = preferences.load().get(MONITOR_PREF)
+        try:
+            self.monitor_model = dict(mon) if mon and errmod.MonitorModel(**mon) else None
+        except (TypeError, ValueError):            # a preference that can't be read: the default
+            self.monitor_model = None
+        for model in self.models.values():
+            if getattr(model, 'ERRORS', True) and self.monitor_model:
+                model.settings['monitor_model'] = dict(self.monitor_model)
+            model.settingsChanged.connect(self.update_errors)
+        self.errorsPanel.ownChanged.connect(self.errors_own_changed)
+        self.errorsPanel.monitorChanged.connect(self.errors_monitor_changed)
+        self.errorsPanel.copyRequested.connect(self.errors_copy)
+        self.update_errors()
+
+    def errors_model_shown(self):
+        """The model of the experiment on show that takes an error model, or None (Session, Alignment, a mock)."""
+        model = self.models.get(self.cell_shown()[0]) if self.main is not None else None
+        return model if model is not None and getattr(model, 'ERRORS', True) else None
+
+    def update_errors(self):
+        """The Errors pane follows the experiment on show (its title names it) and its settings."""
+        if getattr(self, 'errorsPanel', None) is None:
+            return
+        exp = self.cell_shown()[0] if self.main is not None else 'session'
+        model = self.models.get(exp)
+        st = dict(model.settings if model is not None else {}, monitor_model=self.monitor_model)
+        self.errorsPanel.show_for(st, takes=self.errors_model_shown() is not None,
+                                  note=None if model is not None else 'Session')
+        self.panes.set_title('errors', 'Errors · %s' % L.EXP_NAME[exp] if exp in L.EXP_NAME else 'Errors')
+
+    def errors_own_changed(self, value):
+        model = self.errors_model_shown()
+        if model is None:
+            return
+        model.change(errors=value)
+        self.say('Errors · %s: %s' % (L.EXP_NAME.get(model.NAME, model.NAME), self.errorsPanel.describe_text()))
+
+    def errors_monitor_changed(self, value):
+        """The monitor's model: every experiment's that takes one (each reduces again), and the preference."""
+        from lss_core import preferences
+        if value == self.monitor_model:
+            return
+        self.monitor_model = value
+        for model in self.models.values():
+            if getattr(model, 'ERRORS', True):
+                model.change(monitor_model=None if value is None else dict(value))
+        prefs = preferences.load()
+        if value is None:                          # the default: nothing kept
+            prefs.pop(MONITOR_PREF, None)
+        else:
+            prefs[MONITOR_PREF] = dict(value)
+        err = preferences.save(prefs)
+        self.update_errors()
+        self.say('Monitor (every experiment): %s' % self.errorsPanel.monitor_model().describe())
+        if err:
+            self.say('The monitor\'s model was not kept in the preferences: %s' % err, warning=True)
+
+    def errors_copy(self):
+        """Every experiment that takes an error model gets the on-show one's own terms."""
+        model = self.errors_model_shown()
+        if model is None:
+            return
+        value = model.settings.get('errors')
+        for other in self.models.values():
+            if other is not model and getattr(other, 'ERRORS', True):
+                other.change(errors=value)
+        self.say('Errors: %s\'s model copied to every experiment.' % L.EXP_NAME.get(model.NAME, model.NAME))
 
     def panes_shown(self, visible):
         """The first time the panes show: the dock made short (``PANES_HEIGHT``); a height dragged since stays."""

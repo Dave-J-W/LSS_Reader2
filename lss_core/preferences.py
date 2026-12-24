@@ -188,6 +188,9 @@ OPTIONAL = {
     # the user's own MCA fit presets: name -> full preset dict (lss_core.mcapresets.save_user), absent until one is
     # saved (#636)
     'mca_presets': dict,
+    # the Experiment layout's monitor model, one for every experiment (the owner, 2026-12-23, mockup e2): the kind and
+    # the fields it uses (expgui.errors.monitor_value); absent, lss_core.errors.MonitorModel()
+    'exp_monitor_model': dict,
     # the burn test's scatter against counting (#716; mainwindow.plotBurnScatter): the quantity the Trends tab's lower
     # panel shows, absent until chosen under "Scatter of" (then the intensity, or the burn's first quantity)
     'burn_scatter_quantity': str,

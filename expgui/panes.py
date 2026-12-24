@@ -10,8 +10,9 @@ GUI's panes, D59 and Q11).
 - **Messages**: what the layout says (``PanesDock.add_message``), timed, newest last; a warning also lights the status
   bar's dot and its latest-warning line (``StatusMessages``).
 - **Script**: the ``lss_core`` Python that remakes the result on show (its recipe), ready to copy.
-- **Errors**: a placeholder until it is decided where the layout's error model is set (asked on 2026-12-23); for now it
-  says so and points to Reflectivity › Reduce & fit's Errors setting.
+- **Errors**: the error model of the experiment on show, and the monitor's, one setting for every experiment
+  (``expgui.errors.ErrorsPanel``; the owner, 2026-12-23, mockup e2: "The one thing in common is the monitor's
+  contribution").
 """
 import time
 
@@ -22,17 +23,16 @@ from PyQt5.QtWidgets import (QDockWidget, QFrame, QHBoxLayout, QLabel, QPlainTex
 from ngui import theme
 from views import addendumtip
 
+from .errors import ErrorsPanel
+
 PANES = ('script', 'messages', 'errors')
 TITLE = {'script': 'Script', 'messages': 'Messages', 'errors': 'Errors'}
 DEFAULT_HEIGHT = 140          # px: short, the window's height is for the pages (the owner: "shrink vertical extents")
 SCRIPT_NONE = '# No result on show: reduce one, and the lss_core Python that remakes it shows here.'
-ERRORS_WAITING = ('Not set here yet: this column will set the error model of the experiment on show, with the '
-                  'monitor\'s share one setting for every experiment. Until then each page keeps its own; '
-                  'Reflectivity\'s is under Reduce & fit › Errors.')
 TIPS = {
     'script': ('The lss_core Python that remakes the result on show, ready to copy.', 'exp.panes.script'),
     'messages': ('What the layout said, timed, newest last; a warning opens the panes.', 'exp.panes.messages'),
-    'errors': ('The error model: not set here yet, each page keeps its own.', 'exp.panes.errors'),
+    'errors': ('The error model of the experiment on show; the monitor\'s is every experiment\'s.', 'exp.panes.errors'),
 }
 
 
@@ -53,7 +53,7 @@ class PanesDock(QDockWidget):
         self.split = QSplitter(Qt.Horizontal)
         self.split.setObjectName('expPanesSplitter')
         self.split.setChildrenCollapsible(False)
-        self.frames, self.views = {}, {}
+        self.frames, self.views, self.titles = {}, {}, {}
         for name in PANES:
             frame = QFrame()
             frame.setObjectName('expPane_%s' % name)
@@ -65,6 +65,7 @@ class PanesDock(QDockWidget):
             title.setObjectName('expPaneTitle_%s' % name)
             addendumtip.tip(title, *TIPS[name])
             head.addWidget(title)
+            self.titles[name] = title
             head.addStretch(1)
             close = QToolButton()
             close.setObjectName('expPaneClose_%s' % name)
@@ -75,17 +76,15 @@ class PanesDock(QDockWidget):
             head.addWidget(close)
             v.addLayout(head)
             if name == 'errors':
-                view = QLabel(ERRORS_WAITING)
-                view.setWordWrap(True)
-                view.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-                view.setStyleSheet('color: %s;' % theme.MUTED)
+                view = ErrorsPanel()
             else:
                 view = QPlainTextEdit()
                 view.setReadOnly(True)
                 view.setMaximumBlockCount(2000)
                 view.setLineWrapMode(QPlainTextEdit.NoWrap if name == 'script' else QPlainTextEdit.WidgetWidth)
             view.setObjectName('expPaneView_%s' % name)
-            addendumtip.tip(view, *TIPS[name])
+            if name != 'errors':                 # the Errors panel's controls have their own tips
+                addendumtip.tip(view, *TIPS[name])
             v.addWidget(view, 1)
             self.frames[name], self.views[name] = frame, view
             self.split.addWidget(frame)
@@ -127,6 +126,10 @@ class PanesDock(QDockWidget):
         if warning:
             self.show_pane('messages', True)
         return line
+
+    def set_title(self, name, text):
+        """Pane ``name``'s header: 'Errors · Reflectivity' names the experiment it edits."""
+        self.titles[name].setText('<b>%s</b>' % text)
 
     def set_script(self, text):
         """The recipe of the result on show (``SCRIPT_NONE`` with none)."""

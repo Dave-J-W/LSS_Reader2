@@ -47,7 +47,7 @@ def test_one_short_dock_across_the_bottom_with_three_panes_side_by_side(qapp, re
         assert d.height() <= P.DEFAULT_HEIGHT + 40, d.height()                           # short at first
         acts[2].setChecked(True)
         qapp.processEvents()
-        assert d.shown('errors') and 'Not set here yet' in d.views['errors'].text()
+        assert d.shown('errors') and d.views['errors'].objectName() == 'expPaneView_errors'
         from PyQt5.QtWidgets import QToolButton
         d.findChild(QToolButton, 'expPaneClose_script').click()                          # a pane's ✕
         qapp.processEvents()

@@ -33,6 +33,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
                              QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui.errors import errors_kw
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -111,14 +112,15 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
         progress.check()
     bg = background_points(exp, st.get('background'))
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
-                    avepoint=int(st.get('avepoint') or 1), progress=progress)
+                    avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st))
     if progress is not None:
         progress.check()
     direction, axes = st.get('direction') or 'Pix V', st.get('axes') or 'beta-alpha'
     rng = tuple(float(v) for v in res.band) if direction == 'Pix V' else parse_range(st.get('cut_range'))
     cut, cut_error = None, None
     try:
-        cut = exp.cut(list(scans), direction, rng, axes=axes, summed=True, background=bg, progress=progress)
+        cut = exp.cut(list(scans), direction, rng, axes=axes, summed=True, background=bg, progress=progress,
+                      **errors_kw(st))
     except Cancelled:
         raise                              # a Stop: the run ends, the result on show stays
     except Exception as e:                 # noqa: BLE001 (kept and said; the profiles stand)

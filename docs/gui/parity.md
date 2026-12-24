@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 172 |
-| gap | 421 |
+| hosted | 184 |
+| gap | 409 |
 | to File › Export… | 29 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,7 +24,6 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| errors-pane | 12 | the Errors pane's error-model settings: each experiment's own model, the monitor's share one setting for every experiment (the owner, 2026-12-23, mockup e2) |
 | preferences | 31 | the Preferences dialog |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
@@ -535,19 +534,19 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `messageView` |  | Messages pane | hosted | `expPaneView_messages` — the Messages pane's text |
 | `scriptDock` | Script | Bottom dock (tabbed with Messages and Errors) | hosted | `expPane_script` — the Script pane of the bottom dock |
 | `scriptView` |  | Script pane | hosted | `expPaneView_script` — the Script pane's text: the recipe of the result on show |
-| `errorDock` | Errors | Bottom dock (tabbed with Messages and Script) | gap | errors-pane — the Errors pane is there but holds no error model yet |
-| `errorModeComboBox` | Error model | Errors pane | hosted | `reflErrorsComboBox` — Errors combo of Reflectivity > Reduce & fit |
-| `countingScaleLineEdit` | Counting scale | Errors pane | gap | errors-pane — no counting scale setting (Errors pane) |
-| `excessFractionLineEdit` | Excess fraction (%) | Errors pane | gap | errors-pane — no excess fraction setting (Errors pane) |
-| `monitorKindComboBox` | Monitor model | Errors pane | gap | errors-pane — no monitor model setting (Errors pane) |
-| `errorModel_sigma` | Monitor sigma (%) | Errors pane | gap | errors-pane — no monitor sigma setting (Errors pane) |
-| `errorModel_sigma_scan` | Scan scatter (%) | Errors pane | gap | errors-pane — no scan scatter setting (Errors pane) |
-| `errorModel_width` | t width | Errors pane | gap | errors-pane — no t width setting (Errors pane) |
-| `errorModel_nu` | t nu | Errors pane | gap | errors-pane — no t nu setting (Errors pane) |
-| `errorModel_f` | Floor f | Errors pane | gap | errors-pane — no floor setting (Errors pane) |
-| `errorModel_sigma_dark` | Dark sigma | Errors pane | gap | errors-pane — no dark sigma setting (Errors pane) |
-| `errorModel_g` | Quanta per count g | Errors pane | gap | errors-pane — no quanta per count setting (Errors pane) |
-| `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | gap | errors-pane — no description of the error model in the Errors pane |
+| `errorDock` | Errors | Bottom dock (tabbed with Messages and Script) | hosted | `expPaneView_errors` — the Errors pane at the bottom: the experiment on show's model |
+| `errorModeComboBox` | Error model | Errors pane | hosted | `expErrorsModelComboBox`, `reflErrorsComboBox` — Model of the Errors pane, each experiment's own (also Reflectivity > Reduce & fit) |
+| `countingScaleLineEdit` | Counting scale | Errors pane | hosted | `expErrorsCountingScale` — Counting scale of the Errors pane |
+| `excessFractionLineEdit` | Excess fraction (%) | Errors pane | hosted | `expErrorsExcessFraction` — Excess X of the Errors pane |
+| `monitorKindComboBox` | Monitor model | Errors pane | hosted | `expErrorsMonitorKind` — the monitor's model, one for every experiment |
+| `errorModel_sigma` | Monitor sigma (%) | Errors pane | hosted | `expErrorsMonitor_sigma` — the monitor's sigma, every experiment's |
+| `errorModel_sigma_scan` | Scan scatter (%) | Errors pane | hosted | `expErrorsMonitor_sigma_scan` — the monitor's scan scatter, shared |
+| `errorModel_width` | t width | Errors pane | hosted | `expErrorsMonitor_width` — the monitor's width, every experiment's |
+| `errorModel_nu` | t nu | Errors pane | hosted | `expErrorsMonitor_nu` — the monitor's nu, every experiment's |
+| `errorModel_f` | Floor f | Errors pane | hosted | `expErrorsMonitor_f` — the monitor's f, every experiment's |
+| `errorModel_sigma_dark` | Dark sigma | Errors pane | hosted | `expErrorsMonitor_sigma_dark` — the monitor's dark sigma, shared |
+| `errorModel_g` | Quanta per count g | Errors pane | hosted | `expErrorsMonitor_g` — the monitor's g, every experiment's |
+| `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | hosted | `expErrorsDescribe` — the model in words, under the Errors pane |
 | `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | gap | badges — no error model badge |
 | `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | gap | badges — no normalisation badge |
 | `normMenu` |  | Status bar, from the norm badge | gap | badges — no normalisation badge menu |

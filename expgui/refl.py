@@ -45,6 +45,7 @@ from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figur
                    message_on, parse_scans, scans_text, series_label, wait_workers)
 
 from lss_core import errors as _errmod, patching as _patching
+from .errors import model_of as errors_model, own_terms, short_text as errors_text
 from views import addendumtip
 
 # between_scans: the joint patch's default, as Experiment.reflectivity resolves None (on since 2026-12-08, #520)
@@ -86,8 +87,9 @@ def reflectivity_kwargs(st):
               method=st['method'], qc=float(st['qc']), qoff=float(st['qoff']), low_qz_slit=bool(st['low_qz_slit']))
     if st.get('norm'):
         kw['norm_factor'] = float(st['norm'])
-    if st['errors'] != 'default':
-        kw['errors'] = st['errors']
+    errors = errors_model(st)                # its own terms and the shared monitor (expgui.errors; None: the default)
+    if errors is not None:
+        kw['errors'] = errors
     if st.get('roi_bad_pixel'):
         kw['roi_bad_pixel_factor'] = ROI_BAD_PIXEL_FACTOR
     if st['method'] != 'legacy':           # always said, ticked or not (the legacy patch never takes the term)
@@ -279,8 +281,7 @@ def provenance(model, st=None):
     bits = [model.label or series_label(model.scans)]
     if r is not None:
         bits.append('%s fit' % r.method if r.method == 'joint' else 'legacy patch')
-    bits.append({'default': default_errors_text() + ' errors', 'budget': 'budget errors',
-                 'legacy': 'legacy errors'}[st['errors']])
+    bits.append(errors_text(st))
     bits.append('/ Monc')
     bits.append('slit %s, bg %g° %s' % (st['slit'], float(st['bg_offset']), st['direction']))
     if st.get('roi_bad_pixel'):
@@ -1070,6 +1071,7 @@ class ReducePage(_ReflPage):
                                  'Configure the reduction and see it made at once; Experiment.reflectivity, the code '
                                  'of the reader\'s Ref Patch and of scripts')
         lv.addWidget(self._settings_box())
+        model.settingsChanged.connect(self.follow_errors)    # the Errors pane sets the same setting
         self.resultBox = ResultBox(model, '', export=self.export)
         for k in ('autoCheck', 'reduceButton', 'saveButton', 'exportButton', 'status', 'dropEffect'):
             setattr(self, k, getattr(self.resultBox, k))
@@ -1176,6 +1178,14 @@ class ReducePage(_ReflPage):
         self.normCheck.toggled.connect(self.normSpin.setEnabled)
         return box
 
+    def follow_errors(self):
+        """The Errors combo follows the setting when the Errors pane changed it."""
+        i = self.errCombo.findData(own_terms(self.model.settings.get('errors'))[0])
+        if i >= 0 and i != self.errCombo.currentIndex():
+            self.errCombo.blockSignals(True)
+            self.errCombo.setCurrentIndex(i)
+            self.errCombo.blockSignals(False)
+
     def read_settings(self):
         st = self.model.settings
         st['slit'] = self.slitEdit.text().strip()
@@ -1184,7 +1194,8 @@ class ReducePage(_ReflPage):
         st['qc'] = self.qcSpin.value()
         st['qoff'] = self.qoffSpin.value()
         st['norm'] = self.normSpin.value() if self.normCheck.isChecked() else None
-        st['errors'] = self.errCombo.currentData()
+        if self.errCombo.currentData() != own_terms(st.get('errors'))[0]:   # a custom budget stays one (Errors pane)
+            st['errors'] = self.errCombo.currentData()
         st['low_qz_slit'] = self.lowCheck.isChecked()
         st['roi_bad_pixel'] = self.badCheck.isChecked()
 

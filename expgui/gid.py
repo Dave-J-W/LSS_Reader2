@@ -29,6 +29,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
 
 from expgui import base
 from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
+from expgui.errors import errors_kw, model_of as errors_model
 from views import addendumtip
 
 KINDS = ('gid',)                  # the series a map is made of (ruling 9: burns apart)
@@ -136,7 +137,8 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     res = keep.get(key) if keep is not None else None
     if res is None:
         res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
-                      relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'))     # #621
+                      relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'),     # #621
+                      **errors_kw(st))
         if keep is not None:
             keep.put(key, res)
     prod = res.products('Q')
@@ -162,8 +164,12 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     rod = res.cut('Q V', rband)
     rod_rows = gidpeaks.rows_summed(np.asarray(prod['x'], float)[0, :], rband)
     md = st.get('monitor_doubt')                           # #621: the monitor rule the map was made with
+    more = [] if md is None else ['monitor_doubt=%r' % (md,)]
+    if errors_model(st) is not None:                       # the Errors pane's model, when not the default
+        from lss_core import errors as errmod
+        more.append(errmod.script_kw(errors_model(st)))
     map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax,
-                               more=() if md is None else ['monitor_doubt=%r' % (md,)])
+                               more=more)
     notes = list(getattr(res, 'warnings', None) or [])
     notes += [t for t, _level in base.ExperimentModel.doubt_notices(getattr(res, 'doubt', None))]
     if not cut_rows:
@@ -1226,7 +1232,8 @@ class DynamicsPage(base.DynamicsBase):
         from lss_core import errors as errmod
         from lss_core.fitcore import peaks
         from lss_core import preferences
-        return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons', errors=errmod.DEFAULT,
+        return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons',
+                    errors=errors_model(self.model.settings) or errmod.DEFAULT,
                     burn=dict(estimator=burn.DEFAULT_ESTIMATOR,
                               monitor_doubt=preferences.monitor_doubt()))    # #621: the burn test takes the rule
 

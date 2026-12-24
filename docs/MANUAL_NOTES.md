@@ -3431,3 +3431,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - How: `expgui/panes.py` (`PanesDock`, `StatusMessages`), `ExperimentWindow.build_panes`, `say`, `model_reduced`,
   `update_script`; `ExperimentModel.script_text` (Reflectivity's from `script_line`).
 - Caveat: the Errors pane's settings (parity gap `errors-pane`) wait for that decision.
+
+## Experiment layout: the Errors pane, each experiment's own model and one monitor for all (2026-12-23)
+- What it does: the owner's pick on mockups e1-e3, "E2, with refinements to the per experiment error models on the
+  to dos. The one thing in common is the monitor's contribution". The Errors pane edits the experiment on show, its
+  header naming it ("Errors · Reflectivity"): Model (Default, Budget, Legacy), Counting scale and Excess X, with Copy
+  to every experiment. Below, in a frame of its own headed "Monitor (every experiment)", the monitor's model and the
+  fields of the kind chosen: one setting, put in every experiment's settings and kept in the preferences
+  (`exp_monitor_model`). A change reduces again what it touches. Alignment's curves take no error model, and the
+  pane says so. Reflectivity › Reduce & fit's Errors box is the same setting and follows the pane.
+- How: `expgui/errors.py` (`model_of` joins `settings['errors']` and `settings['monitor_model']` into the
+  `ErrorModel` the core takes, None at the defaults; `ErrorsPanel`), `ExperimentWindow.build_errors`,
+  `update_errors`, `errors_own_changed`, `errors_monitor_changed`, `errors_copy`; `ExperimentModel.ERRORS`
+  (False for Alignment). Reflectivity, Fluorescence (fit, EXAFS), GID (the map, Dynamics & burn), GIXOS (the
+  profiles and the cut) and GISAXS (the map) pass it on.
+- Caveat: at the defaults nothing is passed and every recipe keeps its text; the monitor badge on every page comes
+  with the badges (gap 4f). Refinements of each experiment's own model are a separate to-do.
