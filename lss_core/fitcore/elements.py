@@ -99,6 +99,13 @@ with the per element and consider holding that."
      bit; with it, the law's targets move only where a point below the edge or a degenerate one was among its strong
      points.
    - Each fit's words say so, with the beam, and the series' notes count the points below.
+   - **A window that takes in the scatter peak** (its top more than ``scatter.LINE_GAP`` above the line) still costs
+     time in the fits made on the whole window: the series' fits on the sums (the line test, the start and, where
+     some points are above the edge, the shape on the sums) and each point's fit above the edge. On card s123's
+     same-load census #789's 'wide' took a median 2.1 times the default window's time per scan, and 9 to 82 times on
+     five short scans mostly or wholly below their edge (before this model, 80 to 370 times, in the guard's refits;
+     the owner's ruling of 2026-12-22 on it: "Not a default and should carry a warning"); ``presets.slow_warning``
+     says when a preset's window can bring it.
 
 The result (``ElementsFit``): ``total`` (the sum's fit per point, a ``peaks.FitResult``), ``each``
 ([element][point] ``FitResult``), ``combined`` (per point: the elements' areas added, the error in quadrature plus
@@ -3891,7 +3898,7 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     if all_below:
         shaped, law, law_c = False, False, False
     w_shapes = 5 if shaped else 0
-    w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
+    w_first = 10 if law and two_passes(opt) else 0          # the law's first pass, when a pull follows it
     # the sum alone (Fit lines through the engine, #739 step 9b; a single spectrum): Fit lines' words on the bar
     alone = not spectra
     prog.start(5 + w_scatter + w_shapes + w_first + 10, 'Fitting lines' if alone else 'Fitting the elements')
@@ -4250,6 +4257,15 @@ def point_options(options):
         names = tuple(nm for nm in names if nm != 'prior_kev')
     plain = not _pars_of(options.shape, options.core) and getattr(options, 'width', 'pulled') != 'sum'
     return names + (('fwhm_bounds',) if plain else ())
+
+
+def two_passes(options):
+    """Whether ``fit_elements`` fits every point twice with these options: the law's first pass with nothing pulled
+    (card s92), then the pulled pass. That needs the law target (``shape_pull_target`` 'law'), a shape parameter freed
+    at each point and a pull on it (``shape_pull``); with the law target and no pull the first pass is the fit. The
+    first pass's guard is off (module docs, 7: way out (d)), and where no point is above the edge it is not made
+    (module docs, 8); the progress bar weighs it by this."""
+    return bool(options.shape_pull_target == 'law' and _free_names(options) and options.shape_pull)
 
 
 def held_from(fit):
