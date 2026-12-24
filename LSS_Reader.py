@@ -12,23 +12,39 @@ from PyQt5.QtGui import QIcon
 import reader_log
 from lss_core.resources import resource
 
+# the flip (the owner, 2026-12-23; 2026-12-24): a start shows 'layout' (the Experiment layout, the default) or 'old'
+# (the old GUI); the preference start_window keeps the choice, OLD_GUI_FLAG overrides it for one start
+OLD_GUI_FLAG = '--old-gui'
 
-def create_app(argv=None):
+
+class OldWindowNotBuilt(Exception):
+    """The old window (MainWindow) could not be built at start-up; ``app`` is the application, made already."""
+
+    def __init__(self, app, error):
+        super().__init__('%s: %s' % (type(error).__name__, error))
+        self.app = app
+
+
+def create_app(argv=None, ngui=True):
     """Build the application and the main window, with logging and the
-    process-wide error handler in place. Returns (app, window)."""
+    process-wide error handler in place. Returns (app, window).
+    ``ngui`` False: the ngui prototype does not open with the window, whatever its preference (a start in the
+    Experiment layout). A window that cannot be built raises OldWindowNotBuilt, its traceback logged."""
     reader_log.start_session()
     app = QApplication.instance() or QApplication(sys.argv if argv is None else argv)
     app.setApplicationName('LSS-Reader')
     from views import addendumf1
     addendumf1.install(app)
     reader_log.install_qt_message_handler()
-    from mainwindow import MainWindow        # needs the QApplication
-    w = MainWindow()
-    w.setWindowTitle('LSS-Reader')
-    w.setWindowIcon(QIcon(resource('logo.png')))
-    # From here on an exception in any button handler is logged and shown
-    # in the Messages pane; the program keeps running.
-    reader_log.install_excepthook(context=w.sessionContext, report=w.reportFailure)
+    try:
+        import mainwindow                    # needs the QApplication
+        # From here on an exception in any button handler is logged and shown
+        # in the Messages pane; the program keeps running (mainwindow.make_window installs the handler).
+        w = mainwindow.make_window(ngui=ngui)
+    except Exception as e:                   # noqa: BLE001 (the start falls back to the layout alone: main)
+        reader_log.get_logger().exception('the old window could not be built')
+        raise OldWindowNotBuilt(app, e) from e
+    w.startupNotices = []                    # what start-up says, said again in the layout when it is shown
     import gc
     gc.collect()
     gc.freeze()     # start-up's objects skip every later full collection, as in the suite (tests/conftest.py;
@@ -37,9 +53,12 @@ def create_app(argv=None):
     lacking = requirements_check.startup_message()
     if lacking:                               # #713: say what is missing and how to install it, once, at start-up
         w.notify(lacking, title='Packages')
+        w.startupNotices.append(lacking)
     path = reader_log.session_log_path()
     if path is None:
-        w.notify('No log file could be opened; errors will only be shown here.', title='Log')
+        text = 'No log file could be opened; errors will only be shown here.'
+        w.notify(text, title='Log')
+        w.startupNotices.append(text)
     else:
         w.log.info('window ready; session log %s', path)
     return app, w
@@ -255,15 +274,76 @@ def main(argv=None):
     if '--self-test' in argv:
         k = argv.index('--self-test')
         return self_test(argv[k + 1], argv[k + 2])
-    app, w = create_app(argv)
-    w.showMaximized()
-    start_workers(w)
+    app, w, shown = start(argv)
     try:
         return app.exec_()
     finally:
         from lss_core import procpool, procjob
         procjob.stop()
         procpool.stop()
+
+
+def start_window(argv, prefs):
+    """The window a start shows: 'old' with --old-gui (this start only: nothing is stored), else 'old' when the
+    preference start_window is 'old', else 'layout' (the default, also for a value that is neither)."""
+    if OLD_GUI_FLAG in (argv or ()):
+        return 'old'
+    return 'old' if (prefs or {}).get('start_window') == 'old' else 'layout'
+
+
+LAYOUT_FAILED = 'The Experiment layout could not be opened (%s), so the old GUI started instead.'
+OLD_FAILED = 'The old window could not be built (%s), so the Experiment layout started alone.'
+
+
+def show_start(w, which):
+    """Show the start's window: 'old', the old window maximized, as before the flip; 'layout', the Experiment layout
+    through the old window's own path (MainWindow.switchToLayout, storing nothing), maximized, the old window built
+    and hidden (the layout's parent: the shared preferences, its hooks, the PILATUS3 reading), and what start-up
+    said repeated in the layout's Messages. A layout that cannot be built or shown: the traceback logged, the old
+    window maximized instead with a notice, the preference unchanged. Returns the window shown."""
+    if which != 'layout':
+        w.showMaximized()
+        return w
+    try:
+        lay = w.switchToLayout(keep=False)
+    except Exception as e:                   # noqa: BLE001 (never a blank start: the old window instead)
+        reader_log.get_logger().exception('the Experiment layout could not be opened at start-up')
+        w.hiddenForLayout = False            # first: the layout's going must not close this window
+        w.dropExperimentLayouts()
+        w.showMaximized()
+        w.notify(LAYOUT_FAILED % ('%s: %s' % (type(e).__name__, e)), title='Experiment layout')
+        return w
+    lay.setWindowIcon(QIcon(resource('logo.png')))
+    for text in getattr(w, 'startupNotices', ()):
+        lay.say(text, warning=True)
+    return lay
+
+
+def start(argv):
+    """Everything ``main`` does before the event loop: the start's window chosen (start_window), the application
+    and the old window built (create_app), the window shown (show_start) and the worker processes started. An old
+    window that cannot be built: the layout alone instead (start_layout_alone). Returns (app, the old window or
+    None, the window shown)."""
+    from lss_core import preferences
+    which = start_window(argv, preferences.load())
+    try:
+        app, w = create_app(argv, ngui=which == 'old')
+    except OldWindowNotBuilt as e:
+        return e.app, None, start_layout_alone(e.app, OLD_FAILED % e)
+    shown = show_start(w, which)
+    start_workers(w)
+    return app, w, shown
+
+
+def start_layout_alone(app, notice):
+    """The Experiment layout on its own, as ``python -m expgui`` starts it (expgui.window.start_alone, in this
+    application), maximized, with ``notice`` in its Messages, and the process-wide error handler reporting there."""
+    from expgui import window as layout_window
+    lay = layout_window.start_alone(app, maximized=True)
+    lay.setWindowIcon(QIcon(resource('logo.png')))
+    reader_log.install_excepthook(report=lambda text: lay.say(text, warning=True))
+    lay.say(notice, warning=True)
+    return lay
 
 
 def start_workers(w):

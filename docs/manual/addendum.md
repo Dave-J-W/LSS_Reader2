@@ -101,6 +101,13 @@ Scan series: the scans one experiment macro took together, from the file's "#U S
 
 The badges at the right of the status bar: error model, monitor normalisation and reflectivity patch method (F85). "When not default" shows only those changed from their defaults; a changed one is drawn amber either way. Clicking a badge opens its setting. The badges are explained in [Error model badge](#main.error-badge), [Monitor normalisation badge](#main.norm-badge) and [Patch method badge](#main.patch-badge).
 
+<a id="prefs.start-window"></a>
+### Starts in
+<!-- key: prefs.start-window; controls: prefStartWindowComboBox -->
+*Preferences › Layout*
+
+The window the reader opens at start: the Experiment layout (the default since the flip, 2026-12-24) or the old GUI. The other window is one click away in the View menu (Switch to the old GUI, Switch to the Experiment layout), and that switch also changes this setting, so the reader starts where you left it. Started from a command line, `--old-gui` opens the old GUI for that start only and changes nothing here. When the Experiment layout opens, the old window is built and hidden behind it: they share the preferences and the open SPEC file follows a switch. Closing the window on show ends the program.
+
 <a id="main.whole-series"></a>
 ### Whole series
 <!-- key: main.whole-series; controls: seriesWholeCheckBox, expWholeSeriesCheckBox -->
@@ -116,11 +123,11 @@ On (default): clicking a scan that belongs to a series selects all the data scan
 Open the quick-start guide (docs/manual/quick_start.md: open, reduce, export; it links the scripting guide and the list of every control); from a packaged build without the docs folder, its page on GitHub.
 
 <a id="main.experiment-layouts"></a>
-### Experiment layouts (prototype)...
+### Switch to the Experiment layout
 <!-- key: main.experiment-layouts; controls: actionExperimentLayouts -->
 *Main window › View menu*
 
-A prototype of the layout by experiment type (owner, 2026-12-01): Reflectivity, GID, Fluorescence, GIXOS and diffuse, GISAXS, Alignment, each with Raw data, Reduce and fit, Dynamics and burn, Compare; in two hierarchies to try, by experiment or by stage. The open SPEC file's series are routed to their experiment as the scan identification sees them. Mock figures and placeholders: nothing is reduced, this window is unchanged (docs/gui/experiment_layout.md).
+Shows the Experiment layout, maximized, instead of this window (the old GUI), and keeps the choice: the next start opens the layout ([Starts in](#prefs.start-window)). The SPEC file open here is opened in the layout when it has none or another. This window stays built and hidden behind it, so both keep sharing the preferences; the layout's View › Switch to the old GUI brings it back. Closing the layout ends the program, this window's own closing work included. The layout reduces Reflectivity, GID, Fluorescence, GIXOS and diffuse, GISAXS and Alignment for real (docs/gui/experiment_layout.md); what it does not host yet is listed in docs/gui/parity.md.
 
 <a id="main.view-errors"></a>
 ### Errors (View menu)
@@ -170,6 +177,13 @@ The scans of the SPEC file in file order, one row each with its SPEC scan line, 
 *Experiment layout › View menu*
 
 Show or hide the Data dock, the scan list where scans are chosen for every page. Hidden, the pages keep what is on show.
+
+<a id="exp.old-gui"></a>
+### Switch to the old GUI
+<!-- key: exp.old-gui; controls: expOldGuiAction -->
+*Experiment layout › View menu*
+
+Shows the old GUI, maximized, instead of the layout, and keeps the choice: the next start opens the old GUI ([Starts in](#prefs.start-window)). The SPEC file open in the layout is opened in the old GUI when it has none or another. The layout hides and its View › Switch to the Experiment layout brings it back as it was. Opened on its own (python -m expgui), the layout builds the old GUI as the program does and closes itself. Closing the old GUI ends the program, the layout's closing work included.
 
 <a id="exp.session.series-selector"></a>
 ### Series selector (new)

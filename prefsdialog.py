@@ -131,7 +131,7 @@ GROUPS = (
     # F25, #148: the owner the .ort files name (owner, 2026-11-27)
     Group('ORSO header', 2, 'form',
           tip='The owner and affiliation the ORSO files (.ort) name in their header.', entry='prefs.orso-header'),
-    Group('Layout', 2, 'vbox'),
+    Group('Layout', 2, 'form'),              # a form since Starts in (the flip, 2026-12-24): its combo has a label
     # #415 (owner, 2026-12-03: "We can display data faster and less accurate and save data and figures using
     # the accurate processing"): the maps' resampling on screen and in saved figures
     Group('Plotting', 2, 'form', name='prefPlottingGroup'),
@@ -194,6 +194,10 @@ ROWS = (
         tip='Written as the owner\'s name in the ORSO header of every .ort file.'),
     Row('orso_owner_affiliation', 'line', 'ORSO header', 'Affiliation', name='prefOrsoAffiliationLineEdit',
         tip='Written as the owner\'s affiliation in the ORSO header of every .ort file.'),
+    # the flip (the owner, 2026-12-23; 2026-12-24): the window a start opens; read at the start only
+    Row('start_window', 'combo', 'Layout', 'Starts in', name='prefStartWindowComboBox',
+        items=(('Experiment layout', 'layout'), ('The old GUI', 'old')),
+        tip='The window the reader opens at start; the other one is in the View menu.', entry='prefs.start-window'),
     Row('ngui', 'check', 'Layout', 'ngui (new layout, prototype)', name='prefNguiCheckBox', write='setNgui',
         tip='Opens a second window with a non-functional sketch of a proposed new layout.', entry='prefs.ngui'),
     Row('state_badges', 'combo', 'Layout', name='prefBadgesComboBox',

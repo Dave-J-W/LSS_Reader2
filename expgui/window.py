@@ -402,6 +402,14 @@ class ExperimentWindow(QMainWindow):
                         'exp.session.data-dock-action')
         self.viewMenu.addAction(self.dockAction)
         self.build_panes()
+        self.viewMenu.addSeparator()
+        og = self.oldGuiAction = QAction('Switch to the old GUI', self)     # the flip (2026-12-24)
+        og.setObjectName('expOldGuiAction')
+        addendumtip.tip(og, 'Shows the old GUI on this file instead of the layout, and starts in it next time.',
+                        'exp.old-gui')
+        og.triggered.connect(self.switch_to_old_gui)
+        self.viewMenu.addAction(og)
+        self.oldGui = None                         # the old window built by the switch when opened alone
         self.seriesSelectorBox.setChecked(series_selector_shown())
         self.show_selector(self.seriesSelectorBox.isChecked())
         self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
@@ -955,7 +963,10 @@ class ExperimentWindow(QMainWindow):
 
     def closeEvent(self, ev):
         """Closing stops every experiment's run in flight first (a Fit lines process is ended at once): its result
-        would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
+        would be dropped with its model anyway (M1 of part 2's Task 5 review). The flip (2026-12-24): the old window
+        hidden for this one (its ``hiddenForLayout``) closes after it, so its own closeEvent runs (background tasks,
+        splitter sizes, the reader lock) and the program ends; unless that window is closing this one."""
+        self.closedSinceShown = True               # the old window's closeEvent then does not close this one again
         for model in self.models.values():
             model.stop()
         for page in self.pages.values():           # Fluorescence's Compare presets (#636 §4): ended at once
@@ -970,6 +981,41 @@ class ExperimentWindow(QMainWindow):
             self.say_compress('Compressing %s to %s was stopped by closing the Experiment layout window, after the '
                               'files under way; run it again on the same folders to carry on.' % self.compressFolders)
         super().closeEvent(ev)
+        owner = self.parent()
+        if (owner is not None and getattr(owner, 'hiddenForLayout', False) and not owner.isVisible()
+                and not getattr(owner, 'closingNow', False)):
+            owner.close()
+
+    def switch_to_old_gui(self):
+        """View › Switch to the old GUI (the flip, 2026-12-24). Opened from the old window: that window keeps the
+        choice for the next start and is shown maximized on this SPEC file (MainWindow.switchToOldGui), and this one
+        hides. Opened alone: the choice kept (``prefs.keep``), an old window built as the program builds it
+        (mainwindow.make_window, in this application) and shown maximized on this file, and this one closed; one
+        that cannot be built is said here, the choice put back. Returns the old window, or None."""
+        from lss_core import preferences as prefs_store
+        from . import prefs as layout_prefs
+        owner = layout_prefs.old_window(self)
+        if owner is not None and callable(getattr(owner, 'switchToOldGui', None)):
+            owner.switchToOldGui()
+            self.hide()
+            return owner
+        before = prefs_store.load().get('start_window')
+        layout_prefs.keep(self, 'start_window', 'old')       # before the window reads the file
+        try:
+            import mainwindow
+            w = mainwindow.make_window()
+        except Exception as e:                     # noqa: BLE001 (said; the layout stays)
+            log.exception('the old GUI could not be built')
+            layout_prefs.keep(self, 'start_window', before)
+            self.say('The old GUI could not be built (%s: %s), so the layout stays.' % (type(e).__name__, e),
+                     warning=True)
+            return None
+        self.oldGui = w
+        if self.spec_path and os.path.exists(self.spec_path):
+            w.openSpecFileNamed(self.spec_path)
+        w.showMaximized()
+        self.close()
+        return w
 
     def job_busy(self, text):
         """A job started (or a Stop is taken): its text in the status bar, remembered to clear when the job ends."""
@@ -1493,6 +1539,7 @@ class ExperimentWindow(QMainWindow):
         """Shown: the Data dock widened to its lines once the window has its size (``widen_dock``; a dock
         resized before the window is shown keeps its first width)."""
         super().showEvent(event)
+        self.closedSinceShown = False              # closing it again runs its closeEvent again
         if not getattr(self, '_dock_widened', False):  # the first show only: a width dragged since stays
             self._dock_widened = True
             QTimer.singleShot(0, self.widen_dock)
@@ -1581,6 +1628,44 @@ def open_window(parent=None, spec_path=None):
     return w
 
 
+def own_taskbar_button(w):
+    """Give the window ``w`` its own taskbar button on Windows, before it is first shown. A window with a parent (the
+    layout, the old window's child) is an owned window there and has none, so with the old window hidden the program
+    had no button and no Alt+Tab entry (the flip, 2026-12-24); WS_EX_APPWINDOW gives it one. Elsewhere, or on another
+    Qt platform (offscreen), nothing. Returns whether the style was set."""
+    import sys
+    from PyQt5.QtGui import QGuiApplication
+    if sys.platform != 'win32' or QGuiApplication.platformName() != 'windows':
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL('user32', use_last_error=True)     # its own functions: their argtypes are ours
+        get, put = user32.GetWindowLongW, user32.SetWindowLongW
+        get.argtypes, get.restype = (wintypes.HWND, ctypes.c_int), ctypes.c_long
+        put.argtypes, put.restype = (wintypes.HWND, ctypes.c_int, ctypes.c_long), ctypes.c_long
+        gwl_exstyle, ws_ex_appwindow = -20, 0x00040000
+        hwnd = int(w.winId())
+        put(hwnd, gwl_exstyle, get(hwnd, gwl_exstyle) | ws_ex_appwindow)
+        return bool(get(hwnd, gwl_exstyle) & ws_ex_appwindow)
+    except Exception:                              # noqa: BLE001 (a missing button is no reason to fail the window)
+        log.info('no taskbar button of its own for the layout', exc_info=True)
+        return False
+
+
+def start_alone(app, spec=None, hierarchy='experiment', out=None, maximized=False):
+    """The layout on its own in the application ``app`` (``python -m expgui``; the program's start when the old
+    window cannot be built, LSS_Reader.start_layout_alone): F1's Addendum, the worker processes as the program starts
+    them, the window built on ``spec`` and shown (``maximized``). Returns the window."""
+    from views import addendumf1
+    addendumf1.install(app)
+    from . import prefs
+    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
+    w = ExperimentWindow(None, spec, hierarchy, out)
+    w.showMaximized() if maximized else w.show()
+    return w
+
+
 def main(argv=None):
     import sys
     from PyQt5.QtWidgets import QApplication
@@ -1597,12 +1682,7 @@ def main(argv=None):
     a = p.parse_args(argv[1:])
     os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
     app = QApplication.instance() or QApplication(argv[:1])
-    from views import addendumf1
-    addendumf1.install(app)
-    from . import prefs
-    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
-    w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
-    w.show()
+    w = start_alone(app, a.spec, a.hierarchy, a.out)       # noqa: F841 (kept alive while the program runs)
     try:
         return app.exec_()
     finally:

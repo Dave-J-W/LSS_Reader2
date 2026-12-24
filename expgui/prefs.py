@@ -7,7 +7,8 @@ reads its value from. A change is kept, saved and acted on here, never through `
 hooks are the old window's. Each row of the dialog is in one of three buckets in the layout:
 
 - the layout follows it already (its badges, GISAXS raw counts, the ORSO header of File › Export…, the monitor rule,
-  the worker processes): ``ACTS`` and the badges make a change show at once where that is cheap;
+  the worker processes; Starts in, read at the next start): ``ACTS`` and the badges make a change show at once where
+  that is cheap;
 - wired here, in ``NOTES`` (the tooltip says when the layout takes it): the patch method and the between-scan step
   when a file opens; the foil prior, the low-background count and saturated points at the next reduction
   (``expgui.refl.ReflModel``); Save every reduction automatically at once (each model's ``auto_save``). At their
@@ -28,9 +29,10 @@ AT_ONCE = '; the layout takes it at once'
 
 # the rows the layout follows already (bucket A): State badges (ExperimentWindow.update_badges), GISAXS raw counts
 # (GISAXSModel.follow_preference), the ORSO header (File › Export…), the monitor rule (ExperimentModel.
-# follow_monitor_doubt) and the worker processes (lss_core.procpool, which the layout's reductions use)
+# follow_monitor_doubt), the worker processes (lss_core.procpool, which the layout's reductions use) and Starts in
+# (read at the start, LSS_Reader.start_window: nothing acts at once)
 FOLLOWED = ('state_badges', 'gisaxs_raw_counts', 'orso_owner_name', 'orso_owner_affiliation', 'monitor_doubt',
-            'worker_processes')
+            'worker_processes', 'start_window')
 
 # the rows the layout shows greyed: key -> the clause its tooltip gains
 GREYED = {

@@ -32,6 +32,7 @@
   "prefRepeatsLegacyCheckBox",
   "prefRestoreSettingsCheckBox",
   "prefSaveNoteCheckBox",
+  "prefStartWindowComboBox",
   "prefSumAllLegacyCheckBox",
   "prefWorkerProcessesCheckBox"
  ],
@@ -931,19 +932,65 @@
           "class": "QGroupBox",
           "enabled": true,
           "layout": {
-           "class": "QVBoxLayout",
+           "class": "QFormLayout",
            "items": [
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "form": [
+              0,
+              0
+             ],
+             "name": "",
+             "policy": [
+              5,
+              5
+             ],
+             "text": "Starts in",
+             "tooltip": "",
+             "wrap": false
+            },
+            {
+             "adjust": 3,
+             "chars": 18,
+             "class": "QComboBox",
+             "current": 0,
+             "enabled": true,
+             "form": [
+              0,
+              1
+             ],
+             "items": [
+              [
+               "Experiment layout",
+               "layout"
+              ],
+              [
+               "The old GUI",
+               "old"
+              ]
+             ],
+             "name": "prefStartWindowComboBox",
+             "policy": [
+              5,
+              0
+             ],
+             "tooltip": "The window the reader opens at start; the other one is in the View menu.\n\nMore in the Addendum (F1): 'Starts in', Opening files and the session."
+            },
             {
              "checkable": true,
              "checked": false,
              "class": "WrappingCheckBox",
              "enabled": true,
+             "form": [
+              1,
+              2
+             ],
              "name": "prefNguiCheckBox",
              "policy": [
               1,
               0
              ],
-             "stretch": 0,
              "text": "ngui (new layout, prototype)",
              "tooltip": "Opens a second window with a non-functional sketch of a proposed new layout.\n\nMore in the Addendum (F1): 'ngui (new layout, prototype)', Opening files and the session."
             },
@@ -953,6 +1000,10 @@
              "class": "QComboBox",
              "current": 0,
              "enabled": true,
+             "form": [
+              2,
+              2
+             ],
              "items": [
               [
                "State badges: on",
@@ -972,10 +1023,10 @@
               5,
               0
              ],
-             "stretch": 0,
              "tooltip": "Whether the badges at the right of the status bar show always, only when changed, or never.\n\nMore in the Addendum (F1): 'State badges', Opening files and the session."
             }
-           ]
+           ],
+           "wrap": 2
           },
           "name": "",
           "policy": [
@@ -1198,6 +1249,7 @@
   "prefRestoreSettingsCheckBox",
   "prefOrsoNameLineEdit",
   "prefOrsoAffiliationLineEdit",
+  "prefStartWindowComboBox",
   "prefNguiCheckBox",
   "prefBadgesComboBox",
   "prefMapDisplayComboBox",
@@ -1770,6 +1822,20 @@
     ]
    ],
    "disabled_when_changed": []
+  },
+  "prefStartWindowComboBox": {
+   "calls": [
+    [
+     "setPreference",
+     "start_window",
+     "old"
+    ],
+    [
+     "setPreference",
+     "start_window",
+     "layout"
+    ]
+   ]
   },
   "prefSumAllLegacyCheckBox": {
    "calls": [
