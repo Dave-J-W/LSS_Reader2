@@ -61,6 +61,44 @@ with the per element and consider holding that."
    - Each is said in the point's words. On the 65-scan census of real scans (455 fits, 2026-12-19) no built-in
      preset's fit reached the guard (at most 3.3e3 at an element's point and 3.5e3 at the sum's), so no default
      number moves.
+   - **Below the edge it never refits** (way out (a), below); in the tail law's first pass it is off (way out (d)).
+8. **Below the edge, the cheap model** (LSS_Reader2 #810; the owner, 2026-12-22: "Those fits are only slow below the
+   edge, where signal is weak? Maybe don't use that fit model there, it can't be worth it. Pre-edge is not an
+   interesting place to spend resources on"; card s123 in the private trail). ``below_edge`` marks a point whose beam
+   + ``BELOW_EDGE_KEV`` (0.03 keV, the scatter's own margin) excites no line of the line's family within
+   ``fluorescence.FAMILY_GUESS_KEV`` of the line asked for (the family ``ElementsOptions.family``, else the one the
+   line's energy names). There the line cannot stand, and its reading is a check that it reads zero.
+   - **The model:** the line held at the energy asked for, its core the preset's, at the width the series holds there
+     (else the detector's at the line), with no tail, no step and none of the family's lines, on the series'
+     background terms, with the escape and any held scatter as the series has them. Every parameter left is linear,
+     so each spectrum is solved by Fit lines' step (``_linear_fit``): no start, no iteration.
+   - **Its parts by BIC** (chi2 + k ln n; the owner, 2026-12-22: changes "justified by chi squared and information
+     criterion"): a few such models are made, each fit keeping its own lowest (the sum's, and each element's whose
+     background is its own; an element whose background is the sum's takes the sum's choice). They cross the
+     background's order, from the series' terms up to the cubic, with two peaks of known place, each tried where it
+     lies in the box a width or more from the line: the resonant Raman peak (the line less the beam's distance under
+     the edge that excites it, ``_exciting_edge``) and the scatter's escape (the beam - Si Kalpha). Card s123's census
+     found each: the scatter's low side, which a straight background cannot follow where no scatter is held (on the
+     synthetic edge scan it read -48 sigma at chi2/dof 2249, the cubic -0.8 and -2.8 sigma at 1.4 and 1.1); the
+     escape's strip residue at the bottom of a 'wide' box; and a Raman peak just under the edge, 33 to 52 eV below
+     the line (p10 to p90). That near the line a peak and the line trade, so it is not tried: the old model's free
+     line read it as the line there, and the held line reads part of it (most of the fits BIC finds worse).
+   - **The box** stays clear of the scatter's own features, which the cheap model does not follow: its top at most
+     ``scatter.LINE_GAP`` (0.45 keV) above the line, and its bottom 1.5 of the escape's widths above the scatter's
+     escape (never nearer the line than 1.5 of its widths); a built-in's box (the line -0.53 to +0.425 keV) is left
+     as it is. Under #789's 'wide' (the line -0.9 to +1.0 keV) card s123's census found 32 % of the moved fits worse
+     by BIC, their misfit at the box's bottom; the bounded box took that to 8.5 %, at the line. With no scatter
+     held, the top stops below the scatter peak too (the beam - ``scatter.SIZE_LO``, never nearer the line than 1.5
+     of its widths).
+   - **An empty spectrum** (no count and no sigma in the box, only the escape strip's residue) takes #626's no-count
+     rule: heights 0, each line's error one count in the series' count scale.
+   - **The guard** widens a degenerate fit's error and never refits (way out (a)).
+   - **A scan with no point above the edge** makes no shape fit on the series' sums and no first pass of the tail
+     law; where some points are above it, the law's targets leave the points below out, and the first pass's
+     degenerate points too (way out (d)). Without the tail law every point above the edge is fitted as before, to the
+     bit; with it, the law's targets move only where a point below the edge or a degenerate one was among its strong
+     points.
+   - Each fit's words say so, with the beam, and the series' notes count the points below.
 
 The result (``ElementsFit``): ``total`` (the sum's fit per point, a ``peaks.FitResult``), ``each``
 ([element][point] ``FitResult``), ``combined`` (per point: the elements' areas added, the error in quadrature plus
@@ -3041,6 +3079,12 @@ def _pull_targets(opt, s, first, f):
                          for r in rs])
     at = np.array([area(r) for r in total1], float).reshape(n_pt, 2)
     strong = at[:, 0] > 20 * at[:, 1]
+    # #810 (d): a point whose first-pass fit is degenerate (the guard is off in that pass) or that is below the edge
+    # is left out of the law, instead of being refitted
+    left_out = np.array([r is None or _degenerate(r) for r in total1], bool)
+    if s.get('below') is not None:
+        left_out |= np.asarray(s['below'], bool)
+    strong &= ~left_out
     r = None if opt.rates is None else np.asarray(opt.rates, float)
     if r is not None and r.shape == (n_el, n_pt) and np.isfinite(r).any():
         xe, how = r, 'the input rate'
@@ -3061,7 +3105,7 @@ def _pull_targets(opt, s, first, f):
             out['total'][nm] = np.clip(law, *_SHAPE_BOUNDS[nm])
             degs.add(deg)
         for e in range(n_el):
-            ae = np.array([area(rr)[0] for rr in each1[e]], float)
+            ae = np.array([np.nan if rr is not None and _degenerate(rr) else area(rr)[0] for rr in each1[e]], float)
             law, deg = _law(None if xe is None else xe[e], par(each1[e], nm), np.where(strong, ae, np.nan))
             if law is None:
                 missing.append('element %d' % (e + 1))
@@ -3085,6 +3129,41 @@ GUARD_CHI2_DOF = 1e4
 #: The held scatter is a degenerate fit's cause where its sum over the window is above the data's counts there by more
 #: than this many of the window's noise (module docs, 7).
 GUARD_HELD_SIGMA = 5.0
+#: Below the edge (module docs, 8; #810, the owner's order of 2026-12-22, card s123): a point whose beam is more than
+#: this below the edge that excites the line asked for has no line of that family to measure, and is fitted with the
+#: cheap model (``_below_point``). The margin is the scatter's own for its points below the edge, so that the edge's
+#: pre-edge features and a beam's calibration keep the full model.
+BELOW_EDGE_KEV = 0.03
+#: The beam (keV) under which the family of the line asked for is guessed where none is given: every line of the
+#: table is excited there (``fluorescence.guess_family``)
+_GUESS_BEAM_KEV = 100.0
+
+
+def below_edge(line_kev, beam_kev, n_points, family=None):
+    """Per point, whether its beam is more than ``BELOW_EDGE_KEV`` below the edge that excites the line asked for
+    (``line_kev``): its family (``family`` where given, else the family whose strongest line lies nearest the line
+    under a beam that excites every line, ``fluorescence.guess_family``) has no line within
+    ``fluorescence.FAMILY_GUESS_KEV`` of it under that beam + ``BELOW_EDGE_KEV`` (``fluorescence.family_rows``).
+    ``beam_kev``: each point's beam energy, or one for all. Returns a list of ``n_points`` bools, or None where the
+    line, its family or the beams are not known (no point is then below: today's fit)."""
+    if line_kev is None or beam_kev is None or not n_points:
+        return None
+    fam = family or guess_family(float(line_kev), _GUESS_BEAM_KEV)
+    near = lambda rows: any(abs(float(r[1]) - float(line_kev)) <= _fl.FAMILY_GUESS_KEV for r in rows)
+    if not fam or not near(family_rows(fam, _GUESS_BEAM_KEV)):   # the line asked for is not this family's
+        return None
+    b = np.broadcast_to(np.asarray(beam_kev, float).ravel(), (n_points,)) if np.size(beam_kev) in (1, n_points) \
+        else None
+    if b is None:
+        return None
+    out = []
+    for e0 in b:
+        if not (np.isfinite(e0) and e0 > 0):
+            out.append(False)
+            continue
+        rows = family_rows(fam, float(e0) + BELOW_EDGE_KEV)
+        out.append(not any(abs(float(r[1]) - float(line_kev)) <= _fl.FAMILY_GUESS_KEV for r in rows))
+    return out
 
 
 def _degenerate(res):
@@ -3150,6 +3229,8 @@ def _point(k, d, els_k, opt, s):
     options; ``s``: what the series fixes (``ElementsFit.series``). Returns (the sum's result, its words, [each
     element's result or None], [each element's flags], the combined row, (dof, fitted, scale) of the sum, [(dof,
     fitted, scale) of each element, or None where absent])."""
+    if s.get('below') is not None and s['below'][k]:     # #810: below the edge, the cheap model (card s123)
+        return _below_point(k, d, els_k, opt, s)
     if s.get('linear'):                                  # #739 step 7: every parameter left is linear
         return _linear_point(k, d, els_k, opt, s)
     o, x0, xs, (lo_w, hi_w), shape = s['line_options'], s['x0'], s['xs'], s['window'], s['shape']
@@ -3203,7 +3284,7 @@ def _point(k, d, els_k, opt, s):
         rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
         return ms, ths, cov, chi2, dof, words, rt
     ms, ths, cov, chi2, dof, words, rt = fit_sum(ft)
-    if _degenerate(rt):                                  # the guard (#810; module docs, 7)
+    if _degenerate(rt) and not s.get('guard_off'):       # the guard (#810; module docs, 7; off: (d))
         r1 = fit_sum(None) if _held_is_the_cause(ft, n) else None
         if r1 is not None and not _degenerate(r1[-1]):
             word = _refit_word(rt, r1[-1], ft, n)
@@ -3303,7 +3384,7 @@ def _point(k, d, els_k, opt, s):
                           held=info_e[e][k], escape=esc)
             return the, chi2e, dofe, dd, we_words, re_, _area_and_error(the, cove, ke, me)[1]
         the, chi2e, dofe, dd, we_words, re_, stat = fit_el(fe_)
-        if _degenerate(re_):                             # the guard (#810; module docs, 7)
+        if _degenerate(re_) and not s.get('guard_off'):  # the guard (#810; module docs, 7; off: (d))
             r1 = fit_el(None) if _held_is_the_cause(fe_, ne) else None
             if r1 is not None and not _degenerate(r1[5]):
                 word = _refit_word(re_, r1[5], fe_, ne)
@@ -3348,13 +3429,13 @@ def _linear_fit(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', guard=True, he
     dict); the dict's 'guard' is 'refit' where the refit without the held scatter was taken, 'widened' where the area
     was kept and its error widened, and its 'guard_word' the words; neither where the guard did nothing."""
     res, got = _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind, **kw)
-    if not guard or not _degenerate(res):
+    if not guard or s.get('guard_off') or not _degenerate(res):
         return res, got
     scat = kw.get('scat')
     n = np.asarray(y, float) / float(k)                  # the window's counts, as _point fits them
     fixed = None if scat is None else np.asarray(scat, float) / float(k)
     r1 = None
-    if _held_is_the_cause(fixed, n):
+    if not s.get('no_refit') and _held_is_the_cause(fixed, n):   # #810 (a): no refit below the edge
         r1 = _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind, **dict(
             kw, scat=None, held=kw.get('held') if held_refit is None else held_refit))
         if not _degenerate(r1[0]):
@@ -3448,7 +3529,11 @@ def _linear_fit_one(x, y, sig, k, c, w, opt, sp, s, comp, kind='own', bd=None, b
         off = hb if off is None else off + hb
     A = np.column_stack(cols)
     n_par = A.shape[1]
-    if not np.any(y):                                     # no count (#626): heights 0, each line's error one count
+    sg_ = np.asarray(sig, float) if sig is not None else np.zeros(len(y))
+    if not np.any(y) or not (np.any(y > 0) or np.any(np.isfinite(sg_) & (sg_ > 0))):
+        # no count (#626): heights 0, each line's error one count. Also where no channel has a count or a sigma, only
+        # the escape strip's residue (1e-8 of a count below zero on an empty element, card s123): the noise of
+        # neighbouring channels would make that residue the data, at chi2/dof 7e17 and an error 1e-18
         one = float(k) * (float(np.median(np.abs(np.diff(x)))) if len(x) > 1 else 1.0)
         coef, chi2 = np.zeros(n_par), 0.0
         err = np.zeros(n_par)
@@ -3576,6 +3661,8 @@ def _linear_point(k, d, els_k, opt, s):
             at_e.append(None)
             continue
         xe, ye, se, ke = _element_counts(de, f[e, k] if f is not None else 1.0, lo_w, hi_w)
+        if s.get('k_total') is not None and not np.any((ye > 0) & (se > 0)):   # no count, no sigma: the series'
+            ke = float(s['k_total']) * (f[e, k] if f is not None and np.isfinite(f[e, k]) else 1.0)   # (as the sum)
         tsum = float(yw.sum())
         share_e = float(ye.sum() / tsum) if tsum > 0 else 1.0 / n_el
         fe_ = None if held_e is None else held_e[e][k]
@@ -3633,6 +3720,153 @@ def _linear_point(k, d, els_k, opt, s):
     return rt, words, each_k, flags_k, combined, at_t, at_e
 
 
+def _bic(res, at):
+    """A linear fit's BIC, chi2 + k ln n (Pearson chi2, k the parameters solved, n the channels; ``at``: (dof,
+    solved, scale) as ``_linear_point`` gives it). Compared only between fits of the same channels."""
+    dof, solved = int(at[0]), int(at[1])
+    return float(res.chi2_dof) * dof + solved * math.log(max(dof + solved, 2))
+
+
+#: Below the edge (module docs, 8): the resonant Raman peak is tried where it lies this many of the line's widths or
+#: more from the line. Nearer, it and the line trade and the BIC cannot tell it from the background's misfit: at 0.25,
+#: on test_below_edge's scan (no Raman peak drawn) it was taken in four tests and the line read -3.2 to -3.6 sigma
+#: (card s123).
+RAMAN_APART = 1.0
+
+
+def _exciting_edge(line_kev, family, e0, span=3.0, tol=1e-3):
+    """The lowest beam (keV) above ``e0`` that excites a row of ``family`` within ``fluorescence.FAMILY_GUESS_KEV`` of
+    ``line_kev`` (``below_edge``'s rule, by bisection to ``tol``), or None where none does within ``span`` keV."""
+    if not family or not (np.isfinite(e0) and e0 > 0):
+        return None
+    near = lambda b: any(abs(float(r[1]) - float(line_kev)) <= _fl.FAMILY_GUESS_KEV for r in family_rows(family, b))
+    lo, hi = float(e0), float(e0) + span
+    if near(lo) or not near(hi):
+        return None
+    while hi - lo > tol:
+        mid = 0.5 * (lo + hi)
+        lo, hi = (lo, mid) if near(mid) else (mid, hi)
+    return hi
+
+
+def _below_point(k, d, els_k, opt, s):
+    """Point ``k`` below the edge (``below_edge``; #810, card s123): the cheap model, by the linear path
+    (``_linear_point``): the line at the energy asked for, its core the preset's, held at the width the series holds
+    there (else the detector's at the line), with no tail, no step and none of the family's lines (the same
+    element's, unexcited too), on the series' background terms, with the escape and any held scatter as the series
+    has them; each fit then keeps the lowest BIC of that model with the background up to the cubic, the resonant
+    Raman peak and the scatter's escape (module docs, 8). Every parameter left is linear, so each spectrum is solved
+    by Fit lines' step: no start, no iteration. The guard widens a degenerate fit's error to cover the line absent and
+    never refits there (way out (a)). Returns what ``_point`` does, each fit's words saying so."""
+    b = s['below_model']
+    e0 = float(b['beams'][k])
+    lo_w, hi_w = s['window']
+    held_t = s.get('held_total')
+    word = b['word'] % (e0,)
+    # the box clear of the scatter's own features, which the cheap model does not follow: its top at most
+    # scatter.LINE_GAP (0.45 keV) above the line, where the scatter's sizing window starts, and its bottom above the
+    # scatter's escape (the beam - Si Kalpha, 1.5 of its widths), never nearer the line than 1.5 of the line's widths.
+    # Card s123's census: under #789's 'wide' (the line -0.9 to +1.0 keV) 32 % of the moved fits were worse by BIC,
+    # their misfit at the box's bottom; bounding it took that to 8.5 %, at the line. A built-in's box (the line
+    # -0.53 to +0.425 keV) is left as it is: a box at the line +-0.45 doubled gauss's worse fits there.
+    reach = scatter_model.LINE_GAP
+    w_l = _hw_at(b['held_width']['total'], k)
+    e_esc = e0 - _fl.SI_KA_KEV
+    lo_b = lo_w
+    if e_esc < b['centre']:
+        lo_b = max(lo_w, min(e_esc + 1.5 * detector_fwhm(e_esc, opt.noise_kev), b['centre'] - 1.5 * w_l))
+    hi_b = min(hi_w, b['centre'] + reach)
+    held_e = s.get('held_elements')
+    if lo_b > lo_w or hi_b < hi_w:
+        def cut(xs_, h):
+            """A held part on the box's channels (``h`` on the series' window's)."""
+            if h is None:
+                return None
+            xw_ = xs_[(xs_ >= lo_w) & (xs_ <= hi_w)]
+            return np.asarray(h, float)[(xw_ >= lo_b) & (xw_ <= hi_b)]
+        if held_t is not None:
+            held_t = list(held_t)
+            held_t[k] = cut(d[:, 0], held_t[k])
+        if held_e is not None:
+            held_e = [list(r) for r in held_e]
+            for e, de in enumerate(els_k):
+                if de is not None:
+                    held_e[e][k] = cut(de[:, 0], held_e[e][k])
+        lo_w, hi_w = lo_b, hi_b
+        word += "; the box %.4g to %.4g keV, clear of the scatter peak and its escape" % (lo_w, hi_w)
+    if held_t is None or held_t[k] is None:
+        # no scatter held here: the box stops below the scatter peak (where scatter.SIZE_LO puts its sizing window's
+        # start, 0.5 keV under the beam), never nearer the line than 1.5 of its widths
+        top = max(min(hi_w, e0 - scatter_model.SIZE_LO), b['centre'] + 1.5 * _hw_at(b['held_width']['total'], k))
+        if top < hi_w:
+            hi_w = top
+            word += "; the box's top at %.4g keV, below the scatter peak (no scatter held)" % top
+    sc = dict(s, linear=True, shape=(b['centre'], b['fwhm']), held_width=b['held_width'], companions=None, others=(),
+              other_index=[], j=None, peak_shapes=None, peak_errs=None, line_errs=(math.nan, 0.0), line_eta=b['eta'],
+              shape_total={}, shape_elements=[{} for _ in els_k], free=(), no_refit=True, below=None,
+              window=(lo_w, hi_w), held_total=held_t, held_elements=held_e)
+    oc = replace(opt, shape='gauss', shape_free=(), shape_pull=None)
+    # The model's extra parts, each fit (the sum's, each element's) keeping the one of lowest BIC (chi2 + k ln n) of a
+    # few made alike (the owner, 2026-12-22: changes "justified by chi squared and information criterion"; card s123's
+    # census judged each fit on its own BIC, so an element does not take terms only the sum gains by):
+    # - the background's order, from the series' terms up to the cubic (a background of 'none' is the user's). Where
+    #   no scatter is held nothing models its low side, which rises across the box: a straight background read it as
+    #   a line at -48 sigma (chi2/dof 2249) on test_below_edge's scan;
+    # - the resonant Raman peak, at the line less the beam's distance under the edge that excites it, and the
+    #   scatter's escape (the beam - Si Kalpha), each where it lies in the box a width or more from the line (card
+    #   s123: under 'wide' the escape's strip residue sat at the box's bottom, and the old model's family lines took
+    #   it; nearer the line a peak and the line trade: a Raman peak 0.43 of a width off took the synthetic scan's
+    #   background misfit, the line then -3.6 sigma).
+    # An element whose background is the sum's ('held', 'scale') takes the sum's choice.
+    orders = [tuple(s['powers'])]
+    if len(s['powers']):
+        for p in [q for q in range(4) if q not in s['powers']]:
+            orders.append(tuple(sorted(orders[-1] + (p,))))
+    w_line = _hw_at(b['held_width']['total'], k)
+    edge = _exciting_edge(b['centre'], b['family'], e0)
+    known = []
+    if edge is not None:
+        known.append(('the resonant Raman peak', b['centre'] - (edge - e0), w_line, RAMAN_APART))
+    e_esc = e0 - _fl.SI_KA_KEV
+    known.append(("the scatter's escape", e_esc, detector_fwhm(e_esc, opt.noise_kev), 1.0))
+    known = [q[:3] for q in known if lo_w + 0.5 * q[2] <= q[1] <= hi_w - 0.5 * q[2] and
+             abs(q[1] - b['centre']) >= q[3] * w_line]
+    extras = [()] + [(q,) for q in known] + ([tuple(known)] if len(known) > 1 else [])
+    tried = []
+    for pw in orders:
+        for ex in extras:
+            others = tuple((float(c_q), float(w_q)) for _, c_q, w_q in ex)
+            sc_c = dict(sc, powers=pw, n_terms=len(pw), others=others, other_index=list(range(1, len(others) + 1)))
+            said = []
+            if pw != tuple(s['powers']):
+                said.append('its background in u^%s' % ', u^'.join(str(q) for q in pw))
+            said += ['%s at %.4g keV' % (n_q, c_q) for n_q, c_q, _ in ex]
+            tried.append((_linear_point(k, d, els_k, oc, sc_c), said))
+    i_t = int(np.argmin([_bic(g[0], g[5]) for g, _ in tried]))
+    rt, words, _e, _f, combined, at_t, _a = tried[i_t][0]
+    each_k, flags_k, at_e, said_e = list(_e), list(_f), list(_a), [tried[i_t][1]] * len(els_k)
+    swap = 0.0
+    for e in range(len(els_k)):
+        if each_k[e] is None or s['info_elements'][e][k].get('background', s['background_kind']) != 'own':
+            continue
+        bics = [_bic(g[2][e], g[6][e]) if g[2][e] is not None else np.inf for g, _ in tried]
+        i_e = int(np.argmin(bics))
+        if i_e != i_t:
+            g = tried[i_e][0]
+            swap += float(g[2][e].peaks[0].area_err) ** 2 - float(each_k[e].peaks[0].area_err) ** 2
+            combined = dict(combined, area=combined['area'] - each_k[e].peaks[0].area + g[2][e].peaks[0].area,
+                            excess_elements=combined['excess_elements'] - each_k[e].chi2_dof + g[2][e].chi2_dof)
+            each_k[e], flags_k[e], at_e[e], said_e[e] = g[2][e], g[3][e], g[6][e], tried[i_e][1]
+    if swap:
+        combined = dict(combined, area_err=float(math.sqrt(max(combined['area_err'] ** 2 + swap, 0.0))))
+    tail = lambda said: '' if not said else '; %s (the lowest BIC)' % '; '.join(said)
+    w_t = word + tail(tried[i_t][1])
+    rt = _with_word(rt, w_t)
+    each_k = [None if r is None else _with_word(r, word + tail(sd)) for r, sd in zip(each_k, said_e)]
+    flags_k = [fl if r is None else list(fl) + [word + tail(sd)] for r, fl, sd in zip(each_k, flags_k, said_e)]
+    return rt, list(words) + [w_t], each_k, flags_k, combined, at_t, at_e
+
+
 def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=None):
     """``fit_elements``' work, with its checked options; ``prog`` is started here."""
     # each part's weight: roughly its share of the time (with the scatter held, its shapes and its sizing take most
@@ -3644,8 +3878,19 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
     shaped = shaped or law_c                                 # #739 width law C (its switch on, width_law): each
     #                                                          part's series sum's width moved by the rate, fitted
     #                                                          on the series' sums as for 'sum' (the line test's kept)
-    w_shapes = 5 if shaped else 0
     law = opt.shape_pull_target == 'law' and bool(_free_names(opt))
+    # #810 (the owner's order of 2026-12-22; card s123): the points below the edge take the cheap model; where no
+    # point is above it, the series' shape fits and the law's first pass have no line to fit and are not made. The
+    # engine's own path only: the line test (Fit lines' fit, rung 0) has its own rule for a line that is absent.
+    o_line = opt.line_options
+    line_c = float(o_line.centres[0]) if o_line is not None and o_line.centres else None
+    below = below_edge(line_c, opt.beam_kev, len(total), opt.family) if lt is None and hs is None else None
+    if below is not None and not any(below):
+        below = None
+    all_below = below is not None and all(below)
+    if all_below:
+        shaped, law, law_c = False, False, False
+    w_shapes = 5 if shaped else 0
     w_first = 10 if law and opt.shape_pull else 0           # the law's first pass, when a pull follows it
     # the sum alone (Fit lines through the engine, #739 step 9b; a single spectrum): Fit lines' words on the bar
     alone = not spectra
@@ -3825,7 +4070,7 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
         width_notes = ["the width held by the law in the rate at the fallback's level, %.3g keV (#739, width law C): "
                        "the sum's %.4g to %.4g keV over the points" % (fb_law['level_kev'], min(fb_law['total']),
                                                                       max(fb_law['total']))]
-    elif opt.width == 'sum':
+    elif opt.width == 'sum' and widths is not None:        # (none where no point is above the edge, #810)
         held_width = dict(total=float(widths[0]), elements=[float(w) for w in widths[1]])
         width_notes = ["the width held at the series' sums' fits: the sum's %.4g keV%s" % (
             held_width['total'], ', the elements\' %.4g to %.4g keV' % (min(held_width['elements']),
@@ -3885,8 +4130,32 @@ def _fit_elements(spectra, total, opt, series, prog, hs=None, lt=None, on_point=
              scale_by_misfit=bool(lt is not None and lt['fallback_kind'] == 'scaled'),
              fit_lines_each=None if lt is None else lt.get('fl_each'), k_total=_series_k(tot, lo_w, hi_w),
              held_width_law=law_rec)
+    if below is not None:                                   # #810: the cheap model below the edge (_below_point)
+        fw_b = detector_fwhm(line_c, opt.noise_kev)
+        hw_b = held_width if held_width is not None else dict(total=fw_b, elements=[fw_b] * n_el)
+        eta_b = line_eta if opt.centre == 'held' else (1.0 if opt.core == 'lorentzian' else float(
+            sp_t.get('eta', 0.5)) if opt.core == 'pseudo-voigt' else 0.0)
+        beams_b = [float(v) for v in np.broadcast_to(np.asarray(opt.beam_kev, float).ravel(), (len(tot),))]
+        fam_b = opt.family or guess_family(line_c, _GUESS_BEAM_KEV)
+        s.update(below=list(below), below_model=dict(
+            centre=line_c, fwhm=fw_b, held_width=hw_b, eta=eta_b, beams=beams_b, family=fam_b,
+            word="below the edge (the beam %.4g keV): the cheap model, the line held at the energy asked for, solved "
+                 "linearly (#810)"))
+        notes.append("below the edge: %d of %d points, their beam more than %g eV under the edge that excites %s's line "
+                     "at %.4g keV, fitted with the cheap model: the line at that energy, %s, with no tail, step or "
+                     "family lines, on the background%s, its order and the resonant Raman peak and the scatter's "
+                     "escape each taken where the BIC of the sum's fit is lower, solved linearly; the guard widens a "
+                     "degenerate fit's error and never refits there (#810)%s" % (
+                         sum(below), len(below), 1e3 * BELOW_EDGE_KEV, fam_b, line_c,
+                         'its width held as the series holds it' if held_width is not None else
+                         "at the detector's width, %.4g keV" % fw_b,
+                         ' and the held scatter' if held_t is not None else '',
+                         "; no point is above it, so the series' shape fits and the law's first pass are not made"
+                         if all_below else ''))
     if law:                                                 # card s92: a first pass with nothing pulled
-        first = _points(tot, els, replace(opt, shape_pull=None), s,
+        # #810 (d): where the pulled pass follows, the first pass only feeds the law's targets: its guard is off and a
+        # point degenerate there is left out of the law (_pull_targets), not refitted
+        first = _points(tot, els, replace(opt, shape_pull=None), dict(s, guard_off=True) if opt.shape_pull else s,
                         prog.stage(w_first or 10, len(tot), at_each + ', first pass'),
                         None if opt.shape_pull else on_point)
         s['pull_targets'], law_notes = _pull_targets(opt, s, (first[0], first[2]), f)

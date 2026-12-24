@@ -116,7 +116,9 @@ def test_every_point_alone_equals_the_series_fit_to_the_bit(scan, case):
 
 @pytest.mark.parametrize('case, name, value', [
     ('scatter held, tail', 'prior_kev', (0.005, 0.03)),
-    ('scatter held, tail', 'pull_share', 1.0),           # never flagged: the weak points lose their words
+    # #810 (card s123): the weak points are below the edge, where the cheap model pulls nothing; a share of 0 flags
+    # every pulled point above it
+    ('scatter held, tail', 'pull_share', 0.0),
     ('scatter held, gauss', 'fwhm_bounds', (0.05, 0.4)),
     ('scatter held, tail length free and pulled', 'shape_pull', {'tail_kev': 0.001}),
     ('scatter held, tail length free and pulled toward its law', 'shape_pull', {'tail_kev': 0.001}),
@@ -140,7 +142,7 @@ def test_a_point_level_change_equals_the_series_fitted_with_it(scan, case, name,
     for k in range(len(total)):
         got = E.fit_point(total[k], [sp[k] for sp in spectra], h0, k, new)
         assert _eq(got, _at(fit1, k)), (name, k)
-        changed |= not _eq(got, _at(fit0, k))                # pull_share moves only the words, at weak points
+        changed |= not _eq(got, _at(fit0, k))                # pull_share moves only the words
     assert changed, '%s changed nothing: the test does not reach the per-point step' % name
     assert (fit1.method != fit0.method) == (name in ('prior_kev', 'shape_pull'))
 
