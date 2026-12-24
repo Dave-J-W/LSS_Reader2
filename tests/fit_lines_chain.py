@@ -96,17 +96,21 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
         refused = _fl.credible_line(ref, j, centre, law_level, rate_mcps=law_rate)
         # #762 (the owner's choice of 2026-12-24, card s126): another element's line or the scatter, refused with no
         # found_at; the engine's line test calls the same function on the same sum, beam and family
-        other = '' if refused else _fl.other_element_line(ref, j, centre, data, _median_beam(beam_kev), law_level,
-                                                          family or target, rate_mcps=law_rate)
-        if other:
-            refused = other
+        match = None if refused else _fl.other_element_match(ref, j, centre, data, _median_beam(beam_kev), law_level,
+                                                             family or target, rate_mcps=law_rate)
+        other = match['words'] if match else ''
+        if other:                                     # the owner's choice of 2026-12-24: the fallback fits that
+            refused = other                           # element's lines beside the asked one ("Fit the other line too")
+            options, named = _fl.other_lines_options(options, match, law_level, law_rate)
+            refused += _fl.other_lines_words(match, named)
         elif not refused and not o.fwhm and centre is not None and options.x_range:
             fw = _fl.detector_fwhm(centre, law_level, rate_mcps=law_rate)
             delta_chi2 = _fl.line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
             if not delta_chi2 > _fl.LINE_DELTA_CHI2:  # the owner's rule (#441, #446)
                 refused = _fl.line_test_refusal(ref, j, fw, delta_chi2, centre)
-        if refused and not other:                     # the sum's shape is not the element's line (#259)
-            found_at = float(ref.peaks[j].centre)     # kept for the fallback where the fit at the asked energy fails
+        if refused:                                   # the sum's shape is not the element's line (#259)
+            if not other:                             # kept for the fallback where the fit at the asked energy fails
+                found_at = float(ref.peaks[j].centre)
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
     asked = centre is not None and bool(options.x_range)
     if asked and not each and not _fl._in_box(centre, box, noise_kev):

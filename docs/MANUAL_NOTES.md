@@ -3427,9 +3427,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   source, or Mn in the sample) then no longer passes as Fe Kalpha or Dy Lalpha, nor Fe Kbeta as Er Lalpha. A refused
   line falls back as any other (at the energy asked for, at the detector's width), so a number still comes out, and
   the fallback's note names the element and the line that showed it.
-- How: `fluorescence.other_element_line` and `band_net`, called by `elements._line_test` after `credible_line`;
-  `OTHER_PART`, `OTHER_APART`, `OTHER_REL`, `OTHER_SIGMA`, `OTHER_RATIO`, `OTHER_SCATTER`.
+- Since the owner's second choice that day ("Fit the other line too"), the fallback also fits the named element's
+  lines inside the Range beside the line asked for: each at its table energy, moved by the offset the sum shows on
+  the line that showed the element, at the detector's width, its area free. The element asked for then reads what is
+  there: near zero, with its error, where it is absent (on synthetic spectra a Gd spectrum's Cr box read Cr at +8
+  sigma with the refusal alone, now within 1 sigma of zero), and found where it is there too. The note lists the lines
+  fitted.
+- How: `fluorescence.other_element_match` (the words: `other_element_line`), `band_net`, `band_centroid`,
+  `other_lines_options` and `other_lines_words`, called by `elements._line_test` after `credible_line`; `OTHER_PART`,
+  `OTHER_APART`, `OTHER_REL`, `OTHER_SIGMA`, `OTHER_RATIO`, `OTHER_SCATTER`, `OTHER_FIT`, `OTHER_SHIFT`, `OTHER_SHARE`.
   `tests/test_line_test_other_element.py` (synthetic spectra; a series without a beam energy refuses nothing).
 - Caveat: a near line alone is not enough, since a Dy sample with no Mn would lose its line to Mn Kbeta half the
   time; the evidence test decides. Two families whose lines coincide can still name the wrong one in the note (the
-  refusal is the same). A wide hump nearer the line asked for than any other element's line still passes.
+  refusal is the same). A wide hump nearer the line asked for than any other element's line still passes. Lines just
+  outside the Range are not fitted, so a strong one's flank still adds a little (Fe beside Eu: Eu Lalpha just below
+  the Fe Range). Where the element asked for is the stronger, the line test passes and nothing of the other element is
+  fitted: the line found is the two together, as before.

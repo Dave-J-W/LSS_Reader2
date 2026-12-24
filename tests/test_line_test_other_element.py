@@ -1,8 +1,12 @@
-"""#762's line-test fix (the owner's choice of 2026-12-24, "Fix the line test, then ship", after private card s126):
+"""#762's line-test fix (the owner's choices of 2026-12-24, "Fix the line test, then ship" after private card s126 and
+"Fit the other line too" after card s127):
 Fit lines' line test refuses the sum's line where another element's group lies nearer it than the line asked for, or
 within a quarter of the detector's width of it, and the series' sum shows that element (another of its groups, a peak
 at its table ratio). The refused line falls back at the asked energy, never at the line the sum found, so a number still
-comes out (``fluorescence.other_element_line``, called by ``elements._line_test`` and the chain copy).
+comes out (``fluorescence.other_element_line``, called by ``elements._line_test`` and the chain copy), and the fallback
+fits the named element's lines inside the box beside it, each held at its table energy (moved by the offset the sum
+shows on its evidence line) and the detector's width, its area free (``fluorescence.other_lines_options``): the asked
+element reads what is there, near zero where it is absent.
 
 On card s126's real lines, with #762's start the sum's line was the box's real peak: Mn Kβ passed as Dy Lα and Fe Kα,
 Fe Kβ as Er Lα. Here the same cases are drawn on synthetic spectra (each line a Gaussian at the detector's width, a flat
@@ -89,6 +93,76 @@ def test_the_asked_element_beside_the_other_one_still_passes():
     both = _fit(_family('Fe K', 4e5) + _family('Mn K', 4e5), 6.404, 'Fe K')
     assert "Mn's line" not in both['fallback']
     assert _number(both)
+
+
+def _pulls(lines, asked, family, truth=0.0, seeds=(1, 11, 21)):
+    """The mean over the points of (area - ``truth``) / error, for each seed's series, and the fallback's words."""
+    out, words = [], ''
+    for seed in seeds:
+        both = _fit(lines, asked, family, seed=seed)
+        a = np.array([r.peaks[both['j']].area for r in both['each']])
+        e = np.array([r.peaks[both['j']].area_err for r in both['each']])
+        out.append(float(np.mean((a - truth) / e)))
+        words = both['fallback']
+    return np.array(out), words
+
+
+def _truth(lines, asked, family):
+    """The asked line's area where its element is there alone, the mean over the points (no other element: no line of
+    another is fitted, whether the line test uses the sum's line or falls back at the detector's width)."""
+    both = _fit(lines, asked, family, seed=101)
+    assert 'the fallback fits' not in both['fallback']
+    return float(np.mean([r.peaks[both['j']].area for r in both['each']]))
+
+
+CR_KA = 5.4110
+LA_LA = 4.6510
+
+
+def test_a_gd_line_is_not_read_as_cr(monkeypatch):
+    """Gd's Ll (5.362 keV) is 0.049 keV from Cr Kα: on a Gd spectrum the Cr box's peak is Gd's. The refusal alone read
+    Cr at +8 sigma at the asked energy; with Gd's lines fitted beside it Cr reads zero within its error."""
+    lines = _family('Gd L', 3e4)
+    pulls, words = _pulls(lines, CR_KA, 'Cr K')
+    assert "it is Gd's line" in words and "the fallback fits Gd's line" in words
+    assert np.all(np.abs(pulls) < 3)
+    monkeypatch.setattr(fluo, 'OTHER_FIT', False)              # the refusal as first built: the false reading
+    assert np.all(_pulls(lines, CR_KA, 'Cr K')[0] > 5)
+
+
+def test_an_nd_line_is_not_read_as_la():
+    """Nd's Ll (4.633 keV) is 0.018 keV from La Lα: on an Nd spectrum La reads zero within its error."""
+    pulls, words = _pulls(_family('Nd L', 3e4), LA_LA, 'La L')
+    assert "the fallback fits Nd's line" in words
+    assert np.all(np.abs(pulls) < 3)
+
+
+def test_eu_lbeta1_is_not_read_as_fe(monkeypatch):
+    """The owner's case: Eu Lβ1 (6.457 keV) read as Fe Kα. With Eu's lines fitted beside it the Fe reading falls to a
+    third or less of the refusal's alone (its +8 sigma; Eu Lα's flank, just below the box, is not fitted, so a little
+    stays)."""
+    lines = _family('Eu L', 3e4)
+    fitted, words = _pulls(lines, 6.400, 'Fe K')
+    assert "the fallback fits Eu's lines" in words
+    monkeypatch.setattr(fluo, 'OTHER_FIT', False)
+    alone = _pulls(lines, 6.400, 'Fe K')[0]
+    assert np.all(alone > 6) and np.all(fitted < 4) and np.all(fitted < alone / 2)
+
+
+def test_real_fe_beside_eu_is_still_found(monkeypatch):
+    """Fe there too (its Kα a quarter of Eu Lβ1's counts, Eu still the box's peak, so the line test refuses it): the
+    fallback with Eu's lines finds Fe at more than 5 of its errors, nearer its true area than the refusal alone reads it."""
+    truth = _truth(_family('Fe K', 7.5e3), 6.400, 'Fe K')
+    lines = _family('Eu L', 3e4) + _family('Fe K', 7.5e3)
+    both = _fit(lines, 6.400, 'Fe K')
+    assert "the fallback fits Eu's lines" in both['fallback']
+    a = np.array([r.peaks[both['j']].area for r in both['each']])
+    e = np.array([r.peaks[both['j']].area_err for r in both['each']])
+    assert np.all(a / e > 5)
+    monkeypatch.setattr(fluo, 'OTHER_FIT', False)
+    b0 = _fit(lines, 6.400, 'Fe K')
+    a0 = np.array([r.peaks[b0['j']].area for r in b0['each']])
+    assert np.all(np.abs(a - truth) < np.abs(a0 - truth))
 
 
 def test_without_a_beam_nothing_is_refused_as_another_element():
