@@ -684,28 +684,26 @@ def test_the_threshold_is_where_the_scatters_sizing_window_starts():
     assert presets.SLOW_TOP_KEV == S.LINE_GAP == 0.45
 
 
-def test_the_wide_box_warns_on_every_built_in_and_says_twice_where_the_tail_law_runs_two_passes():
+def test_the_wide_box_warns_on_every_built_in_with_card_s123s_cost():
     """#789's 'wide' box (the line -0.9 to +1.0 keV): the one sentence, with the window's top, the cost against the
-    default window and the publication fit; "twice" exactly where the per-element fit runs the tail law's two passes
-    (elements.two_passes: tail, tail-scatter and tail-scatter-rate)."""
-    twice = set()
+    default window card s123's same-load census measured after the below-edge model (up to 82 times, on short scans
+    below their edge) and the publication fit. The guard no longer refits below the edge nor in the tail law's first
+    pass, so the words no longer name its refits, nor a second pass."""
     for p in presets.BUILT_IN:
         words = presets.slow_warning(p, _box(-0.9, 1.0))
         assert words.startswith("Slow: this window's top, 1.00 keV above the line,"), words
-        assert 'a few hundred times as long as with the default window' in words
+        assert ('a few short scans below their edge can then take up to about 80 times as long as with the default '
+                'window') in words
         assert words.endswith('worth it only for a final, publication fit.') and words.count('. ') == 0
-        law = elements.two_passes(presets.to_options(p, _box(-0.9, 1.0)).elements)
-        assert ('twice' in words) == law, p['meta']['id']
-        if law:
-            twice.add(p['meta']['id'])
-    assert twice == {'tail', 'tail-scatter', 'tail-scatter-rate'}
+        assert 'refit' not in words and 'twice' not in words and 'hundred' not in words
 
 
-def test_without_the_tail_laws_pull_the_warning_has_no_second_pass():
-    words = presets.slow_warning(with_('tail-scatter', 'line.pull_length_ev', 0.0), _box(-0.9, 1.0))
-    assert words and 'twice' not in words
-    words = presets.slow_warning(with_('tail-scatter', 'line.pull_target', 'held'), _box(-0.9, 1.0))
-    assert words and 'twice' not in words
+def test_the_tail_laws_pull_leaves_the_words_as_they_are():
+    """The cost measured is the whole fit's, the tail law's two passes in it (tail-scatter's), so the words are the
+    same without the pull or with it toward the held value."""
+    words = presets.slow_warning(presets.built_in('tail-scatter'), _box(-0.9, 1.0))
+    assert presets.slow_warning(with_('tail-scatter', 'line.pull_length_ev', 0.0), _box(-0.9, 1.0)) == words
+    assert presets.slow_warning(with_('tail-scatter', 'line.pull_target', 'held'), _box(-0.9, 1.0)) == words
 
 
 def test_a_pinned_range_or_centres_win_over_the_windows():

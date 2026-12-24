@@ -76,7 +76,7 @@ from . import peaks
 from . import pinned as pinning
 from . import scatter as scatter_model
 from . import target as targets
-from .elements import ElementsOptions, SCATTER_PARTS, two_passes
+from .elements import ElementsOptions, SCATTER_PARTS
 
 SCHEMA_VERSION = 2
 TERMS = ('constant', 'slope', 'curvature', 'cubic')
@@ -1108,19 +1108,23 @@ def slow_warning(preset, line_options=None):
 
     It is slow where the window's top is more than ``SLOW_TOP_KEV`` above the line (a window not given is the whole
     spectrum, so it is): on a scan below its edge the window then takes in the scatter peak, which the reader's gate
-    holds no model of there (``mcaelements_fit.line_model``: only on scans crossing an edge), so the points' fits
-    turn degenerate and the guard refits them (``elements`` module docs, 7), in each pass (twice where
-    ``elements.two_passes``: the tail law's first pass and the pulled one). Without a line asked for (no centres) it
-    says nothing: the window's top cannot be placed against the line.
+    holds no model of there (``mcaelements_fit.line_model``: only on scans crossing an edge). The points below the
+    edge take the cheap model in a box of their own, clear of the scatter peak, and are never refitted (``elements``
+    module docs, 8), but the fits made on the whole window find the peak in it: the series' fits on the sums (Fit
+    lines' line test, the start and, where some points are above the edge, the shape on the sums) and each point's
+    fit above the edge. Without a line asked for (no centres) it says nothing: the window's top cannot be placed
+    against the line.
 
-    Measured (card s120's census, on the real 65 main-set energy scans, on main's code with #810's C1 and C2 and the
-    tail law, 14 fits at once on one PC): #789's 'wide', today the default preset, tail-scatter, with the box from the
-    line -0.9 to +1.0 keV instead of the census's -0.53 to +0.425 keV (every built-in fits the family's lines,
-    'window' and free, since #739 (c)), took a median 2.1 times tail-scatter's time per scan, 80 to 370 times on five
-    short scans below their edge (19 to 52 min against 7 to 26 s; their beam 0.8 to 1.0 keV above the line, inside
-    the box), and 6.9 h against 2.2 h over the 65. Without the tail law (card s114's census) those five took 96 to 200
-    times. Only that one box was measured: the threshold is where the scatter's sizing window starts, from the cause
-    above, not an edge found by trying boxes."""
+    Measured (card s123's same-load census, on the real 65 main-set energy scans, on main's code with #810's
+    below-edge model and the tail law, 24 fits at once on one PC): #789's 'wide', tail-scatter (today the default
+    preset; every built-in fits the family's lines, 'window' and free, since #739 (c)) with the box from the line
+    -0.9 to +1.0 keV instead of the census's -0.53 to +0.425 keV, took a median 2.1 times tail-scatter's time per scan, 10 times at the 95th percentile, and 9 to 82 times on five
+    short scans mostly or wholly below their edge (their beam 0.8 to 1.0 keV above the line, inside the box), 4.4 h
+    against 2.0 h over the 65. A profile of the two slowest found the time in those fits: on the one wholly below,
+    the line test and the start on the sums; on the one partly below, mostly the shape on the sums, then the
+    points' fits. Before the below-edge model (card s120's census, 14 fits at once) the same box took 80 to 370
+    times on those five, in the guard's refits. Only that one box was measured: the threshold is where the
+    scatter's sizing window starts, from the cause above, not an edge found by trying boxes."""
     po = to_options(preset, line_options)
     fo = po.sum['options']
     if not fo.centres:
@@ -1132,10 +1136,8 @@ def slow_warning(preset, line_options=None):
         where = "this window's top, %.2f keV above the line," % top
     else:
         where = 'this window, the whole spectrum,'
-    twice = " (twice, with the tail law's two passes)" if two_passes(po.elements) else ''
-    return ("Slow: %s can take in the scatter peak on scans below their edge, and the guard's refits%s can make a "
-            "short scan take up to a few hundred times as long as with the default window: worth it only for a "
-            "final, publication fit." % (where, twice))
+    return ("Slow: %s can take in the scatter peak, and a few short scans below their edge can then take up to "
+            "about 80 times as long as with the default window: worth it only for a final, publication fit." % where)
 
 
 def describe(preset):

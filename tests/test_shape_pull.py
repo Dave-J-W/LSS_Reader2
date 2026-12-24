@@ -164,7 +164,7 @@ def _lengths(rs):
 
 
 def test_two_passes_says_whether_every_point_is_fitted_twice(scan, monkeypatch):
-    """``elements.two_passes`` (#810: the guard refits in each pass, ``presets.slow_warning``) is whether
+    """``elements.two_passes`` (the first pass's weight on the progress bar) is whether
     ``fit_elements`` fits the points twice: the law's first pass, then the pulled one. Only the law target with a
     freed length and a pull on it does; the law target with no pull, a pull toward the held value, and no pull at
     all fit them once."""

@@ -62,11 +62,6 @@ with the per element and consider holding that."
      preset's fit reached the guard (at most 3.3e3 at an element's point and 3.5e3 at the sum's), so no default
      number moves.
    - **Below the edge it never refits** (way out (a), below); in the tail law's first pass it is off (way out (d)).
-   - **Its cost** (#810; the owner's ruling of 2026-12-22, "Not a default and should carry a warning"): each refit
-     is a fit of its own, made in each pass (twice where ``two_passes``). A box that takes in the scatter peak where
-     no scatter is held (a scan below its edge) makes its points' fits degenerate, and a short scan's fit then
-     takes up to a few hundred times as long (card s120's census); ``presets.slow_warning`` says when a preset's
-     window can bring it.
 8. **Below the edge, the cheap model** (LSS_Reader2 #810; the owner, 2026-12-22: "Those fits are only slow below the
    edge, where signal is weak? Maybe don't use that fit model there, it can't be worth it. Pre-edge is not an
    interesting place to spend resources on"; card s123 in the private trail). ``below_edge`` marks a point whose beam
@@ -104,6 +99,13 @@ with the per element and consider holding that."
      bit; with it, the law's targets move only where a point below the edge or a degenerate one was among its strong
      points.
    - Each fit's words say so, with the beam, and the series' notes count the points below.
+   - **A window that takes in the scatter peak** (its top more than ``scatter.LINE_GAP`` above the line) still costs
+     time in the fits made on the whole window: the series' fits on the sums (the line test, the start and, where
+     some points are above the edge, the shape on the sums) and each point's fit above the edge. On card s123's
+     same-load census #789's 'wide' took a median 2.1 times the default window's time per scan, and 9 to 82 times on
+     five short scans mostly or wholly below their edge (before this model, 80 to 370 times, in the guard's refits;
+     the owner's ruling of 2026-12-22 on it: "Not a default and should carry a warning"); ``presets.slow_warning``
+     says when a preset's window can bring it.
 
 The result (``ElementsFit``): ``total`` (the sum's fit per point, a ``peaks.FitResult``), ``each``
 ([element][point] ``FitResult``), ``combined`` (per point: the elements' areas added, the error in quadrature plus
@@ -4261,8 +4263,8 @@ def two_passes(options):
     """Whether ``fit_elements`` fits every point twice with these options: the law's first pass with nothing pulled
     (card s92), then the pulled pass. That needs the law target (``shape_pull_target`` 'law'), a shape parameter freed
     at each point and a pull on it (``shape_pull``); with the law target and no pull the first pass is the fit. The
-    guard on a degenerate fit (module docs, 7) acts in each pass, so where it refits, it refits twice (LSS_Reader2
-    #810; ``presets.slow_warning``)."""
+    first pass's guard is off (module docs, 7: way out (d)), and where no point is above the edge it is not made
+    (module docs, 8); the progress bar weighs it by this."""
     return bool(options.shape_pull_target == 'law' and _free_names(options) and options.shape_pull)
 
 
