@@ -520,10 +520,12 @@ class ExperimentWindow(QMainWindow):
 
     def show_about(self):
         """Help › About: the old window's box (views.helpmenu.about_text). Returns the box, shown."""
+        from PyQt5.QtCore import Qt
         from PyQt5.QtWidgets import QMessageBox
         from lss_core.resources import resource
         from views import helpmenu
         box = QMessageBox(self)
+        box.setAttribute(Qt.WA_DeleteOnClose)       # one box per opening, gone once closed
         box.setObjectName('expAboutBox')
         box.setWindowTitle('About')
         box.setText(helpmenu.about_text(resource))
