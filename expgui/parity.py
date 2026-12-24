@@ -27,8 +27,8 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
         '(a prototype first)'),
     'panes': 'gap 4g: one dock across the bottom of the window, Script, Messages and Errors side by side (#679 idea 1)',
     'errors-pane': (
-        'the Errors pane\'s error-model settings: where the layout sets its error model (one for every experiment, or '
-        'each experiment\'s own) is being decided'),
+        'the Errors pane\'s error-model settings: each experiment\'s own model, the monitor\'s share one setting for '
+        'every experiment (the owner, 2026-12-23, mockup e2)'),
     'preferences': 'the Preferences dialog',
     'tools': 'the Tools catalogue and Studies',
     'help': 'the Help menu: documentation and About',

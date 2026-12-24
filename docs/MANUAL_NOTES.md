@@ -3426,8 +3426,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   Messages and Errors show each. Messages collects what the layout says, timed; a warning (a file not opened, a
   reduction that failed, a choice not kept; a Stop is not one) opens it and lights the status bar's red dot and
   latest-warning line beside a Messages ▴ button. Script shows the recipe of the result on show, after two lines
-  that open the SPEC file, and never opens itself. Errors holds no settings yet: where the layout's error model is
-  set is being decided, and the pane says so.
+  that open the SPEC file, and never opens itself. Errors holds no settings yet: the owner chose (2026-12-23) that it
+  set the model of the experiment on show, the monitor's share shared by all; the pane says so.
 - How: `expgui/panes.py` (`PanesDock`, `StatusMessages`), `ExperimentWindow.build_panes`, `say`, `model_reduced`,
   `update_script`; `ExperimentModel.script_text` (Reflectivity's from `script_line`).
 - Caveat: the Errors pane's settings (parity gap `errors-pane`) wait for that decision.

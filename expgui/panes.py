@@ -26,9 +26,9 @@ PANES = ('script', 'messages', 'errors')
 TITLE = {'script': 'Script', 'messages': 'Messages', 'errors': 'Errors'}
 DEFAULT_HEIGHT = 140          # px: short, the window's height is for the pages (the owner: "shrink vertical extents")
 SCRIPT_NONE = '# No result on show: reduce one, and the lss_core Python that remakes it shows here.'
-ERRORS_WAITING = ('Not set here yet: where the layout\'s error model is set (one for every experiment, or each '
-                  'experiment\'s own) is being decided. Until then each page keeps its own; Reflectivity\'s is under '
-                  'Reduce & fit › Errors.')
+ERRORS_WAITING = ('Not set here yet: this column will set the error model of the experiment on show, with the '
+                  'monitor\'s share one setting for every experiment. Until then each page keeps its own; '
+                  'Reflectivity\'s is under Reduce & fit › Errors.')
 TIPS = {
     'script': ('The lss_core Python that remakes the result on show, ready to copy.', 'exp.panes.script'),
     'messages': ('What the layout said, timed, newest last; a warning opens the panes.', 'exp.panes.messages'),

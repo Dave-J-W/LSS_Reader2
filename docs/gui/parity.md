@@ -24,7 +24,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| errors-pane | 12 | the Errors pane's error-model settings: where the layout sets its error model (one for every experiment, or each experiment's own) is being decided |
+| errors-pane | 12 | the Errors pane's error-model settings: each experiment's own model, the monitor's share one setting for every experiment (the owner, 2026-12-23, mockup e2) |
 | preferences | 31 | the Preferences dialog |
 | tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |

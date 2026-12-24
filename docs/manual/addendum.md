@@ -220,7 +220,7 @@ What the layout said, each line timed, newest last: a file opened, a reduction t
 <!-- key: exp.panes.errors; controls: expPaneTitle_errors, expPaneView_errors -->
 *Experiment layout › the panes at the bottom, right*
 
-Not set here yet. Where the layout's error model is set, one model for every experiment or each experiment's own, is being decided (2026-12-23); until then each page keeps its own, Reflectivity's under Reduce & fit › Errors. It never opens itself: View › Errors.
+Not set here yet. It will set the error model of the experiment on show, with the monitor's share one setting for every experiment (the owner, 2026-12-23); until then each page keeps its own, Reflectivity's under Reduce & fit › Errors. It never opens itself: View › Errors.
 
 
 <a id="exp.panes.view-script"></a>
