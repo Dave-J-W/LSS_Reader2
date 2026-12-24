@@ -6,9 +6,10 @@ data etc, each with multiple figures and an alternative hierarchy where the main
 try both."
 
 What can be tried:
-  - **Hierarchy**, at the top: "By experiment" (main tabs Reflectivity, GID, ...; sub-tabs Raw data, Reduce & fit,
-    Dynamics & burn, Compare) or "By stage" (the other way round). The same pages fill both; switching keeps the
-    page on show.
+  - **Design A** (the owner, 2026-12-23: the Experiment layout becomes the default with design A only; By stage
+    dropped): the experiments on the main tabs (Reflectivity, GID, ...), their stages (Raw data, Reduce & fit,
+    Dynamics & burn, Compare) on the sub-tabs. ``hierarchy='stage'`` from an older caller or command line still
+    opens, as design A.
   - **The Data dock** (left): the open SPEC file's series, as ``lss_core.series`` identifies them, each under the
     experiment it is routed to (``layout.ROUTES``; a burn by its detector angle). Double-click one to go to its
     page. "Mock session" shows every experiment at once.
@@ -31,26 +32,34 @@ import logging
 import os
 import re
 
-from PyQt5.QtCore import Qt, QTimer, pyqtSlot
+from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
-from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
+from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
                              QGroupBox, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-                             QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QTreeWidget, QTreeWidgetItem,
-                             QVBoxLayout, QWidget)
+                             QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QTreeWidget,
+                             QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import layout as L
 from . import refl as R
-from .base import series_label
+from .base import series_label, set_dock_selection
 from ngui import theme
 from views import addendumtip
+from views.scanlist import ScanListPanel
 
 CELL_ROLE = Qt.UserRole + 40
+# The Data dock's selector (the owner, 2026-12-23): the old GUI's scan list by default, the series routed by
+# experiment behind a tick, kept in the preferences under SERIES_SELECTOR_PREF.
+SERIES_SELECTOR_PREF = 'expgui_series_selector'
+DOCK_MAX_SHARE = 0.4               # the Data dock widens to fit its scan lines, up to this share of the window
+DOCK_TITLE = {False: 'Data: scans, as in the old GUI', True: 'Data: series, routed by kind'}
 # A mock page's placeholder label: its control's text -> (the short tooltip, its Addendum entry); the "today:" line
 # under each label says where the function lives now. Any other placeholder takes the general entry.
+LIVE_CONTROL = {'timeline': 'Timeline: scans, results, notes, resets'}   # a live figure -> its control's label
 PLACEHOLDER_SHORT = 'A placeholder for a control this layout does not have yet.'
 PLACEHOLDER_TIPS = {
-    'Timeline: scans, results, notes, resets': ('A placeholder: today this is the Timeline tab.',
+    'Timeline: scans, results, notes, resets': ('Opened from the main window, the Timeline on the right is its '
+                                                'Timeline tab, live; opened alone, an illustration.',
                                                 'exp.session.placeholder-timeline'),
     'Every saved result, by experiment': ('A placeholder: today this is the workbook and the Compare tab.',
                                           'exp.session.placeholder-saved-results'),
@@ -148,6 +157,8 @@ class Page(QWidget):
         self.setObjectName('expPage_%s_%s' % key if key[1] else 'expPage_session')
         self.drawn = False
         self.canvases = []
+        self.live = {}              # a figure's kind -> the live widget drawn instead (the Session page's Timeline)
+        self.today = {}             # a control's label -> its "today:" line
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         left = QWidget()
@@ -155,8 +166,8 @@ class Page(QWidget):
         lv.setContentsMargins(0, 0, 0, 0)
         exp, stage = key
         title = QLabel('<b>%s</b>' % (L.EXP_NAME[exp] + ' · ' + L.STAGE_NAME[stage] if stage else 'Session'))
-        title.setToolTip(dict((e[0], e[3]) for e in L.EXPERIMENTS).get(exp, '') + ('\n' + dict(
-            (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
+        title.setToolTip(dict((e[0], e[3]) for e in L.EXPERIMENTS).get(exp, '') + (
+            '\n' + L.STAGE_TIP.get(stage, '') if stage else ''))
         lv.addWidget(title)
         if exp != 'session':
             mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (%s)</span>' % functional_names(
@@ -181,6 +192,7 @@ class Page(QWidget):
                 today = QLabel('<span style="color:%s">today: %s</span>' % (theme.MUTED, was))
                 today.setWordWrap(True)
                 today.setStyleSheet('margin-left: 10px; font-size: 90%;')
+                self.today[control] = today
                 bv.addWidget(today)
             lv.addWidget(box)
         if stage in ('raw', 'reduce', 'dynamics'):
@@ -233,6 +245,18 @@ class Page(QWidget):
             cap.setWordWrap(True)
             cap.setStyleSheet('font-weight: 600;')
             v.addWidget(cap)
+            span = 2 if (n % 2 == 1 and i == n - 1 and n > 1) else 1
+            live = self.live.get(kind)
+            if live is not None:            # the owner, 2026-12-23: the main window's Timeline, live
+                cap.setText('The session: the main window\'s Timeline, live')
+                cap.setToolTip('The main window\'s Timeline tab, drawn here too as it is drawn there: clicks, notes '
+                               'and choices act there; zoom and scroll are this page\'s own')
+                v.addWidget(live, 1)
+                if LIVE_CONTROL.get(kind) in self.today:
+                    self.today[LIVE_CONTROL[kind]].setText('<span style="color:%s">today: the panel on the right, '
+                                                           'live (the main window\'s Timeline tab)</span>' % theme.MUTED)
+                self.grid.addWidget(card, i // cols, i % cols, 1, span)
+                continue
             fig = Figure(figsize=(4, 3), layout='constrained')
             canvas = FigureCanvasQTAgg(fig)
             canvas.setObjectName('expFig_%s' % kind)
@@ -242,7 +266,6 @@ class Page(QWidget):
             with matplotlib.rc_context({'font.size': 8.5}):      # small text: four figures to a page
                 expfigures.draw(fig.add_subplot(111), kind, seed=i)
             v.addWidget(canvas, 1)
-            span = 2 if (n % 2 == 1 and i == n - 1 and n > 1) else 1
             self.grid.addWidget(card, i // cols, i % cols, 1, span)
             self.canvases.append(canvas)
         if self.provenance is not None:
@@ -251,8 +274,7 @@ class Page(QWidget):
 
 
 class ExperimentWindow(QMainWindow):
-    """The two hierarchies over one set of pages (``layout.CELLS``), the Data dock with the routed series, and
-    reduce on arrival (simulated)."""
+    """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
     def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None):
         super().__init__(parent)
@@ -289,13 +311,21 @@ class ExperimentWindow(QMainWindow):
             self.statusBar().showMessage('Not loaded, shown as mock pages: %s' % '; '.join(
                 '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()))
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
+        # the owner, 2026-12-23 ("Embed the Timeline"): opened from the main window, the Session page's first panel
+        # is that window's Timeline, live (MainWindow.timelineFollower); opened alone, the illustration stays
+        follower = getattr(parent, 'timelineFollower', None)
+        self.sessionTimeline = follower() if callable(follower) else None
+        if self.sessionTimeline is not None:
+            self.pages[('session', '')].live['timeline'] = self.sessionTimeline
+        if hasattr(self.refl, 'joinRequested'):     # a join clicked in the atlas: Patching on show at it (#882)
+            self.refl.joinRequested.connect(lambda _j: self.goto('reflectivity', 'patching'))
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
         self.build_menus()
-        self.hierarchy = None
+        self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
         self.main = None
         self.current = ('reflectivity', 'reduce')
         self.session = []           # dicts: label, scans, kind, exp, stage, status, result
@@ -304,21 +334,6 @@ class ExperimentWindow(QMainWindow):
         cv = QVBoxLayout(central)
         cv.setContentsMargins(4, 4, 4, 4)
         bar = QHBoxLayout()
-        bar.addWidget(QLabel('<b>Hierarchy:</b>'))
-        self.byExp = QRadioButton('By experiment (main tabs) › stage (sub-tabs)')
-        self.byExp.setObjectName('expHierarchyExperimentRadio')
-        addendumtip.tip(self.byExp, 'Design A: the experiments on the main tabs, Raw data, Reduce & fit, Dynamics & '
-                                    'burn and Compare inside each.', 'exp.session.hierarchy')
-        self.byStage = QRadioButton('By stage (main tabs) › experiment (sub-tabs)')
-        self.byStage.setObjectName('expHierarchyStageRadio')
-        addendumtip.tip(self.byStage, 'Design B: Raw data, Reduce & fit, Dynamics & burn and Compare on the main tabs, '
-                                      'the experiments inside each.', 'exp.session.hierarchy')
-        grp = QButtonGroup(self)
-        grp.addButton(self.byExp)
-        grp.addButton(self.byStage)
-        bar.addWidget(self.byExp)
-        bar.addWidget(self.byStage)
-        bar.addStretch(1)
         self.auto = QCheckBox('Reduce on arrival')
         self.auto.setObjectName('expAutoReduceCheckBox')
         self.auto.setChecked(True)
@@ -337,6 +352,8 @@ class ExperimentWindow(QMainWindow):
         mock.clicked.connect(lambda: self.load_session(MOCK_SESSION, 'mock session'))
         bar.addWidget(mock)
         cv.addLayout(bar)
+        import flowrow                             # wraps on a narrow window, so the Data dock can be wide (12-23)
+        flowrow.wrap_row(bar, 'expTopBar')
         self.banner = QLabel('')
         self.banner.setObjectName('expBannerLabel')
         self.banner.setStyleSheet('background:#fff7d6; border:1px solid #e6d58a; padding:3px;')
@@ -345,8 +362,19 @@ class ExperimentWindow(QMainWindow):
         self.host = QVBoxLayout()
         cv.addLayout(self.host, 1)
         self.setCentralWidget(central)
-        dock = QDockWidget('Data: series, routed by kind', self)
+        dock = QDockWidget(DOCK_TITLE[False], self)
         dock.setObjectName('expDataDock')
+        self.dataDock = dock
+        holder = QWidget()
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(0, 0, 0, 0)
+        self.seriesSelectorBox = QCheckBox('Series selector (new)')
+        self.seriesSelectorBox.setObjectName('expSeriesSelectorCheckBox')
+        addendumtip.tip(self.seriesSelectorBox, 'Show the series routed by experiment instead of the old GUI\'s scan '
+                                                'list; both choose the same scans.', 'exp.session.series-selector')
+        hv.addWidget(self.seriesSelectorBox)
+        self.scanList = ScanListPanel()
+        self.scanList.chosen.connect(self.scans_chosen)
         self.tree = QTreeWidget()
         self.tree.setObjectName('expDataTree')
         self.tree.setHeaderLabels(['Series', 'Status'])
@@ -354,8 +382,26 @@ class ExperimentWindow(QMainWindow):
         addendumtip.tip(self.tree, 'The session\'s scans as the scan identification sees them, each under the '
                                    'experiment it goes to; double-click one for its page.', 'exp.session.data-tree')
         self.tree.itemDoubleClicked.connect(self.tree_clicked)
-        dock.setWidget(self.tree)
+        self.dataStack = QStackedWidget()
+        self.dataStack.setObjectName('expDataStack')
+        self.dataStack.addWidget(self.scanList)
+        self.dataStack.addWidget(self.tree)
+        hv.addWidget(self.dataStack, 1)
+        dock.setWidget(holder)
         self.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        set_dock_selection(self.scanList.selected_scans)
+        self.dockAction = dock.toggleViewAction()
+        self.dockAction.setText('&Data dock')
+        self.dockAction.setObjectName('expDataDockAction')
+        addendumtip.tip(self.dockAction, 'Show or hide the Data dock, the one place scans are chosen.',
+                        'exp.session.data-dock-action')
+        self.viewMenu.addAction(self.dockAction)
+        self.seriesSelectorBox.setChecked(series_selector_shown())
+        self.show_selector(self.seriesSelectorBox.isChecked())
+        self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
+        for model in self.models.values():         # the scan list follows the series on show of the page on show
+            model.seriesChanged.connect(self.follow_series)
+        self.reading = None                        # the open file's lss_core.Experiment (the scan list's lines)
         self.real = False
         self.arriving = None                       # the real series being reduced on arrival: (series, model)
         self.arrivalTimer = QTimer(self)           # polls the model's worker (no event loop of its own here)
@@ -364,9 +410,7 @@ class ExperimentWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setInterval(400)
         self.timer.timeout.connect(self.advance)
-        self.byExp.toggled.connect(lambda on: on and self.set_hierarchy('experiment'))
-        self.byStage.toggled.connect(lambda on: on and self.set_hierarchy('stage'))
-        (self.byExp if hierarchy == 'experiment' else self.byStage).setChecked(True)
+        self.build_tabs()
         if spec_path:
             self.open_spec(spec_path, out_dir)
         else:
@@ -398,20 +442,10 @@ class ExperimentWindow(QMainWindow):
         q.setShortcut('Ctrl+W')
         q.triggered.connect(self.close)
         m.addAction(q)
-        from expgui import base
         v = self.menuBar().addMenu('&View')
         v.setObjectName('expViewMenu')
         v.setToolTipsVisible(True)
-        self.scanSelectorAction = QAction('Every scan in &Input', self)
-        self.scanSelectorAction.setObjectName('expScanSelectorAction')
-        self.scanSelectorAction.setCheckable(True)
-        self.scanSelectorAction.setChecked(base.scan_selector_shown())
-        addendumtip.tip(self.scanSelectorAction, 'Show the list of every scan in each Input box, to put on show scans '
-                                                 'the identification missed; GIXOS & diffuse always shows it.',
-                        'exp.session.scan-selector-action')
-        self.scanSelectorAction.toggled.connect(self.scan_selector_toggled)
-        base.selector_switch().changed.connect(self.scan_selector_followed)
-        v.addAction(self.scanSelectorAction)
+        self.viewMenu = v                          # its Data dock item is added with the dock
         import framecopy                           # #581: the same action as the main window's Tools menu
         t = self.menuBar().addMenu('&Tools')
         t.setObjectName('expToolsMenu')
@@ -426,25 +460,6 @@ class ExperimentWindow(QMainWindow):
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
-
-    # ---- View > Every scan in Input (#595) ----
-
-    @pyqtSlot(bool)
-    def scan_selector_toggled(self, on):
-        """View > Every scan in Input: every Input box shows or hides its every-scan list at once; the choice is
-        kept in the preferences."""
-        from expgui import base
-        err = base.set_scan_selector(on)
-        if err:
-            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
-
-    @pyqtSlot(bool)
-    def scan_selector_followed(self, on):
-        """Another layout window switched the list: this one's menu item follows, without switching again."""
-        if self.scanSelectorAction.isChecked() != bool(on):
-            self.scanSelectorAction.blockSignals(True)
-            self.scanSelectorAction.setChecked(bool(on))
-            self.scanSelectorAction.blockSignals(False)
 
     # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
 
@@ -562,6 +577,7 @@ class ExperimentWindow(QMainWindow):
                     log.exception('Experiment %s could not open the file', exp)
         self.spec_path, self.out_dir = path, self.refl.out_dir
         self.real = True
+        self.reading = reading
         self.load_session(series, path)
         self.simulateButton.setEnabled(False)
         self.simulateButton.setToolTip('Only in the mock session, whose results are simulated. With a real file, a '
@@ -583,6 +599,7 @@ class ExperimentWindow(QMainWindow):
                 fullest = max(model.series, key=lambda s: len(s['scans']))    # max keeps the first of a tie
                 model.select(fullest['scans'], fullest['label'])
         self.goto('reflectivity', 'reduce')
+        self.follow_series()
         for s in self.session:
             if s['exp'] in failed:
                 s['status'] = 'mock'
@@ -639,45 +656,62 @@ class ExperimentWindow(QMainWindow):
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
-    # ---- the hierarchies ----
+    # ---- the tabs: design A ----
 
-    def set_hierarchy(self, kind):
-        """Build hierarchy ``kind`` ('experiment' or 'stage') from the same pages; the page on show stays."""
-        keep = self.current
-        if self.main is not None:
-            for t in self.main.findChildren(QTabWidget) + [self.main]:
-                while t.count():
-                    t.removeTab(0)
-            for p in self.pages.values():
-                p.setParent(None)
-            self.host.removeWidget(self.main)
-            self.main.deleteLater()
-        self.hierarchy = kind
+    def dynamics_together_page(self):
+        """The Session's "Dynamics together" page, a placeholder: the owner, 2026-12-23 (#795 Q2): design A "with a
+        'Dynamics together' page in Session" for interleaved runs. It will hold one time axis for every experiment's
+        dynamics in a run that interleaves them (GID with MCA, say), as design B's Dynamics stage did."""
+        page = QWidget()
+        page.setObjectName('expDynamicsTogetherPage')
+        v = QVBoxLayout(page)
+        v.setContentsMargins(12, 12, 12, 12)
+        note = QLabel('<span style="color:%s">Not built yet. This page will show every experiment\'s dynamics of an '
+                      'interleaved run (GID with MCA, say) on one time axis.</span>' % theme.MUTED)
+        note.setObjectName('expDynamicsTogetherNote')
+        note.setWordWrap(True)
+        addendumtip.tip(note, 'Not built yet: every experiment\'s dynamics of an interleaved run on one time axis.',
+                        'exp.session.dynamics-together')
+        v.addWidget(note)
+        v.addStretch(1)
+        return page
+
+    def build_tabs(self):
+        """The Session tab (its overview, and the "Dynamics together" placeholder), then each experiment's tab with
+        its stages as sub-tabs (design A)."""
         main = QTabWidget()
         main.setObjectName('expMainTabs')
-        main.addTab(self.pages[('session', '')], 'Session')
-        main.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
-        outer, inner = (L.EXPERIMENTS, L.STAGES) if kind == 'experiment' else (L.STAGES, L.EXPERIMENTS)
-        for o in outer:
+        # the chips are drawn 12 px (theme.chip_icon): the bar's own icon size (28 px at 150 %) left each experiment's
+        # tab ~16 px of nothing, which the bold titles of the tab on show now need
+        main.setIconSize(QSize(12, 12))
+        sess = self.sessionTabs = QTabWidget()
+        sess.setObjectName('expSubTabs_session')
+        sess.setDocumentMode(True)
+        sess.addTab(self.pages[('session', '')], 'Overview')
+        sess.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
+        self.dynamicsTogether = self.dynamics_together_page()
+        sess.addTab(self.dynamicsTogether, 'Dynamics together')
+        sess.setTabToolTip(1, 'Not built yet: every experiment\'s dynamics of an interleaved run on one time axis')
+        sess.currentChanged.connect(self.tab_changed)
+        main.addTab(sess, 'Session')
+        main.setTabToolTip(0, 'The session: its overview, and the dynamics of an interleaved run together')
+        for o in L.EXPERIMENTS:
             sub = QTabWidget()
             sub.setObjectName('expSubTabs_%s' % o[0])
             sub.setDocumentMode(True)
-            for i in inner:
-                key = (o[0], i[0]) if kind == 'experiment' else (i[0], o[0])
+            for i in L.stages_of(o[0]):
+                key = (o[0], i[0])
                 sub.addTab(self.pages[key], i[1].replace('&', '&&'))
-                if kind == 'stage':
-                    sub.setTabIcon(sub.count() - 1, theme.chip_icon(L.EXP_COLOUR[i[0]]))
-                sub.setTabToolTip(sub.count() - 1, i[-1] if kind == 'experiment' else i[3])
+                sub.setTabToolTip(sub.count() - 1, i[-1])
                 sub.widget(sub.count() - 1).setProperty('cell', key)
             sub.currentChanged.connect(self.tab_changed)
             main.addTab(sub, o[1].replace('&', '&&'))
-            if kind == 'experiment':
-                main.setTabIcon(main.count() - 1, theme.chip_icon(L.EXP_COLOUR[o[0]]))
-            main.setTabToolTip(main.count() - 1, o[-1] if kind == 'stage' else o[3])
+            main.setTabIcon(main.count() - 1, theme.chip_icon(L.EXP_COLOUR[o[0]]))
+            main.setTabToolTip(main.count() - 1, o[3])
         main.currentChanged.connect(self.tab_changed)
         self.main = main
         self.host.addWidget(main)
-        self.goto(*keep)
+        self.goto(*self.current)
 
     def cell_shown(self):
         """(experiment, stage) on show, or ('session', '')."""
@@ -689,15 +723,17 @@ class ExperimentWindow(QMainWindow):
     def tab_changed(self, *_a):
         if self.main is not None:
             self.current = tuple(self.cell_shown())
+            self.follow_series()
 
     def goto(self, exp, stage):
-        """Show the page (exp, stage) in the hierarchy on show."""
+        """Show the page (exp, stage)."""
         if exp == 'session':
             self.main.setCurrentIndex(0)
+            self.sessionTabs.setCurrentIndex(0)
             self.current = ('session', '')
             return
-        o = L.EXP_IDS.index(exp) if self.hierarchy == 'experiment' else L.STAGE_IDS.index(stage)
-        i = L.STAGE_IDS.index(stage) if self.hierarchy == 'experiment' else L.EXP_IDS.index(exp)
+        o = L.EXP_IDS.index(exp)
+        i = [s[0] for s in L.stages_of(exp)].index(stage)
         self.main.setCurrentIndex(o + 1)
         self.main.widget(o + 1).setCurrentIndex(i)
         self.current = (exp, stage)
@@ -713,6 +749,7 @@ class ExperimentWindow(QMainWindow):
         self.real = real                           # before the loop: add_series sets each status by it
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
+        self.fill_scan_list(real)
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
             functional_names(self.modules).rsplit(' ', 1)[0], source))
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
@@ -868,21 +905,136 @@ class ExperimentWindow(QMainWindow):
     def tree_clicked(self, item, _col=0):
         cell = item.data(0, CELL_ROLE)
         scans = item.data(0, CELL_ROLE + 1)
-        if getattr(self, 'real', False) and scans and cell and cell[0] in self.models:
-            model = self.models[cell[0]]
-            if cell[0] == 'reflectivity' and cell[1] == 'dynamics':     # a burn: chosen on the Dynamics page
-                page = self.pages[('reflectivity', 'dynamics')]
-                k = page.combo.findData(scans[0])
-                if k >= 0:
-                    page.combo.setCurrentIndex(k)
-            elif hasattr(self.pages.get(cell), 'choose_series'):    # a burn of another experiment: on its page
-                self.pages[cell].choose_series(scans)
-            else:
-                model.select(scans, item.text(0).split(' · ')[0])
-                if model.REDUCE_ON_CHOOSE:
-                    model.reduce()
+        if scans and cell:
+            self.choose(cell, scans, item.text(0).split(' · ')[0])
         if cell:
             self.goto(*cell)
+
+    def choose(self, cell, scans, label):
+        """Put ``scans`` (named ``label``) on show on the page ``cell`` (experiment, stage), with a real file open:
+        what both Data dock selectors do. A burn is chosen on its Dynamics page; any other series is selected in its
+        experiment's model, and reduced if the model reduces on choosing."""
+        if not (getattr(self, 'real', False) and scans and cell and cell[0] in self.models):
+            return
+        model = self.models[cell[0]]
+        if cell[0] == 'reflectivity' and cell[1] == 'dynamics':     # a burn: chosen on the Dynamics page
+            page = self.pages[('reflectivity', 'dynamics')]
+            k = page.combo.findData(scans[0])
+            if k >= 0:
+                page.combo.setCurrentIndex(k)
+        elif hasattr(self.pages.get(cell), 'choose_series'):        # a burn of another experiment: on its page
+            self.pages[cell].choose_series(scans)
+        else:
+            model.select(scans, label)
+            if model.REDUCE_ON_CHOOSE:
+                model.reduce()
+
+    # ---- the Data dock's scan list, the old GUI's (the owner, 2026-12-23) ----
+
+    def fill_scan_list(self, real):
+        """The scan list's rows: with a real file, every scan of it in file order with its SPEC scan line and its
+        series (``lss_core.series``); in the mock session, the mock series' scans."""
+        if real and self.reading is not None:
+            data = self.reading._data
+            nums = [n for n in dict.fromkeys(data.get('ScanNums', [])) if n in data]
+            self.scanList.fill([(n, data[n]['ScanLine']) for n in nums], self.reading.series_info()[1])
+            self.widen_dock()
+            return
+        from types import SimpleNamespace
+        rows, groups = [], []
+        for s in self.session:
+            groups.append(SimpleNamespace(id=s['label'], kind=s['kind'], data_scans=list(s['scans']), aux=[],
+                                          scans={i + 1: n for i, n in enumerate(s['scans'])}, n=len(s['scans']),
+                                          inferred=False, status='mock'))
+            rows += [(n, '#S %d  (mock %s scan)' % (n, s['kind'])) for n in s['scans']]
+        self.scanList.fill(sorted(rows), groups)
+        self.widen_dock()
+
+    def showEvent(self, event):
+        """Shown: the Data dock widened to its lines once the window has its size (``widen_dock``; a dock
+        resized before the window is shown keeps its first width)."""
+        super().showEvent(event)
+        if not getattr(self, '_dock_widened', False):  # the first show only: a width dragged since stays
+            self._dock_widened = True
+            QTimer.singleShot(0, self.widen_dock)
+
+    def widen_dock(self):
+        """The Data dock as wide as its longest scan line, so no line is cut (the owner, 2026-12-23: "Dock only,
+        wider"), at most ``DOCK_MAX_SHARE`` of the window; it can still be dragged narrower or wider."""
+        lst = self.scanList.list
+        fm = lst.fontMetrics()
+        texts = [lst.item(k).text() for k in range(lst.count())]
+        if not texts:
+            return
+        need = max(fm.horizontalAdvance(t) for t in texts) + lst.verticalScrollBar().sizeHint().width() + 4 * \
+            lst.frameWidth() + 24
+        cap = int(DOCK_MAX_SHARE * max(self.width(), 1200))
+        self.resizeDocks([self.dataDock], [min(need, cap)], Qt.Horizontal)
+
+    def series_of(self, scans):
+        """The session's series holding most of ``scans`` (the first in file order on a tie), or None."""
+        want = set(int(n) for n in scans)
+        best, most = None, 0
+        for s in self.session:
+            k = len(want & set(s['scans']))
+            if k > most:
+                best, most = s, k
+        return best
+
+    def scans_chosen(self, scans):
+        """Scans selected in the scan list: put on show on the page of the series they belong to (its experiment
+        and stage, as routed), as a double-click on that series in the series selector does; the page is shown when
+        it is another experiment's, or a Dynamics page. Scans outside every series go to the experiment on show."""
+        scans = sorted(int(n) for n in scans)
+        s = self.series_of(scans)
+        exp = self.current[0] if self.current else 'session'
+        unrouted = exp in self.models and not getattr(self.models[exp], 'KINDS', ())
+        if s is None or unrouted:           # GIXOS has no routed series: its scans are picked here, on its page
+            if getattr(self, 'real', False) and exp in self.models:
+                self.choose((exp, 'reduce'), scans, series_label(scans))
+            else:
+                self.statusBar().showMessage('Scans %s are not part of a series; go to an experiment\'s page and '
+                                             'select them there.' % series_label(scans), 8000)
+            return
+        cell = (s['exp'], s['stage'])
+        label = s['label'] if sorted(s['scans']) == scans else series_label(scans)
+        if not self.current or self.current[0] != cell[0] or cell[1] != 'reduce':
+            self.goto(*cell)                       # first: the list then follows the page the scans go to
+        self.choose(cell, scans, label)
+
+    def follow_series(self):
+        """The scan list selects the series on show of the experiment on show (another selector, a page or a
+        run put it there), without choosing it again. A Dynamics page's burn is its page's own, not the model's
+        series on show, so there the list keeps what it has."""
+        exp, stage = self.current if getattr(self, 'current', None) else ('session', '')
+        if stage == 'dynamics':
+            return
+        model = self.models.get(exp)
+        if model is not None and model.scans and getattr(self, 'scanList', None) is not None:
+            self.scanList.show_selection(model.scans)
+
+    def show_selector(self, series):
+        """The Data dock shows the series selector (``series``) or the old GUI's scan list."""
+        self.dataStack.setCurrentWidget(self.tree if series else self.scanList)
+        self.dataDock.setWindowTitle(DOCK_TITLE[bool(series)])
+
+    @pyqtSlot(bool)
+    def series_selector_toggled(self, on):
+        """The tick beside the list: the series selector or the scan list, the choice kept in the preferences."""
+        self.show_selector(on)
+        from lss_core import preferences
+        prefs = preferences.load()
+        prefs[SERIES_SELECTOR_PREF] = bool(on)
+        err = preferences.save(prefs)
+        if err:
+            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
+
+
+def series_selector_shown():
+    """Whether the Data dock shows the series selector: the preference ``expgui_series_selector``, off by default
+    (the owner, 2026-12-23: the old sequential scan list is preferred for now)."""
+    from lss_core import preferences
+    return bool(preferences.load().get(SERIES_SELECTOR_PREF, False))
 
 
 def open_window(parent=None, spec_path=None):
@@ -903,7 +1055,8 @@ def main(argv=None):
     p.add_argument('spec', nargs='?', help='a SPEC file to open (File › Open otherwise)')
     p.add_argument('--out', help='output folder for the workbook and exports (default ~/.lss_reader/'
                                  'experiment_layout/<SPEC file>)')
-    p.add_argument('--hierarchy', choices=('experiment', 'stage'), default='experiment')
+    p.add_argument('--hierarchy', choices=('experiment', 'stage'), default='experiment',
+                   help='kept so older command lines still run; either opens design A (By stage was dropped)')
     a = p.parse_args(argv[1:])
     os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
     app = QApplication.instance() or QApplication(argv[:1])

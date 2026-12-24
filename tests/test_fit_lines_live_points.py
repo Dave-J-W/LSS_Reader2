@@ -144,10 +144,27 @@ def test_a_live_point_pickles_with_its_fits(tmp_path):
     assert sorted(again.results) == sorted(lp.results) and again.fit.peaks[0].area == lp.fit.peaks[0].area
 
 
-def test_the_recommended_fit_gets_no_live_and_no_pileup(tmp_path):
-    """(d), waiting on its ruling: the method chosen from the conditions stays as today, nothing live."""
-    p, spectra, eo, _pars = _plan(tmp_path, 'two-models', True)
+def test_the_recommended_fit_is_live_with_the_pileup_and_its_numbers_do_not_depend_on_it(tmp_path):
+    """(d), the owner's m743d (2026-12-20; #743 (d)): the method chosen from the conditions is drawn live too, each
+    method tried announced, and its points corrected with the plan's pile-up as the landing corrects them. This test
+    held the opposite until (d) was built (nothing live, no pile-up passed). The result is the same to the bit with
+    and without live, and the last method's points are the landed rows' intensities to the bit (their errors are
+    the method's error scale times at the landing)."""
+    p, spectra, eo, pars = _plan(tmp_path, 'two-models', True)
     rec = dataclasses.replace(p, recommended=True)
     kw = rec.engine_kwargs(live=True, spectra=spectra, element_options=eo)
-    assert kw['live'] is False and 'pileup' not in kw
+    assert kw['live'] is True and kw['pileup'] is rec.pileup and kw['recommend'] is True
     assert 'pileup' not in p.engine_kwargs(live=False)
+    both, partials = _in_thread(rec.job(), (rec.data, rec.options), kw)
+    plain = rec.job()(pg.Progress(), rec.data, rec.options,
+                      **rec.engine_kwargs(live=False, spectra=spectra, element_options=eo))
+    frames = list(range(len(pars)))
+    out = np.asarray(fitlines.outcome(rec, both, frames, pars, [1]).rows, float)
+    want = np.asarray(fitlines.outcome(rec, plain, frames, pars, [1]).rows, float)
+    assert np.array_equal(out, want, equal_nan=True)             # the result does not depend on live
+    tries = [i for i, item in enumerate(partials) if item[0] == 'method']
+    assert tries and tries[0] == 0 and [partials[i][1] for i in tries] == list(range(1, len(tries) + 1))
+    last = _points(partials[tries[-1]:])
+    assert sorted(last) == frames
+    for k in frames:
+        assert last[k].stage == 'sum' and last[k].sum[0] == out[k][3], k

@@ -103,8 +103,8 @@ The badges at the right of the status bar: error model, monitor normalisation an
 
 <a id="main.whole-series"></a>
 ### Whole series
-<!-- key: main.whole-series; controls: seriesWholeCheckBox -->
-*Main window › left panel, beside the Series list*
+<!-- key: main.whole-series; controls: seriesWholeCheckBox, expWholeSeriesCheckBox -->
+*Main window › left panel, beside the Series list; Experiment layout › the Data dock's scan list*
 
 On (default): clicking a scan that belongs to a series selects all the data scans of that series (Ctrl-click still removes one; alignment scans are selected alone). Off: scans are selected one by one, as before. Typed scan numbers are never expanded.
 
@@ -155,7 +155,28 @@ A label standing for a control of the planned layout (docs/gui/experiment_layout
 <!-- key: exp.session.data-tree; controls: expDataTree -->
 *Experiment layout › the Data dock, left of the pages*
 
-The scans of the session as the scan identification sees them (lss_core.series), each under the experiment it goes to. Double-click: its page. Status: new, queued, reducing, reduced (result and version), failed (the reason in its tooltip), mock (its experiment has no model: a mock page, nothing is reduced).
+The scans of the session as the scan identification sees them (lss_core.series), each under the experiment it goes to. Double-click: its page. Status: new, queued, reducing, reduced (result and version), failed (the reason in its tooltip), mock (its experiment has no model: a mock page, nothing is reduced). Shown when [Series selector (new)](#exp.session.series-selector) is ticked; else the Data dock shows [the scan list](#exp.session.scan-list).
+
+<a id="exp.session.scan-list"></a>
+### Scans, as in the old GUI
+<!-- key: exp.session.scan-list; controls: expScanListWidget -->
+*Experiment layout › the Data dock, left of the pages (its default)*
+
+The scans of the SPEC file in file order, one row each with its SPEC scan line, as in the old GUI's scan list (the owner, 2026-12-23: the old sequential list is preferred for now). Each row's tooltip names its series and its role in it, and a faint tint gives the series' kind. Select scans (click, Shift, Ctrl) and, a moment later, they are put on show on the page of the series they belong to, as a double-click on that series in the series selector does: the page is shown when it is another experiment's or a Dynamics page. Scans outside every series go to the experiment on show. With Whole series ticked, clicking a scan selects all the data scans of its series (the same tick and preference as the old GUI's). The list follows the series on show of the page on show. It is the one place scans are chosen: the pages have no Input box (the owner, 2026-12-23: "Dock only, wider"), and the dock opens as wide as its longest scan line, so no line is cut. On GIXOS & diffuse, which has no routed series, the scans selected go to GIXOS whatever series they belong to.
+
+<a id="exp.session.data-dock-action"></a>
+### Data dock (View menu)
+<!-- key: exp.session.data-dock-action; controls: expDataDockAction -->
+*Experiment layout › View menu*
+
+Show or hide the Data dock, the scan list where scans are chosen for every page. Hidden, the pages keep what is on show.
+
+<a id="exp.session.series-selector"></a>
+### Series selector (new)
+<!-- key: exp.session.series-selector; controls: expSeriesSelectorCheckBox -->
+*Experiment layout › the Data dock, above the list*
+
+Ticked: the Data dock shows [the series, routed by kind](#exp.session.data-tree) instead of the old GUI's scan list. Both choose the same scans. Off by default; kept between sessions.
 
 <a id="exp.session.placeholder-saved-results"></a>
 ### Every saved result, by experiment
@@ -164,22 +185,6 @@ The scans of the session as the scan identification sees them (lss_core.series),
 
 A placeholder for a control of the planned Session page. Today: Workbook, Compare tab. Prototype: a placeholder for the control.
 
-<a id="exp.session.scan-selector-action"></a>
-### Every scan in Input (View menu)
-<!-- key: exp.session.scan-selector-action; controls: expScanSelectorAction -->
-*Experiment layout › View menu*
-
-Show the list of every scan of the file, with Use selected, in each experiment's Input box, to put on show scans the identification missed or split. Off by default; kept between sessions. GIXOS & diffuse shows it always: its scans are chosen there. The list is [Every scan of the file](#exp.scan-selector).
-
-<a id="exp.scan-selector"></a>
-### Every scan of the file (Input list)
-<!-- key: exp.scan-selector; controls: alignScanSelector, fluoScanSelector, gidScanSelector, gisaxsScanSelector, gixosScanSelector -->
-*Experiment layout › each experiment's Input box, under Scans (shown by View › Every scan in Input)*
-
-Every scan of the open SPEC file, whatever the identification made of it: select one or several (Ctrl, Shift) and press Use selected to put them on show on every page of the experiment. A row's tooltip holds its whole command.
-
-GIXOS & diffuse: the list is always shown, whatever View › Every scan in Input says, because GIXOS has no routed series: select the sample scans and press Use selected (Scans), or the background scans and press Use selected as background (Background).
-
 <a id="exp.session.placeholder-export-all"></a>
 ### File > Export all…
 <!-- key: exp.session.placeholder-export-all; controls: -->
@@ -187,19 +192,19 @@ GIXOS & diffuse: the list is always shown, whatever View › Every scan in Input
 
 A placeholder for a control of the planned Session page. Today: File menu (#287). Prototype: a placeholder for the control.
 
-<a id="exp.session.hierarchy"></a>
-### Hierarchy: by experiment or by stage
-<!-- key: exp.session.hierarchy; controls: expHierarchyExperimentRadio, expHierarchyStageRadio -->
-*Experiment layout › the bar above the pages, left*
-
-Design A, "By experiment": Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam on the main tabs; Raw data, Reduce & fit, Dynamics & burn, Compare inside each. Design B, "By stage": Raw data, Reduce & fit, Dynamics & burn, Compare on the main tabs; the experiments inside each. The same pages fill both; switching keeps the page on show. The owner (2026-12-01) asked to see and try both.
-
 <a id="exp.session.placeholder-reduce-new"></a>
 ### Reduce new data automatically
 <!-- key: exp.session.placeholder-reduce-new; controls: -->
 *Experiment layout › Session page › Reduce on arrival*
 
 A placeholder for a control of the planned Session page. Today: Live updates (#145), extended. Prototype: a placeholder for the control.
+
+<a id="exp.session.dynamics-together"></a>
+### Dynamics together (Session)
+<!-- key: exp.session.dynamics-together; controls: expDynamicsTogetherNote -->
+*Experiment layout › Session › Dynamics together*
+
+Not built yet. The owner, 2026-12-23 (#795, Q2): design A "with a 'Dynamics together' page in Session". It will show every experiment's dynamics of an interleaved run (GID with MCA, say) on one time axis, as design B's Dynamics stage did; each experiment's own Dynamics & burn page stays where it is.
 
 <a id="exp.session.auto-reduce"></a>
 ### Reduce on arrival
@@ -215,15 +220,6 @@ Every new series is reduced by its experiment's pipeline as soon as its data are
 
 A placeholder for a control of the planned Session page. Today: Live remakes. Prototype: a placeholder for the control.
 
-<a id="exp.series"></a>
-### Series (Experiment layout Input)
-<!-- key: exp.series; controls: alignSeriesComboBox_alignment, fluoSeriesComboBox_xfntr, gidSeriesComboBox_gid, gisaxsSeriesComboBox_gisaxs, gixosSeriesComboBox, reflSeriesComboBox_reflectivity -->
-*Experiment layout › each experiment's Input box, the Series row*
-
-The series of this experiment in the open SPEC file, as the scan identification (lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts it on show on every page of the experiment. The main window's twin is [Series](#main.series).
-
-Alignment & beam: the alignment and direct-beam series; most alignment scans belong to none, so pick them in the list below ([Every scan of the file](#exp.scan-selector)). GID: the Det_Th scans at one or more Qz levels; burns are on Dynamics. Fluorescence: the XFNTR, energy-scan and fluorescence burn series, then the runs of consecutive MCA scans no series took (most XFNTR runs: one getandsave_mca scan per Qz); a series of energy scans only is reduced as EXAFS.
-
 <a id="exp.session.placeholder-text-files"></a>
 ### Text files from disk: 1-D plots, 2-D maps
 <!-- key: exp.session.placeholder-text-files; controls: -->
@@ -236,14 +232,14 @@ A placeholder for a control of the planned Session page. Today: Plot and 2D_Plot
 <!-- key: exp.session.placeholder-timeline; controls: -->
 *Experiment layout › Session page › Session*
 
-A placeholder for a control of the planned Session page. Today: Timeline tab (F83). Prototype: a placeholder for the control.
+Opened from the main window (View › Experiment layouts (prototype)…), the Session page's first panel is that window's Timeline tab, drawn live: what the Timeline tab draws, it draws; a click on a scan, a "new sample?" answer, a note, a dragged range, Dose and Environment act in the main window as on the Timeline tab; zoom and scroll are the page's own. Opened alone, the panel is an illustration (owner, 2026-12-23).
 
 <a id="exp.background"></a>
-### Background (Experiment layout Input)
+### Background (Experiment layout)
 <!-- key: exp.background; controls: gisaxsBackgroundLineEdit, gixosBackgroundLineEdit; also: 7 -->
-*Experiment layout › GISAXS and GIXOS & diffuse, the Input box, the Background row*
+*Experiment layout › GISAXS and GIXOS & diffuse, the Background box*
 
-The background scans (taken with the sample lowered, say), whose frames are averaged into one background image and subtracted. Filled by Use selected as background, or typed ("12, 13") and Return. Empty: no background, nothing subtracted (the saved recipe records background=None).
+The background scans (taken with the sample lowered, say), whose frames are averaged into one background image and subtracted. Filled by Use the dock's selection (the scans selected in the Data dock), or typed ("12, 13") and Return. Empty: no background, nothing subtracted (the saved recipe records background=None).
 
 ## 2. SPEC scan plots and alignment
 <!-- section: 2; manual: 03_specplot.md -->
@@ -1291,7 +1287,7 @@ In the Experiment layout (Reflectivity › Reduce & fit, under the atlas) the li
 
 <a id="ref.qoff-mode"></a>
 ### Qoff set by (way)
-<!-- key: ref.qoff-mode; controls: refQoffModeComboBox -->
+<!-- key: ref.qoff-mode; controls: refQoffModeComboBox, refQoffLineEdit -->
 *Main window › Reflectivity tab, right of Qoff*
 
 How Qoff is set by itself, for every Ref Patch result and again whenever Qc changes (owner, 2026-12-03, #429; 2026-12-21, #864: "get q offset as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things without user input"). Picking a way sets Qoff at once, over a typed value; the Propose button this box replaced went in #864, since the box holds the other ways.
@@ -1377,7 +1373,7 @@ In the Experiment layout each result is also saved by itself when made; a Save a
 
 <a id="ref.subphase"></a>
 ### Subphase
-<!-- key: ref.subphase; controls: refQcSubphaseToolButton -->
+<!-- key: ref.subphase; controls: refQcSubphaseToolButton, refQcLineEdit -->
 *Main window › Reflectivity tab, right of Qc*
 
 Set Qc from the subphase: its tabulated density gives the electron density and so Qc = 4 sqrt(pi r_e rho_e) (lss_core.fresnel). Set Qc first: a wrong Qc moves Qoff one for one. The densities are from memory (each entry says its source). The menu offers [water](#ref.subphase-water), [D2O](#ref.subphase-d2o), [NaCl 1 %](#ref.subphase-nacl-1), [3 %](#ref.subphase-nacl-3), [6 %](#ref.subphase-nacl-6) and [10 %](#ref.subphase-nacl-10), [KCl 7 %](#ref.subphase-kcl-7), [CaCl2 5 %](#ref.subphase-cacl2-5) and [10 %](#ref.subphase-cacl2-10), and "From an electron density..." for a value of your own. The Qc field changes only when one is picked; Qoff and the Qz resolution are then fitted again at the new Qc by themselves ([Qoff set by](#ref.qoff-mode)).
@@ -1498,11 +1494,11 @@ How each point's error is drawn: 1σ bars of the total (default) or of the measu
 The ROI box, horizontal and vertical pixels ("H,V"), as the Reflectivity tab's Slit(H,V); the reader sums slit − 2 (PHYSICS_ISSUES P12). On the Pilatus 1M the box turns with the frame (#238).
 
 <a id="exp.ref.join-table"></a>
-### The join table
-<!-- key: exp.ref.join-table; controls: reflJoinTableWidget -->
-*Experiment layout › Reflectivity › Reduce & fit, under the atlas*
+### The joins and their points (Patching)
+<!-- key: exp.ref.join-table; controls: reflJoinTree -->
+*Experiment layout › Reflectivity › Patching › Numbers*
 
-Every join of the patch, checked (Experiment.join_checks, the reader's join checks): the factor scan b is multiplied by and its error; against the calibrated foils where the absorbers differ (the step in % and its pull z); the flags (slit blades moved, Monc/Monp jump, a slope change, P29). Select a row for its close-up.
+One table of every point of every join of the patch, each join's overlap points under its row (the owner, 2026-12-23, #882: "only one selector list", then "numeric details on every single point are in a subtab in a nice table"). The sub-tab Figures beside it holds the two figures, large: the patched curve, where the join on show is banded blue and labelled with its scans, the scale on scan b and its own factor, an accepted join is banded green with a ✓ over it, each scan's stretch is drawn in its colour, and a click on a band or its number goes to that join; and the join on show's close-up with a box of its numbers: the join and its overlap, its own factor, the scale on scan b and where it came from, the joint fit (order, window, χ² p), a possible damage, the flags and the foils' step (the owner, 2026-12-23: "remove redundant titling of which join it is, you can let the annotation on graph carry the purpose": no heading line names the join). Above the sub-tabs a slim strip holds the patch method, the between-scan tick, Reduce as settings change, Reduce and Save, with the summary under them (m882v a1); the step marker (1 ✓ · 2 · 3) sits beside the sub-tabs. A join's row says its scans, its overlap, its factor (this join alone: how much scan b is scaled at this join, from the reader's join checks), its step against the calibrated foils where the absorbers differ (in % and its pull z), and its flags (slit blades moved, Monc/Monp jump, a slope change, P29). The join on show is highlighted and opened: untick a point to leave it out, choose the scale on scan b below (all joins up to this one: as reduced, the joint fit alone, the foils' ratio), and Apply or Next. A join turns green once accepted (Apply, or Next past it). Click another join to go to it; a change not applied is applied first. A point can also be left out or put back by a click on the close-up, where a left-out point stays as a hollow, faded ghost. The column "in the fit" says ✓ where the joint fit used the point, "left out (on Apply)" where it is unticked but not yet applied, and ✗ where an applied drop took it out (Restore this join's drops brings it back). R and σ of scan b are listed × the scale on it, on scan a's scale as the close-up draws them; the value as measured is in the cell's tooltip.
 
 <a id="exp.ref.roi-title"></a>
 ### The point's frame
@@ -3845,7 +3841,7 @@ The workbook's saved items of the page's kind (lss_core.compare.entries), in the
 Alignment & beam: the "scan" items, made here or with the SpecPlot's Save; an sh scan is never overlaid on a slit scan by itself. GID: the "gid cut" items. The kinds of the other pages are named on them.
 
 <a id="exp.compare-card"></a>
-### The ticked curves overlaid, and their ratio to the first
+### Overlay and ratio (Compare)
 <!-- key: exp.compare-card; controls: alignCompareCard, fluoCompareCard, gidCompareCard, gisaxsCompareCard, gixosCompareCard -->
 *Experiment layout › each experiment's Compare page, the top figure*
 

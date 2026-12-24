@@ -367,13 +367,12 @@ def test_the_absorber_ratio_is_the_core_fit_of_the_column_on_show(qapp, recorder
 # ---------------------------------------------------------------- the pages in the window
 
 @needs_nx
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_every_page_builds_and_draws(qapp, recorder, tmp_path):
     from expgui import window as W
     assert W.EXPERIMENT_MODULES['alignment'] == 'expgui.align'
     spec = str(tmp_path / '20260923')
     shutil.copy(NX, spec)                             # never read sample_data in place from a window (rule 7)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         assert W.functional_names(w.modules) == ('Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS and '
                                                  'Alignment & beam are')
@@ -383,21 +382,18 @@ def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_pat
         # GID detector scans and the burns not; the window put the fullest (the first) on show
         assert [s['label'] for s in m.series] == ['S# %d · sh' % n for n in SH_SCANS]
         assert m.scans == [SH_SCANS[0]]
-        assert w.pages[('alignment', 'raw')].series.combo.count() == len(SH_SCANS)
         for st, cls in A.PAGES.items():
             assert isinstance(w.pages[('alignment', st)], cls)
             assert w.pages[('alignment', st)].objectName() == 'align%sPage' % st.capitalize()
-        # the scans picked in the selector, put on show from the Raw page
+        # the scans picked in the Data dock (the one selector since the owner's "Dock only, wider"), on the Raw page
         w.goto('alignment', 'raw')
         qapp.processEvents()
         raw = w.pages[('alignment', 'raw')]
-        w.scanSelectorAction.setChecked(True)                         # the list on (View > Every scan in Input, #595)
-        sel = raw.series.scanList
-        assert sel.isVisibleTo(raw.series)
-        for k in range(sel.count()):
-            sel.item(k).setSelected(int(sel.item(k).data(256)) in SH_SCANS)    # Qt.UserRole
-        raw.series.useButton.click()
+        w.scanList.show_selection(SH_SCANS)
+        assert w.scanList.selected_scans() == SH_SCANS
+        w.scans_chosen(w.scanList.selected_scans())                    # what the list sends once the selection settles
         _settle(qapp, m)
+        assert w.cell_shown()[0] == 'alignment'
         assert m.scans == SH_SCANS and m.result is not None and m.last_saved
         ax = raw.fig.axes[0]
         assert len(ax.containers) == len(SH_SCANS)                    # one error bar set per scan
@@ -541,8 +537,7 @@ def test_a_file_without_scans_opens_every_alignment_page_empty(qapp, recorder, t
             assert w.pages[('alignment', st)].isVisible()
         raw, red = w.pages[('alignment', 'raw')], w.pages[('alignment', 'reduce')]
         assert raw.status.text().startswith('Choose scans') and red.status.text().startswith('Choose scans')
-        assert raw.series.combo.itemText(0) == 'none in this file' and raw.series.scanList.count() == 0
-        assert not raw.series.useButton.isEnabled() and not red.saveButton.isEnabled()
+        assert not red.saveButton.isEnabled()
         assert w.pages[('alignment', 'compare')].status.text().startswith('Nothing saved yet')
         dyn = w.pages[('alignment', 'dynamics')]
         dyn.runButton.click()

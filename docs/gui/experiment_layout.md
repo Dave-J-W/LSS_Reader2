@@ -10,8 +10,9 @@ the scan identification to steer users to the correct reduction pipeline automat
 reduction as soon as the data is available."
 
 **Try it:** View › **Experiment layouts (prototype)…** in the reader. It opens on the SPEC file that is open; with
-none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]
-[--hierarchy stage]`, and File › Open (Ctrl+O) another file.
+none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]`, and
+File › Open (Ctrl+O) another file. (`--hierarchy stage` is still accepted from older command lines and opens design
+A.)
 - **Alignment & beam is functional too** (#399, the owner, 2026-12-10: every experiment functional, Alignment
   first; "numbers only, no pass or fail"). Its four pages (`expgui/align.py`, over `lss_core`) take any scan of the
   file from the Input list: the SpecPlot's curve and scan-shape fit, the half-cut and beam size, g_l2, g_l3 and the
@@ -38,16 +39,22 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
   error). See `docs/notes/2026-12-15-expgui-gisaxs.md`. No experiment is mock now.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
-  another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
+  another series in the Data dock, the one selector (owner, 2026-12-23). Every change of a setting reduces again
+  after a short pause.
   Each result is saved by itself in `<SPEC file>_reader.xlsx` in the output folder (default
   `~/.lss_reader/experiment_layout/<SPEC file>/`, never beside the data). Export writes `_ref.txt`, `_rrf.txt`
-  and their covariance sidecars. Its four pages:
+  and their covariance sidecars. Its five pages:
   - Raw: a frame movie with the ROI boxes, the counts against Qz, Monc and the absorber;
-  - Reduce & fit: R, R/RF, the join factors against the calibrated foils, and the joins with a close-up;
+  - Patching (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error, the
+    patched curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens the
+    join's dialog), and the join factors against the calibrated foils;
+  - Reduce & fit: the ROI and the corrections, and the atlas: R or R/RF with everything that goes into it. Input
+    and the Result box (Reduce as settings change, Reduce, Save) sit on Patching too, kept in step;
   - Dynamics: a burn test of the file's reflectivity-geometry burns;
   - Compare: every reflectivity saved in the workbook.
 - **Reduce on arrival** for a real file is being built by another session. Its hook is `ReflModel.reduce_series`.
-- **Switch designs:** the "Hierarchy" radio buttons at the top. The page on show stays.
+- **One design:** design A, the experiments on the main tabs, with a "Dynamics together" page in Session (the
+  owner, 2026-12-23, #795 Q2; a placeholder for now). By stage was dropped; the Hierarchy radio buttons went with it.
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare tab (mock session: simulated only).
@@ -81,7 +88,8 @@ experiment, but every experiment needs them first.
 - **Compare:** the saved results of the workbook (auto-listed as they are saved), then Sources and Display.
 
 **Session** (first tab, the same in both designs):
-- the timeline (today's Timeline tab), one lane per experiment;
+- the timeline (today's Timeline tab), one lane per experiment; since 2026-12-23 the prototype shows the main
+  window's Timeline here, live (opened from the main window);
 - every saved result, by experiment;
 - text files from disk (today's Plot and 2D_Plot tabs);
 - File › Export all;
@@ -97,7 +105,8 @@ hierarchies are built from it, so moving a function is one line.
 ![Design A, Reflectivity › Reduce & fit](experiment_layout/screens/A_reflectivity_reduce.png)
 
 Main tabs: Session · Reflectivity · GID · Fluorescence · GIXOS & diffuse · GISAXS · Alignment & beam. Inside each:
-Raw data · Reduce & fit · Dynamics & burn · Compare.
+Raw data · Reduce & fit · Dynamics & burn · Compare. Reflectivity has Patching between Raw data and Reduce & fit
+(#882).
 
 - **For:**
   - One experiment is one place. Its settings (the ROI, the patch method, the fit options) are set once and used by
@@ -111,7 +120,9 @@ Raw data · Reduce & fit · Dynamics & burn · Compare.
   - Comparing the same stage across experiments takes two clicks per experiment. That matters for an interleaved
     GID and MCA dynamics run, which today's Dynamics tab shows on one time axis.
 
-### Design B: stages on the main tabs, experiments inside
+### Design B: stages on the main tabs, experiments inside (dropped 2026-12-23)
+
+The owner, 2026-12-23: design A only. What follows is kept as the record of what was tried.
 
 ![Design B, Dynamics & burn › GID](experiment_layout/screens/B_dynamics_gid.png)
 
@@ -162,9 +173,17 @@ The shared controls stay out of the tabs:
 - **The Messages, Script and Errors panes** stay under the tabs.
 - **Plot options** stay per page.
 
-The control-by-control placement comes next (phase 3, below). ngui's table already places every one of today's
-inventoried controls (about 400) in a new home; that table is rearranged into the cells, with its test that nothing
-is dropped.
+The control-by-control placement is the parity table, `expgui/parity.py` (2026-12-23), written out as
+[parity.md](parity.md). The owner decided that day that the layout becomes the default window once the old
+window's functions are hosted in it. The table gives each of the 628 inventoried controls that the inventory has
+not removed one status:
+- hosted, with the layout widgets that do its job;
+- a gap, with the piece of work that brings it in;
+- a write-out moving to File › Export…;
+- or old-GUI only.
+
+`tests/test_expgui_parity.py` fails on a control with no row, on a hosted widget that is gone, and on a write-out
+left on a layout page.
 
 ## 4. Steering scans to their pipeline
 
@@ -273,7 +292,8 @@ the owner does not want run unasked is switched off per kind in the Session tab.
 
 ## 8. Questions for the owner
 
-1. **G1:** design A, design B, or A with "Dynamics together" in Session?
+1. **G1:** design A, design B, or A with "Dynamics together" in Session? *Answered 2026-12-23 (#795 Q2): design A,
+   with a "Dynamics together" page in Session; design B dropped.*
 2. **G2:** is Alignment & beam right as a sixth column, or should it fold into Session?
 3. **G3:** how are GIXOS and diffuse scans recognised in a SPEC file: the macro, a tag, the geometry?
 4. **G4:** which pipelines run on arrival by default? All five? Saved automatically, as reductions are today?

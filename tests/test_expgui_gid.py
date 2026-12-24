@@ -251,12 +251,11 @@ def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, mo
     assert recorder.exceptions == []
 
 
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_every_gid_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_every_gid_page(qapp, recorder, tmp_path):
     from expgui import window as W
     assert W.EXPERIMENT_MODULES['gid'] == 'expgui.gid'
     spec, scans = _set(tmp_path)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         assert 'GID' in W.functional_names(w.modules)
         m = w.models['gid']

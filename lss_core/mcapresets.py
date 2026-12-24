@@ -13,8 +13,8 @@ the fit before #632's ladder, rung 1; ``DEFAULT``, 'tail-scatter', is the reader
 old sum fit, so the default preset changes no output number.
 
 From fitcore: the schema and its names, the built-ins with their labels and tips, the components, ``validate`` and
-the fits' options (``fitcore.presets.to_options``, which ``mcaelements_fit.fit_elements`` calls on each scan). The
-reader's own: the user-preset store, ``from_legacy`` (the options kept before presets), ``same``, ``label``,
+the fits' options (``fitcore.presets.to_options``, which ``mcaelements_fit.fit_elements`` calls on each scan), and
+``slow_warning`` (#810: the words where a preset's window can make the fit very slow, else None). The reader's own: the user-preset store, ``from_legacy`` (the options kept before presets), ``same``, ``label``,
 ``summary``, ``from_json``'s contract (it raises on text that is not a preset) and ``support``.
 
 ``support(preset)`` says, for each component, whether the reader can give fitcore what it needs from the preset alone
@@ -54,6 +54,9 @@ COMPONENTS = _fp.COMPONENTS
 DETECTORS = _fp.DETECTORS
 DEFAULT = _fp.DEFAULT
 TODAY = _fp.TODAY
+# #810 (the owner's ruling of 2026-12-22): the words where a preset's window can make the fit very slow, else None;
+# the Fit setup's warning, its tooltip and the run's log line quote them
+slow_warning = _fp.slow_warning
 _LABELS = _fp.LABELS
 
 # the one part of a preset the reader cannot fit from the preset alone (support)
