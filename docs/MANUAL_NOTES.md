@@ -3522,3 +3522,13 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   PILATUS3 reading from the preferences; opened from the old GUI it shares that window's. The parity table's gap
   `preferences` is gone: its greyed rows are gap `prefs-follow`, and the four MCA fit rows the dialog lost in #738
   are gap `mca-fit-options`.
+
+## Experiment layout: the Tools menu moved in (2026-12-24)
+- What it does: the Tools gap of the parity table. The layout's Tools menu is the old window's: All tools… (the
+  catalogue), Studies…, the category submenus, then Compress frames to a copy… as before. A tool sees the SPEC file
+  open in the layout and opens files in it; its messages go to the Messages pane.
+- How: `ExperimentWindow.build_menus` calls `lss_toolbox.menu.install` as `MainWindow.initToolsMenu` does.
+  `install` takes an optional `choose(path)`: the layout keeps the Studies window's chosen clone through
+  `expgui.prefs.keep`, so the old window, when it is the parent, keeps it at its next save.
+- Caveat: the parity rows of the classic GID map's Form Factor overlay (`pdformfac`) were filed under Tools; they
+  are gap `gid-classic` now and come with the map (#884).

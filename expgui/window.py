@@ -471,9 +471,16 @@ class ExperimentWindow(QMainWindow):
         v.setToolTipsVisible(True)
         self.viewMenu = v                          # its Data dock item is added with the dock
         import framecopy                           # #581: the same action as the main window's Tools menu
-        t = self.menuBar().addMenu('&Tools')
+        from lss_toolbox import menu as toolsmenu, studies
+        from . import prefs as layout_prefs
+        # the Tools gap (2026-12-24): the old window's Tools menu moved in, the catalogue and Studies, then Compress
+        t = toolsmenu.install(self, spec_file=lambda: self.spec_path, open_spec=self.open_spec,
+                              notify=lambda text: self.say(text),
+                              choose=lambda path: layout_prefs.keep(self, studies.PREF, path))
+        t.setTitle('&Tools')
         t.setObjectName('expToolsMenu')
-        t.setToolTipsVisible(True)
+        self.toolsMenu = t
+        t.addSeparator()
         self.compressAction = framecopy.make_action(self, self.compress_frames)
         t.addAction(self.compressAction)
         h = self.menuBar().addMenu('&Help')

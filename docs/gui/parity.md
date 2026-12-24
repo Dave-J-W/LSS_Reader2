@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 224 |
-| gap | 389 |
+| hosted | 226 |
+| gap | 387 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -25,12 +25,11 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
 | prefs-follow | 14 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
-| tools | 10 | the Tools catalogue and Studies |
 | help | 2 | the Help menu: documentation and About |
 | normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
-| gid-classic | 37 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
+| gid-classic | 45 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
 | plot-options | 103 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
 | movie | 1 | the frame movie's loop tick |
 | peak-fit | 36 | the peak fit panel, its limits and its options |
@@ -222,14 +221,14 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `gidWorksheetPatchPushButton` | Patch | GID patching worksheet | hosted | `gidReduceReducePushButton` — the Reduce button of GID > Reduce |
 | `gidDefaultsPushButton` | Defaults | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
 | `gidClosePushButton` | Close | GID patching worksheet | old GUI only | closes the worksheet window; the layout has no such window |
-| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
+| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
+| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — the classic GID map's Form Factor overlay; it comes with the map |
 | `pdgioxs` | Dialog | Dialog (GIOXS) | hosted | `gixosReducePage` — GIXOS > Reduce & fit makes the same profiles |
 | `pdgioxs.frameLineEdit` | ave frames | Dialog (GIOXS) | hosted | `gixosReduceAveFrameLineEdit` — Average frames box |
 | `pdgioxs.pointLineEdit` | ave points | Dialog (GIOXS) | hosted | `gixosReduceAvePointSpinBox` — Average points box |
@@ -507,8 +506,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `actionG_l2` | g_l2 | Menu bar > Calculations | hosted | `alignG_l2Button` — g_l2 button of Alignment > Reduce & fit |
 | `actionG_l3` | g_l3 | Menu bar > Calculations | hosted | `alignG_l3Button` — g_l3 button of Alignment > Reduce & fit |
 | `actionAbs_ratio` | abs ratio | Menu bar > Calculations | hosted | `alignAbsorberButton` — Absorber ratio button of Alignment > Reduce & fit |
-| `menuTools` | Tools | Menu bar | gap | tools — the Tools menu only holds Compress frames |
-| `actionToolsWindow` | All tools… | Menu bar > Tools | gap | tools — no Tools catalogue |
+| `menuTools` | Tools | Menu bar | hosted | `expToolsMenu` — the layout's Tools menu: the catalogue, Studies and Compress frames |
+| `actionToolsWindow` | All tools… | Menu bar > Tools | hosted | `actionToolsWindow` — Tools › All tools… of the layout |
 | `menuHelp` | Help | Menu bar | hosted | `expHelpMenu` — the layout has its own Help menu |
 | `actionDocumentation` | Documentation | Menu bar > Help | gap | help — Help holds only the Addendum, no Documentation |
 | `actionAbout` | About | Menu bar > Help | gap | help — no About |
