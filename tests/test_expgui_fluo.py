@@ -231,12 +231,11 @@ def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, mo
     assert recorder.exceptions == []
 
 
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_the_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_the_raw_page(qapp, recorder, tmp_path):
     from expgui import window as W
     assert W.EXPERIMENT_MODULES['fluorescence'] == 'expgui.fluo'
     spec = _xf(tmp_path)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         assert 'Fluorescence' in W.functional_names(w.modules)
         m = w.models['fluorescence']
@@ -275,11 +274,10 @@ def _reduce_page(qapp, w, m, scans, rng):
     return page
 
 
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_reduce_page_fits_lines_draws_its_checks_saves_and_exports(qapp, recorder, tmp_path, hierarchy):
+def test_reduce_page_fits_lines_draws_its_checks_saves_and_exports(qapp, recorder, tmp_path):
     spec = _xf(tmp_path)
     out = str(tmp_path / 'out')
-    w = _window(qapp, spec, out, hierarchy)
+    w = _window(qapp, spec, out)
     try:
         m = w.models['fluorescence']
         page = _reduce_page(qapp, w, m, sorted(m.exp.scans), XF_RANGE)

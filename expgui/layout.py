@@ -4,9 +4,9 @@ view raw data, configure reduction and see the fits, and a subtab to compare red
 replacing all the existing main tabs and cannibalizing them ... two designs hierarchies ... I want to see and try
 both").
 
-One table, two hierarchies. ``CELLS[(experiment, stage)]`` is a page: the groups of its left column (each control
-with the place it lives today) and its figures. Hierarchy A puts the experiments on the main tabs and the stages
-on the sub-tabs; hierarchy B the other way round. The same pages fill both, so the two are compared on equal terms.
+One table. ``CELLS[(experiment, stage)]`` is a page: the groups of its left column (each control with the place it
+lives today) and its figures. Design A puts the experiments on the main tabs and the stages on the sub-tabs; design
+B (stages on the main tabs) was tried and dropped (the owner, 2026-12-23: design A only).
 
 ``ROUTES`` sends each series kind that ``lss_core.series`` infers to its experiment and stage; that is how the
 scan identification steers a scan to its pipeline (the window's "Data" dock). ``FROM_TABS`` lists, for every main
@@ -68,14 +68,11 @@ def _all_stages():
     return out
 
 
-ALL_STAGES = _all_stages()                  # every stage in tab order: the main tabs of the By stage hierarchy
+ALL_STAGES = _all_stages()                  # every stage in tab order (names and tips for every experiment)
 STAGE_NAME = {s[0]: s[1] for s in ALL_STAGES}
 STAGE_TIP = {s[0]: s[2] for s in ALL_STAGES}
 
 
-def experiments_with(stage):
-    """The experiments that have ``stage``, in the experiments' order."""
-    return [e for e in EXPERIMENTS if stage in [s[0] for s in stages_of(e[0])]]
 EXP_COLOUR = {e[0]: e[2] for e in EXPERIMENTS}
 
 # ---- scan identification -> pipeline ---------------------------------------------------------------------------

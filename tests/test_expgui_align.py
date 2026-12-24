@@ -367,13 +367,12 @@ def test_the_absorber_ratio_is_the_core_fit_of_the_column_on_show(qapp, recorder
 # ---------------------------------------------------------------- the pages in the window
 
 @needs_nx
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_every_page_builds_and_draws(qapp, recorder, tmp_path):
     from expgui import window as W
     assert W.EXPERIMENT_MODULES['alignment'] == 'expgui.align'
     spec = str(tmp_path / '20260923')
     shutil.copy(NX, spec)                             # never read sample_data in place from a window (rule 7)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         assert W.functional_names(w.modules) == ('Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS and '
                                                  'Alignment & beam are')

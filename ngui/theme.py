@@ -49,9 +49,12 @@ QFrame[nguiVerdict="true"] { background: #fff7f0; border: 1px solid #e07b39; bor
     border-radius: 6px; }
 QLabel[nguiVerdictHead="true"] { font-size: 12pt; font-weight: 600; }
 QTabWidget::pane { border: 1px solid %(BORDER)s; border-radius: 4px; background: %(WINDOW)s; top: -1px; }
+QTabBar { font-weight: 600; }
 QTabBar::tab { background: #e2e5ea; border: 1px solid %(BORDER)s; border-bottom: none; padding: 5px 12px;
-    margin-right: 2px; border-top-left-radius: 5px; border-top-right-radius: 5px; color: %(TEXT)s; }
+    margin-right: 2px; border-top-left-radius: 5px; border-top-right-radius: 5px; color: %(TEXT)s;
+    font-weight: normal; }
 QTabBar::tab:selected { background: %(CARD)s; border-top: 3px solid %(ACCENT)s; font-weight: 600; }
+QTabWidget#ngui_tabs > QTabBar { font-size: 10pt; }
 QTabWidget#ngui_tabs > QTabBar::tab { padding: 6px 16px; font-size: 10pt; }
 QDockWidget { font-weight: 600; }
 QDockWidget::title { background: #e2e5ea; padding: 4px 6px; }

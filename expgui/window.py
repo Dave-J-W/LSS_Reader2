@@ -6,9 +6,10 @@ data etc, each with multiple figures and an alternative hierarchy where the main
 try both."
 
 What can be tried:
-  - **Hierarchy**, at the top: "By experiment" (main tabs Reflectivity, GID, ...; sub-tabs Raw data, Reduce & fit,
-    Dynamics & burn, Compare) or "By stage" (the other way round). The same pages fill both; switching keeps the
-    page on show.
+  - **Design A** (the owner, 2026-12-23: the Experiment layout becomes the default with design A only; By stage
+    dropped): the experiments on the main tabs (Reflectivity, GID, ...), their stages (Raw data, Reduce & fit,
+    Dynamics & burn, Compare) on the sub-tabs. ``hierarchy='stage'`` from an older caller or command line still
+    opens, as design A.
   - **The Data dock** (left): the open SPEC file's series, as ``lss_core.series`` identifies them, each under the
     experiment it is routed to (``layout.ROUTES``; a burn by its detector angle). Double-click one to go to its
     page. "Mock session" shows every experiment at once.
@@ -31,12 +32,12 @@ import logging
 import os
 import re
 
-from PyQt5.QtCore import Qt, QTimer, pyqtSlot
+from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSlot
 from PyQt5.QtGui import QBrush, QColor
-from PyQt5.QtWidgets import (QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
+from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFrame,
                              QGridLayout,
                              QGroupBox, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-                             QRadioButton, QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QTreeWidget,
+                             QScrollArea, QSizePolicy, QStackedWidget, QTabWidget, QTreeWidget,
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import layout as L
@@ -273,8 +274,7 @@ class Page(QWidget):
 
 
 class ExperimentWindow(QMainWindow):
-    """The two hierarchies over one set of pages (``layout.CELLS``), the Data dock with the routed series, and
-    reduce on arrival (simulated)."""
+    """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
     def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None):
         super().__init__(parent)
@@ -325,7 +325,7 @@ class ExperimentWindow(QMainWindow):
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
         self.build_menus()
-        self.hierarchy = None
+        self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
         self.main = None
         self.current = ('reflectivity', 'reduce')
         self.session = []           # dicts: label, scans, kind, exp, stage, status, result
@@ -334,21 +334,6 @@ class ExperimentWindow(QMainWindow):
         cv = QVBoxLayout(central)
         cv.setContentsMargins(4, 4, 4, 4)
         bar = QHBoxLayout()
-        bar.addWidget(QLabel('<b>Hierarchy:</b>'))
-        self.byExp = QRadioButton('By experiment (main tabs) › stage (sub-tabs)')
-        self.byExp.setObjectName('expHierarchyExperimentRadio')
-        addendumtip.tip(self.byExp, 'Design A: the experiments on the main tabs, Raw data, Reduce & fit, Dynamics & '
-                                    'burn and Compare inside each.', 'exp.session.hierarchy')
-        self.byStage = QRadioButton('By stage (main tabs) › experiment (sub-tabs)')
-        self.byStage.setObjectName('expHierarchyStageRadio')
-        addendumtip.tip(self.byStage, 'Design B: Raw data, Reduce & fit, Dynamics & burn and Compare on the main tabs, '
-                                      'the experiments inside each.', 'exp.session.hierarchy')
-        grp = QButtonGroup(self)
-        grp.addButton(self.byExp)
-        grp.addButton(self.byStage)
-        bar.addWidget(self.byExp)
-        bar.addWidget(self.byStage)
-        bar.addStretch(1)
         self.auto = QCheckBox('Reduce on arrival')
         self.auto.setObjectName('expAutoReduceCheckBox')
         self.auto.setChecked(True)
@@ -425,9 +410,7 @@ class ExperimentWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setInterval(400)
         self.timer.timeout.connect(self.advance)
-        self.byExp.toggled.connect(lambda on: on and self.set_hierarchy('experiment'))
-        self.byStage.toggled.connect(lambda on: on and self.set_hierarchy('stage'))
-        (self.byExp if hierarchy == 'experiment' else self.byStage).setChecked(True)
+        self.build_tabs()
         if spec_path:
             self.open_spec(spec_path, out_dir)
         else:
@@ -673,46 +656,62 @@ class ExperimentWindow(QMainWindow):
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
-    # ---- the hierarchies ----
+    # ---- the tabs: design A ----
 
-    def set_hierarchy(self, kind):
-        """Build hierarchy ``kind`` ('experiment' or 'stage') from the same pages; the page on show stays."""
-        keep = self.current
-        if self.main is not None:
-            for t in self.main.findChildren(QTabWidget) + [self.main]:
-                while t.count():
-                    t.removeTab(0)
-            for p in self.pages.values():
-                p.setParent(None)
-            self.host.removeWidget(self.main)
-            self.main.deleteLater()
-        self.hierarchy = kind
+    def dynamics_together_page(self):
+        """The Session's "Dynamics together" page, a placeholder: the owner, 2026-12-23 (#795 Q2): design A "with a
+        'Dynamics together' page in Session" for interleaved runs. It will hold one time axis for every experiment's
+        dynamics in a run that interleaves them (GID with MCA, say), as design B's Dynamics stage did."""
+        page = QWidget()
+        page.setObjectName('expDynamicsTogetherPage')
+        v = QVBoxLayout(page)
+        v.setContentsMargins(12, 12, 12, 12)
+        note = QLabel('<span style="color:%s">Not built yet. This page will show every experiment\'s dynamics of an '
+                      'interleaved run (GID with MCA, say) on one time axis.</span>' % theme.MUTED)
+        note.setObjectName('expDynamicsTogetherNote')
+        note.setWordWrap(True)
+        addendumtip.tip(note, 'Not built yet: every experiment\'s dynamics of an interleaved run on one time axis.',
+                        'exp.session.dynamics-together')
+        v.addWidget(note)
+        v.addStretch(1)
+        return page
+
+    def build_tabs(self):
+        """The Session tab (its overview, and the "Dynamics together" placeholder), then each experiment's tab with
+        its stages as sub-tabs (design A)."""
         main = QTabWidget()
         main.setObjectName('expMainTabs')
-        main.addTab(self.pages[('session', '')], 'Session')
-        main.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
-        outer = L.EXPERIMENTS if kind == 'experiment' else L.ALL_STAGES
-        for o in outer:
+        # the chips are drawn 12 px (theme.chip_icon): the bar's own icon size (28 px at 150 %) left each experiment's
+        # tab ~16 px of nothing, which the bold titles of the tab on show now need
+        main.setIconSize(QSize(12, 12))
+        sess = self.sessionTabs = QTabWidget()
+        sess.setObjectName('expSubTabs_session')
+        sess.setDocumentMode(True)
+        sess.addTab(self.pages[('session', '')], 'Overview')
+        sess.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
+        self.dynamicsTogether = self.dynamics_together_page()
+        sess.addTab(self.dynamicsTogether, 'Dynamics together')
+        sess.setTabToolTip(1, 'Not built yet: every experiment\'s dynamics of an interleaved run on one time axis')
+        sess.currentChanged.connect(self.tab_changed)
+        main.addTab(sess, 'Session')
+        main.setTabToolTip(0, 'The session: its overview, and the dynamics of an interleaved run together')
+        for o in L.EXPERIMENTS:
             sub = QTabWidget()
             sub.setObjectName('expSubTabs_%s' % o[0])
             sub.setDocumentMode(True)
-            inner = L.stages_of(o[0]) if kind == 'experiment' else L.experiments_with(o[0])
-            for i in inner:
-                key = (o[0], i[0]) if kind == 'experiment' else (i[0], o[0])
+            for i in L.stages_of(o[0]):
+                key = (o[0], i[0])
                 sub.addTab(self.pages[key], i[1].replace('&', '&&'))
-                if kind == 'stage':
-                    sub.setTabIcon(sub.count() - 1, theme.chip_icon(L.EXP_COLOUR[i[0]]))
-                sub.setTabToolTip(sub.count() - 1, i[-1] if kind == 'experiment' else i[3])
+                sub.setTabToolTip(sub.count() - 1, i[-1])
                 sub.widget(sub.count() - 1).setProperty('cell', key)
             sub.currentChanged.connect(self.tab_changed)
             main.addTab(sub, o[1].replace('&', '&&'))
-            if kind == 'experiment':
-                main.setTabIcon(main.count() - 1, theme.chip_icon(L.EXP_COLOUR[o[0]]))
-            main.setTabToolTip(main.count() - 1, o[-1] if kind == 'stage' else o[3])
+            main.setTabIcon(main.count() - 1, theme.chip_icon(L.EXP_COLOUR[o[0]]))
+            main.setTabToolTip(main.count() - 1, o[3])
         main.currentChanged.connect(self.tab_changed)
         self.main = main
         self.host.addWidget(main)
-        self.goto(*keep)
+        self.goto(*self.current)
 
     def cell_shown(self):
         """(experiment, stage) on show, or ('session', '')."""
@@ -727,15 +726,14 @@ class ExperimentWindow(QMainWindow):
             self.follow_series()
 
     def goto(self, exp, stage):
-        """Show the page (exp, stage) in the hierarchy on show."""
+        """Show the page (exp, stage)."""
         if exp == 'session':
             self.main.setCurrentIndex(0)
+            self.sessionTabs.setCurrentIndex(0)
             self.current = ('session', '')
             return
-        stages = [s[0] for s in L.ALL_STAGES]
-        o = L.EXP_IDS.index(exp) if self.hierarchy == 'experiment' else stages.index(stage)
-        i = ([s[0] for s in L.stages_of(exp)].index(stage) if self.hierarchy == 'experiment' else
-             [e[0] for e in L.experiments_with(stage)].index(exp))
+        o = L.EXP_IDS.index(exp)
+        i = [s[0] for s in L.stages_of(exp)].index(stage)
         self.main.setCurrentIndex(o + 1)
         self.main.widget(o + 1).setCurrentIndex(i)
         self.current = (exp, stage)
@@ -1057,7 +1055,8 @@ def main(argv=None):
     p.add_argument('spec', nargs='?', help='a SPEC file to open (File › Open otherwise)')
     p.add_argument('--out', help='output folder for the workbook and exports (default ~/.lss_reader/'
                                  'experiment_layout/<SPEC file>)')
-    p.add_argument('--hierarchy', choices=('experiment', 'stage'), default='experiment')
+    p.add_argument('--hierarchy', choices=('experiment', 'stage'), default='experiment',
+                   help='kept so older command lines still run; either opens design A (By stage was dropped)')
     a = p.parse_args(argv[1:])
     os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
     app = QApplication.instance() or QApplication(argv[:1])

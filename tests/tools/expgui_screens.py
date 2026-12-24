@@ -2,8 +2,8 @@
 
     python tests/tools/expgui_screens.py [--out docs/gui/experiment_layout/screens]
 
-Both hierarchies at 1440 x 900: design A (by experiment) on every stage of Reflectivity and on every experiment's
-Reduce & fit page; design B (by stage) on every stage, each with one experiment; the Session page; the Data dock
+Design A at 1440 x 900 (design B, by stage, was dropped on 2026-12-23): every stage of Reflectivity and every
+experiment's Reduce & fit page; the Session page; the Data dock
 routing the public NX school file's series (read from a copy in a temporary folder, rule 7). The figures are the
 prototype's mock curves. Runs offscreen; images quantised to 256 colours, as tests/tools/ngui_screens.py.
 """
@@ -74,11 +74,7 @@ def main(argv=None):
         w.goto(e, 'reduce')
         shot('A_%s_reduce.png' % e, 'Design A: %s › Reduce & fit' % L.EXP_NAME[e])
     w.goto('session', '')
-    shot('A_session.png', 'The Session tab, the same in both designs')
-    w.byStage.setChecked(True)
-    for st, e in (('raw', 'gid'), ('reduce', 'fluorescence'), ('dynamics', 'gid'), ('compare', 'reflectivity')):
-        w.goto(e, st)
-        shot('B_%s_%s.png' % (st, e), 'Design B: %s › %s' % (L.STAGE_NAME[st], L.EXP_NAME[e]))
+    shot('A_session.png', 'The Session tab')
     w.simulate_new()
     w.goto('reflectivity', 'compare')
     shot('B_new_scan_banner.png', 'A new scan arrives: the banner says where it went; it is queued, reduced and '

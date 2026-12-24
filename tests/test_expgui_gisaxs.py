@@ -490,13 +490,12 @@ def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, mo
     assert recorder.exceptions == []
 
 
-@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
-def test_the_gisaxs_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
+def test_the_gisaxs_raw_page(qapp, recorder, tmp_path):
     from expgui import layout as L
     from expgui import window as W
     assert W.EXPERIMENT_MODULES['gisaxs'] == 'expgui.gisaxs'
     spec = _set(tmp_path)
-    w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         assert 'GISAXS' in W.functional_names(w.modules)
         m = w.models['gisaxs']
@@ -1339,27 +1338,26 @@ def test_compare_reads_the_direction_from_odd_rows(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
-def test_compare_with_nothing_saved_says_so_and_follows_a_save_in_both_hierarchies(qapp, recorder, tmp_path):
+def test_compare_with_nothing_saved_says_so_and_follows_a_save(qapp, recorder, tmp_path):
     spec = _set(tmp_path)
     m = X.GISAXSModel()
     page = _compare_page(qapp, m)
     assert page.entries == [] and 'Open a SPEC file' in page.status.text()
     page.close()
-    for hierarchy in ('experiment', 'stage'):
-        w = _window(qapp, spec, str(tmp_path / ('out_' + hierarchy)), hierarchy)
-        try:
-            wm = w.models['gisaxs']
-            cp = w.pages[('gisaxs', 'compare')]
-            assert isinstance(cp, X.ComparePage) and cp.entries == []
-            plain = Experiment(spec).gisaxs(list(SAMPLE))
-            qy, qz = _bands(plain)
-            w.goto('gisaxs', 'raw')
-            wm.settings.update(qy_band=qy, qz_band=qz)
-            _pick(w, SAMPLE)
-            _settle(qapp, wm)
-            w.goto('gisaxs', 'compare')
-            qapp.processEvents()
-            assert cp.isVisible() and len(cp.entries) == 2 and len(cp.ticked_ids()) == 2
-        finally:
-            w.close()
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        wm = w.models['gisaxs']
+        cp = w.pages[('gisaxs', 'compare')]
+        assert isinstance(cp, X.ComparePage) and cp.entries == []
+        plain = Experiment(spec).gisaxs(list(SAMPLE))
+        qy, qz = _bands(plain)
+        w.goto('gisaxs', 'raw')
+        wm.settings.update(qy_band=qy, qz_band=qz)
+        _pick(w, SAMPLE)
+        _settle(qapp, wm)
+        w.goto('gisaxs', 'compare')
+        qapp.processEvents()
+        assert cp.isVisible() and len(cp.entries) == 2 and len(cp.ticked_ids()) == 2
+    finally:
+        w.close()
     assert recorder.exceptions == []

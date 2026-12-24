@@ -38,7 +38,7 @@ def _settle(qapp, model, t=90):
     qapp.processEvents()
 
 
-def test_patching_is_reflectivitys_second_tab_in_both_hierarchies(qapp, recorder, tmp_path):
+def test_patching_is_reflectivitys_second_tab(qapp, recorder, tmp_path):
     from expgui import window as W
     w = W.ExperimentWindow(None, None, 'experiment', str(tmp_path / 'out'))
     w.timer.stop()
@@ -52,14 +52,8 @@ def test_patching_is_reflectivitys_second_tab_in_both_hierarchies(qapp, recorder
         assert gid.count() == len(L.STAGE_IDS) and ('gid', 'patching') not in w.pages
         w.goto('reflectivity', 'patching')
         assert w.cell_shown() == ('reflectivity', 'patching') and sub.currentIndex() == 1
-        w.byStage.setChecked(True)                                         # the By stage hierarchy has it too
-        qapp.processEvents()
-        assert w.cell_shown() == ('reflectivity', 'patching')
-        assert w.main.tabText(w.main.currentIndex()) == 'Patching' and w.main.currentWidget().count() == 1
         w.goto('gid', 'reduce')
         assert w.cell_shown() == ('gid', 'reduce')
-        w.byExp.setChecked(True)
-        qapp.processEvents()
         assert w.cell_shown() == ('gid', 'reduce')
     finally:
         w.close()
