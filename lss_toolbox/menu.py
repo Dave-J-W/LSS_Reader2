@@ -199,10 +199,12 @@ def fill(menu, open_item, open_studies=None):
     return actions
 
 
-def install(main_window, spec_file=None, open_spec=None, notify=None, before=None):
+def install(main_window, spec_file=None, open_spec=None, notify=None, before=None, choose=None):
     """Add the Tools menu to ``main_window``'s menu bar (before the menu
     ``before``, default the one titled Help). Returns the QMenu; the window,
-    once opened, is ``main_window.toolsWindow``."""
+    once opened, is ``main_window.toolsWindow``. ``choose(path)`` keeps the
+    Studies window's chosen clone where the program keeps it (the Experiment
+    layout: expgui.prefs.keep); without it, as ``open_studies`` says."""
     from . import window as tw
     bar = main_window.menuBar()
     menu = QtWidgets.QMenu('Tools', bar)
@@ -232,7 +234,8 @@ def install(main_window, spec_file=None, open_spec=None, notify=None, before=Non
             reader = hasattr(main_window, 'setPreference') and hasattr(main_window, 'prefs')
             host = studyview.Host(
                 chosen=(lambda: main_window.prefs.get('private_studies_dir')) if reader else None,
-                choose=(lambda path: main_window.setPreference('private_studies_dir', path)) if reader else None,
+                choose=choose or ((lambda path: main_window.setPreference('private_studies_dir', path)) if reader
+                                  else None),
                 notify=notify)
             main_window.studiesWindow = studyview.StudiesWindow(main_window, host)
             main_window.studiesWindow.resize(1400, 900)
