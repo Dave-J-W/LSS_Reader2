@@ -405,8 +405,8 @@ def test_a_failure_while_the_elements_are_taken_still_redraws_the_fit_check(wind
 
 
 def test_a_recommended_run_drops_the_last_runs_redraw_too(xf, qapp, recorder, monkeypatch):
-    """A run with the recommended fit (no live display, so no live start): the last run's result redraw and play,
-    still to come, are dropped as it takes the Fit check over; the page is redrawn by the new run instead."""
+    """A run with the recommended fit (drawn live since #743 (d), as the reader's fit): the last run's result redraw
+    and play, still to come, are dropped as it takes the Fit check over; the page is redrawn by the new run instead."""
     w = xf
     e = w.mcaCheckPages[0]
     scheduled, made = _ran(w, monkeypatch)

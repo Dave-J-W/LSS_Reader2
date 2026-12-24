@@ -9,10 +9,11 @@ draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its mode
 """
 import dataclasses
 import os
+import re
 
 import numpy as np
 from PyQt5.QtCore import QObject, QThread, Qt, pyqtSignal, pyqtSlot
-from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
                              QVBoxLayout, QWidget)
 
@@ -20,7 +21,6 @@ from views import addendumtip
 
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
-COMMAND_SHOWN = 40                  # characters of a scan's command on a selector row (the whole in its tooltip)
 STOPPING = 'Stopping…'              # a page's Stop pressed, the run not landed yet (M4 of part 2's final review)
 
 
@@ -588,8 +588,25 @@ def write_items(path, todo, auto=True, note=''):
 
 # ---------------------------------------------------------------- shared widgets
 
-def figure_card(caption, height=200):
-    """A titled card holding one matplotlib canvas: (card, figure, canvas)."""
+TITLE_MAX = 30   # the owner's rule, "No long sentence titles anywhere on a figure": a title is a few words
+
+
+def title_problem(text):
+    """Why ``text`` is no title under the owner's rule ('' when it is one): 'long' (over ``TITLE_MAX``
+    characters), 'colon and a clause', or 'commas' (more than one)."""
+    t = ' '.join(str(text).split())
+    if len(t) > TITLE_MAX:
+        return 'long'
+    if re.search(r':\s+\S+\s+\S+', t):
+        return 'colon and a clause'
+    if t.count(',') > 1:
+        return 'commas'
+    return ''
+
+
+def figure_card(caption, height=200, tip=None):
+    """A titled card holding one matplotlib canvas: (card, figure, canvas). ``caption`` is a short label (at most
+    ``TITLE_MAX`` characters, no sentence); what the figure shows in words goes in ``tip``, the caption's tooltip."""
     from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
     from matplotlib.figure import Figure
     card = QFrame()
@@ -599,6 +616,8 @@ def figure_card(caption, height=200):
     cap = QLabel(caption)
     cap.setWordWrap(True)
     cap.setStyleSheet('font-weight: 600;')
+    if tip:
+        cap.setToolTip(tip)
     v.addWidget(cap)
     fig = Figure(figsize=(4, 3), layout='constrained')
     canvas = FigureCanvasQTAgg(fig)
@@ -610,6 +629,35 @@ def figure_card(caption, height=200):
     v.addWidget(bar)
     card.caption = cap
     return card, fig, canvas
+
+
+def line_cut(card, target, names, units, axis='y', name='lineCut', parent=None):
+    """The shared line-cut range on a card's 2-D image (views.linecut; the owner, 2026-12-23, #679: every 2-D image
+    has a band dragged on it and its range typed beside it, kept in step): the entry under the card's caption.
+    ``target``: the card's matplotlib canvas (then ``attach(ax)`` after each drawing of the image, None while it
+    shows a message) or its ImagePanel. Its ``rangeChanged(lo, hi)`` feeds no cut panel yet: which one each image
+    feeds is decided case by case."""
+    from views.linecut import LineCut
+    make = LineCut.for_axes if hasattr(target, 'figure') else LineCut.for_panel
+    lc = make(target, names, units, axis, name, parent)
+    card.layout().insertWidget(1, lc.widget)
+    return lc
+
+
+def note_on(ax, lines):
+    """A small box of notes in the axes' upper right (what a figure's state is: its band, its background, why no
+    peak), where a title once said it: the annotation carries it, not the title (the owner, 2026-12-23)."""
+    lines = [x for x in ([lines] if isinstance(lines, str) else lines) if x]
+    if not lines:
+        return None
+    return ax.text(0.985, 0.97, '\n'.join(lines), transform=ax.transAxes, ha='right', va='top', fontsize=7,
+                   color='#333333', gid='note', bbox=dict(boxstyle='round,pad=0.3', fc='white', ec='#bbbbbb',
+                                                          alpha=0.85))
+
+
+def note_text(ax):
+    """The text of ``note_on``'s box on ``ax`` ('' when it has none)."""
+    return '\n'.join(t.get_text() for t in ax.texts if t.get_gid() == 'note')
 
 
 def message_on(ax, text):
@@ -660,165 +708,55 @@ def left_column(title, tip='', key=None):
     return scroll, lv
 
 
-SCAN_SELECTOR_PREF = 'expgui_scan_selector'
+_DOCK = []
 
 
-class _SelectorSwitch(QObject):
-    """The one switch of the every-scan list (#595): ``changed(on)`` when View > Every scan in Input is toggled, so
-    every Input box with a selector shows or hides it at once."""
-    changed = pyqtSignal(bool)
+def set_dock_selection(fn):
+    """The window's Data dock registers ``fn()`` -> the scans selected in it (the one selector since the owner's
+    "Dock only, wider", 2026-12-23), for the pages' "Use the dock's selection" buttons."""
+    _DOCK[:] = [fn]
 
 
-_SWITCH = []
+def dock_selection():
+    """The scans selected in the Data dock, sorted ([] with no dock, as a page alone in a test)."""
+    try:
+        return sorted(int(n) for n in _DOCK[0]()) if _DOCK else []
+    except RuntimeError:                  # the dock is gone (its window closed)
+        return []
 
 
-def selector_switch():
-    """The process's one _SelectorSwitch (made at its first use)."""
-    if not _SWITCH:
-        _SWITCH.append(_SelectorSwitch())
-    return _SWITCH[0]
+class BackgroundBox(QGroupBox):
+    """The Background group of GIXOS and GISAXS (ruling 1 of #399 part 4): the scans whose frames are averaged and
+    subtracted, the model's ``background`` setting (a tuple of scans, None for none), typed ("12, 13", Return) or the
+    Data dock's selection (the owner, 2026-12-23: the dock is the one selector; the pages' Input boxes went).
+    ``prefix``: the objectNames' prefix ('gixos', 'gisaxs')."""
 
-
-def scan_selector_shown():
-    """Whether the Input boxes show the list of every scan: the preference ``expgui_scan_selector``, off by default
-    (owner, 2026-12-12, #595: "cool but needs to be an option not default")."""
-    from lss_core import preferences
-    return bool(preferences.load().get(SCAN_SELECTOR_PREF, False))
-
-
-def set_scan_selector(on):
-    """Show (``on``) or hide the every-scan list in every Input box, at once, and keep the choice in the preferences.
-    Returns the preferences' save error, or None."""
-    from lss_core import preferences
-    prefs = preferences.load()
-    prefs[SCAN_SELECTOR_PREF] = bool(on)
-    err = preferences.save(prefs)
-    selector_switch().changed.emit(bool(on))
-    return err
-
-
-def selector_row(number, command, points):
-    """A scan selector row's text: "S# n  command  (k pts)", the command cut to ``COMMAND_SHOWN`` characters."""
-    return 'S# %d  %s  (%d pts)' % (number, command[:COMMAND_SHOWN], points)
-
-
-class SeriesBox(QGroupBox):
-    """The Input group: the experiment's series, the one on show chosen here, typed, picked from every scan of the
-    file (``selector``), or double-clicked in the Data dock.
-
-    ``kinds``: the series kinds listed (none: an experiment without routing, GIXOS, has no Series row);
-    ``prefix``: the objectNames' prefix ('refl', 'align', …); ``reduce_on_choose``: reduce at once when a series is
-    chosen; ``selector``: add the list of every scan, shown as View > Every scan in Input says (True) or always
-    ('always': GIXOS, whose scans are chosen there, the owner, 2026-12-12); ``background``: add the Background field
-    and, with a selector, "Use selected as background" (the model's ``background`` setting: a tuple of scans, None for
-    none, ruling 1 of #399 part 4). Both default off, so the other experiments are unchanged."""
-
-    def __init__(self, model, kinds, prefix, title='Input', reduce_on_choose=True, selector=False, background=False):
-        super().__init__(title)
-        self.model, self.kinds, self.prefix = model, tuple(kinds), prefix
-        self.reduce_on_choose = reduce_on_choose
-        self.selector_always = selector == 'always'
-        name = experiment_name(model)
-        tail = '_%s' % self.kinds[0] if self.kinds else ''
+    def __init__(self, model, prefix):
+        super().__init__('Background')
+        self.model, self.prefix = model, prefix
         f = QFormLayout(self)
-        self.combo = QComboBox(self)
-        self.combo.setObjectName('%sSeriesComboBox%s' % (prefix, tail))
-        addendumtip.tip(self.combo, 'The series of this experiment in the open SPEC file; choosing one puts it on '
-                                    'show on every %s page.' % name, 'exp.series')
-        if self.kinds:
-            f.addRow('Series', self.combo)
-        else:                            # no routing: no series to choose (kept, hidden, so refill stays one code)
-            self.combo.hide()
-        self.scansEdit = QLineEdit()
-        self.scansEdit.setObjectName('%sScansLineEdit%s' % (prefix, tail))
-        self.scansEdit.setPlaceholderText('or scans: 6-9, 12' if self.kinds else 'scans: 6-9, 12')
-        self.scansEdit.setToolTip('Scans typed by hand ("6-9, 12"), for a series the identification missed; '
-                                  'Return puts them on show' if self.kinds else
-                                  'The scans on show: typed by hand ("6-9, 12", Return puts them on show) or filled by '
-                                  'Use selected from the list below')
-        f.addRow('Scans', self.scansEdit)
-        self.scanList = self.useButton = None
-        self.backgroundEdit = self.backgroundButton = None
-        self._listed_for = False         # the Experiment the selector lists (False: not listed yet)
-        if selector:
-            self.scanList = QListWidget()
-            self.scanList.setObjectName('%sScanSelector' % prefix)
-            self.scanList.setSelectionMode(QAbstractItemView.ExtendedSelection)
-            self.scanList.setMinimumHeight(140)
-            addendumtip.tip(self.scanList, 'Every scan of the open SPEC file: select some and press Use selected to '
-                                           'put them on show on every %s page.' % name, 'exp.scan-selector')
-            f.addRow(self.scanList)
-            self.useButton = QPushButton('Use selected')
-            self.useButton.setObjectName('%sUseSelectedButton' % prefix)
-            self.useButton.setToolTip('Put the selected scans on show as one series%s' % (
-                ', and reduce them' if reduce_on_choose else ''))
-            self.useButton.clicked.connect(self.use_selected)
-            f.addRow(self.useButton)
-        if background:
-            self.backgroundEdit = QLineEdit()
-            self.backgroundEdit.setObjectName('%sBackgroundLineEdit' % prefix)
-            self.backgroundEdit.setPlaceholderText('none: nothing subtracted')
-            addendumtip.tip(self.backgroundEdit, 'The scans whose frames are averaged and subtracted; empty: nothing '
-                                                 'is subtracted.', 'exp.background')
-            f.addRow('Background', self.backgroundEdit)
-            self.backgroundEdit.returnPressed.connect(self.background_typed)
-            if selector:
-                self.backgroundButton = QPushButton('Use selected as background')
-                self.backgroundButton.setObjectName('%sUseBackgroundButton' % prefix)
-                self.backgroundButton.setToolTip('The scans selected in the list become the background (the '
-                                                 'Background field); the scans on show stay')
-                self.backgroundButton.clicked.connect(self.use_selected_background)
-                f.addRow(self.backgroundButton)
-            model.settingsChanged.connect(self.refill_background)
-        if selector:
-            if self.selector_always:     # shown whatever View > Every scan in Input says
-                self.show_selector(True)
-            else:
-                self.show_selector(scan_selector_shown())
-                selector_switch().changed.connect(self.show_selector)
-        self.combo.activated.connect(self.chosen)
-        self.scansEdit.returnPressed.connect(self.typed)
-        model.seriesChanged.connect(self.refill)
-        self.refill()
-
-    @pyqtSlot(bool)
-    def show_selector(self, on):
-        """The every-scan list and Use selected (and Use selected as background) shown or hidden (View > Every scan
-        in Input, #595); hidden, they keep their rows and still follow the series on show."""
-        for wdg in (self.scanList, self.useButton, self.backgroundButton):
-            if wdg is not None:
-                wdg.setVisible(bool(on))
-
-    def series(self):
-        return [s for s in self.model.series if s['kind'] in self.kinds]
-
-    def shows(self):
-        """Whether choosing in this box puts a series on show (and so the box follows the series on show)."""
-        return True
-
-    def refill(self):
-        self.combo.blockSignals(True)
-        self.combo.clear()
-        ss = self.series()
-        if not ss:
-            self.combo.addItem('none in this file' if self.model.exp is not None else 'open a SPEC file')
-        for s in ss:
-            self.combo.addItem('%s · %s' % (s['label'], s['kind']), s['scans'])
-        if self.shows() and self.model.scans:
-            k = self.combo.findData(self.model.scans)
-            if k >= 0:
-                self.combo.setCurrentIndex(k)
-        self.combo.blockSignals(False)
-        if self.model.scans and self.shows():
-            self.scansEdit.setText(scans_text(self.model.scans))
-        self.refill_selector()
+        self.backgroundEdit = QLineEdit()
+        self.backgroundEdit.setObjectName('%sBackgroundLineEdit' % prefix)
+        self.backgroundEdit.setPlaceholderText('none: nothing subtracted')
+        addendumtip.tip(self.backgroundEdit, 'The scans whose frames are averaged and subtracted; empty: nothing is '
+                                             'subtracted.', 'exp.background')
+        f.addRow('Scans', self.backgroundEdit)
+        self.backgroundButton = QPushButton('Use the dock\'s selection')
+        self.backgroundButton.setObjectName('%sUseBackgroundButton' % prefix)
+        self.backgroundButton.setToolTip('The scans selected in the Data dock become the background; the scans on show '
+                                         'stay')
+        f.addRow(self.backgroundButton)
+        self.backgroundEdit.returnPressed.connect(self.background_typed)
+        self.backgroundButton.clicked.connect(self.use_selected_background)
+        model.settingsChanged.connect(self.refill_background)
+        model.seriesChanged.connect(lambda *_a: self.refill_background(force=True))
         self.refill_background(force=True)
 
     def refill_background(self, force=False):
-        """The Background field follows the model's ``background`` setting: a change on another page
-        (``settingsChanged``), unless the field is being typed in; another file or series (``refill``, ``force``)
-        always, so that no background of the file before is left in it."""
-        if self.backgroundEdit is None or (self.backgroundEdit.hasFocus() and not force):
+        """The field follows the model's ``background`` setting: a change on another page (``settingsChanged``),
+        unless the field is being typed in; another file or series (``seriesChanged``, ``force``) always, so that no
+        background of the file before is left in it."""
+        if self.backgroundEdit.hasFocus() and not force:
             return
         bg = self.model.settings.get('background')
         self.backgroundEdit.setText(scans_text(bg) if bg else '')
@@ -842,61 +780,10 @@ class SeriesBox(QGroupBox):
         self.set_background(scans)
 
     def use_selected_background(self):
-        """The selector's selected scans as the background (the scans on show stay)."""
-        scans = [int(it.data(Qt.UserRole)) for it in self.scanList.selectedItems()]
+        """The Data dock's selected scans as the background (the scans on show stay)."""
+        scans = dock_selection()
         if scans:
             self.set_background(scans)
-
-    def refill_selector(self):
-        """The selector's rows, listed again only when another file is open; the rows selected are the series on
-        show, however it was chosen (the combo, typed scans, this list or the Data dock)."""
-        if self.scanList is None:
-            return
-        if self._listed_for is not self.model.exp:
-            self._listed_for = self.model.exp
-            self.scanList.clear()
-            for n, command, points in self.model.all_scans():
-                it = QListWidgetItem(selector_row(n, command, points))
-                it.setData(Qt.UserRole, n)
-                it.setToolTip('S# %d: %s (%d points)' % (n, command, points))
-                self.scanList.addItem(it)
-            self.useButton.setEnabled(self.scanList.count() > 0)
-            if self.backgroundButton is not None:
-                self.backgroundButton.setEnabled(self.scanList.count() > 0)
-        shown = set(self.model.scans)
-        self.scanList.blockSignals(True)
-        for k in range(self.scanList.count()):
-            it = self.scanList.item(k)
-            it.setSelected(int(it.data(Qt.UserRole)) in shown)
-        self.scanList.blockSignals(False)
-
-    def chosen(self, k):
-        scans = self.combo.itemData(k)
-        if scans and self.shows():
-            self.model.select(scans, self.combo.itemText(k).split(' · ')[0])
-            if self.reduce_on_choose:
-                self.model.reduce()
-
-    def typed(self):
-        try:
-            scans = parse_scans(self.scansEdit.text())
-        except ValueError:
-            self.scansEdit.setStyleSheet('color: #a00000;')
-            return
-        self.scansEdit.setStyleSheet('')
-        if scans:
-            self.model.select(scans)
-            if self.reduce_on_choose:
-                self.model.reduce()
-
-    def use_selected(self):
-        """The selector's selected scans on show, as one series."""
-        scans = sorted(int(it.data(Qt.UserRole)) for it in self.scanList.selectedItems())
-        if not scans:
-            return
-        self.model.select(scans)
-        if self.reduce_on_choose:
-            self.model.reduce()
 
 
 # ---------------------------------------------------------------- a Dynamics page's runs
@@ -1135,7 +1022,8 @@ class ComparePage(QWidget):
         right = QWidget()
         self.cards = QVBoxLayout(right)
         self.cards.setContentsMargins(0, 0, 0, 0)
-        c1, self.figO, self.canO = figure_card('The ticked curves overlaid, and their ratio to the first', height=260)
+        c1, self.figO, self.canO = figure_card('Overlay and ratio', height=260,
+                                               tip='The ticked curves overlaid, and their ratio to the first.')
         c1.setObjectName('%sCompareCard' % prefix)
         addendumtip.tip(c1, 'Each ticked saved curve ± its error, and below it each one after the first over the '
                             'first.', 'exp.compare-card')

@@ -73,7 +73,7 @@ def test_a_curve_alone_draws_no_data_tracks():
     P.draw(fig, a, P.DETAIL)
     texts = _texts(fig)
     assert any(t.startswith('no ') for t in texts)
-    assert any('no parts known' in t for t in texts)
+    assert 'σ/R %, total' in texts                                  # no parts known: the total alone
     fig.canvas.draw()
 
 

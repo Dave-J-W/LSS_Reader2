@@ -29,6 +29,41 @@ def test_the_state_takes_xeray_then_the_readers_fit_then_the_point():
     assert np.isnan(r[[0, 2], 3:]).all() and np.array_equal(r[:, 0], [5, 6, 7])
 
 
+def test_the_recommended_fit_clears_each_try_and_says_the_method_is_chosen_at_the_end():
+    """#743 (d), the owner's m743d (2026-12-20): with the recommended fit on, the fit tried fills in live, marked that
+    the method is chosen at the end. Each new try (the recommender's on_method, sent as ('method', i, words)) starts
+    the sum's drawing again: its fits and rows are the new try's alone."""
+    s = mcalive.LiveState([4, 5, 6], recommended=True)
+    assert s.note() == mcalive.RUNNING_SUM % (0, 3) + mcalive.CHOSEN_AT_END
+    assert s.trying_note() == mcalive.TRYING_NONE
+    assert s.take([('method', 1, "the reader's fit as set")]) == ([], [])
+    assert s.trying_note() == mcalive.TRYING % "the reader's fit as set" and s.tries == 1 and s.cleared
+    s.cleared = False
+    f = _Fit()
+    assert s.take([('fit', 0, f), _point(0), ('fit', 1, _Fit()), _point(1)]) == ([0, 1], [0, 1])
+    assert s.count() == 2 and not s.cleared
+    assert s.note() == mcalive.RUNNING_SUM % (2, 3) + mcalive.TRYING_SHORT % "the reader's fit as set"
+    assert s.take([('method', 2, 'p1p3 (p1p3)')]) == ([], [])     # held: the last try stays drawn, no blank
+    assert not s.cleared and s.tries == 1 and s.count() == 2 and s.fits[0] is f
+    assert s.trying_note() == mcalive.TRYING % "the reader's fit as set"
+    s.take([('method', 3, 'p1p2 (p1p2)')])                          # a try that gave nothing: passed over unseen
+    got = s.take([('fit', 2, f), _point(2, 5.0)])
+    assert got == ([2], [2]) and s.cleared and s.tries == 2 and s.trying == 'p1p2 (p1p2)'
+    assert s.count() == 1 and s.fits[:2] == [None, None] and s.reader == [False, False, True]
+    assert np.isnan(s.rows()[:2, 3:]).all() and s.rows()[2, 3] == 5.0
+    assert s.dirty['pane'] and s.trying_note() == mcalive.TRYING % 'p1p2 (p1p2)'
+    s.stop()
+    assert s.note() == mcalive.STOPPED_MARK % (1, 3)          # Stop's mark as for the reader's fit
+    assert s.take([('method', 3, 'x')]) == ([], []) and s.tries == 2
+
+
+def test_the_readers_fit_takes_no_method_and_says_nothing_of_one():
+    s = mcalive.LiveState([1, 2])
+    s.take([('method', 1, 'x'), _point(0)])
+    assert s.tries == 0 and not s.cleared and s.count() == 1 and s.note() == mcalive.RUNNING_SUM % (1, 2)
+    assert s.trying_note() == ''
+
+
 def test_a_point_sent_again_for_the_same_k_overwrites_and_never_adds():
     """#743, the Task 1 review: a point may be sent again (a retry); the later one replaces the earlier one, and the
     count stays the number of spectra drawn."""

@@ -453,11 +453,19 @@ class RefTab:
         self.updateRefPlotData()
         
     def refAnalyzeAll(self):
+        """Analyze and Accept every Qz of the list once, in the list's order, from its first row (#839, main man
+        2026-12-23). It analysed the selected Qz, then the list from its second row on: with any Qz but the first
+        selected, the first was never analysed and the selected one was accepted twice."""
         if len(self.ui.refQzListWidget.selectedItems())==0:
             self.messageBox('Please select a Qz in the list first')
             return
         if self.refFramesGone(range(self.ui.refQzListWidget.count())):
             return
+        lst=self.ui.refQzListWidget
+        lst.itemSelectionChanged.disconnect(self.refQzListSelectionChanged)
+        lst.clearSelection()                    # the first row selected: refAnalyze reads the selection
+        lst.itemSelectionChanged.connect(self.refQzListSelectionChanged)
+        lst.item(0).setSelected(True)
         self.refAnalyze()
         self.updateRefDataList()
         self.progressDialog=QProgressDialog('Analyzing Images for reflectivity calculations','Abort',1,self.ui.refQzListWidget.count())
@@ -664,7 +672,7 @@ class RefTab:
             self.pilrefsamescannum=[l for l in dd.values() if len(l)>1] #this is list with the identical scans numbers
           #  print self.pilrefsamescannum
             if len(self.pilrefsamescannum)!=0: #if identical scans found, give user choice to merge, patch, and drop scans. 
-                self.messageBox('Identical scans were found! Please select your choices; regular patch is defult!')
+                self.messageBox('Identical scans were found! Please select your choices; regular patch is the default.')
                 self.pilRefSameScan()
             else:
                 self.pilRefPatch()
@@ -1446,7 +1454,7 @@ class RefTab:
             else:
                 self.pilRefPatch()
         else:
-            self.uirefpatchsamescan.Label.setText('Indentical Reflectivity Scans: '+listText(np.sort(self.pilrefsamescannum[self.pilrefsamescanorder])))
+            self.uirefpatchsamescan.Label.setText('Identical Reflectivity Scans: '+listText(np.sort(self.pilrefsamescannum[self.pilrefsamescanorder])))
             if self.pilrefsamescanorder==len(self.pilrefsamescannum)-1:
                 self.uirefpatchsamescan.nextPushButton.setText('Finish!') 
             self.uirefpatchsamescan.plotWidget.canvas.ax.clear()

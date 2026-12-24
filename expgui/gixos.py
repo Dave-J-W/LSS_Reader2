@@ -2,9 +2,9 @@
 experiment of the layout functional, GIXOS fourth). Its pages share one model (``GIXOSModel``) whose every number is
 an lss_core call made in a worker thread (expgui/base.py's Worker):
 
-- Input: no routing. The scans are chosen in the every-scan list, always shown here (the owner, 2026-12-12, on #595),
-  and so is the background (ruling 1 of the plan): "Use selected" fills Scans, "Use selected as background" fills
-  Background; an empty Background means no subtraction;
+- Scans: no routing. The scans selected in the window's Data dock while a GIXOS page is on show come here, whatever
+  series holds them (the owner, 2026-12-23: "Dock only, wider"); the Background box takes the dock's selection ("Use
+  the dock's selection") or typed scans (ruling 1 of the plan); an empty Background means no subtraction;
 - Raw data: the mean frame of the scans on show (Experiment.gioxs_frame: the frames normalised as Experiment.gioxs
   reads them), the direct beam's column, the column band as a span dragged on the frame (ruling 3), and Monc and the
   absorber per frame;
@@ -34,7 +34,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGr
 
 from expgui import base
 from views import addendumtip
-from expgui.base import (ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
+from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
 from lss_core import cuts      # Qt-free and light: the Compare page's axis labels
 
@@ -239,7 +239,7 @@ def status_text(m):
     """What a page says under its controls: what to do, what runs, a failure; '' when a result is on show."""
     from lss_core import progress as progressmod
     if m.exp is None or not m.scans:
-        return 'Choose scans: select them in the list and press Use selected'
+        return 'Choose scans: select them in the Data dock'
     if m.running:
         return STOPPING if m.stopping() else 'Making the GIOXS profiles… Stop ends it'
     if isinstance(m.error, progressmod.Cancelled):
@@ -285,18 +285,6 @@ def provenance(model):
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
-
-
-class SeriesBox(base.SeriesBox):
-    """GIXOS's Input group: no routed series; the scans and the background chosen in the every-scan list, always
-    shown here (ruling 1), or typed."""
-
-    def __init__(self, model):
-        super().__init__(model, KINDS, 'gixos', title='Input', selector='always', background=True)
-        addendumtip.tip(self.scanList, 'Every scan of the open SPEC file: select the sample scans or the background '
-                                       'scans and press the button for them.', 'exp.scan-selector')
-
-
 # ---------------------------------------------------------------- Raw data
 def frame_job(exp, scans):
     """Experiment.gioxs_frame of ``scans``, in the page's worker thread (only the arguments are read)."""
@@ -324,8 +312,8 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GIXOS & diffuse · Raw data', 'The mean Pilatus frame of the scans on show, with the '
                                  'direct beam\'s column, the column band and the monitor')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
+        self.background = BackgroundBox(model, 'gixos')
+        lv.addWidget(self.background)
         box = QGroupBox('Frame')
         f = QFormLayout(box)
         self.log = QCheckBox('Log scale')
@@ -355,12 +343,14 @@ class RawPage(QWidget):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
-        c1, self.figF, self.canF = figure_card('The mean frame and the column band', height=300)
+        c1, self.figF, self.canF = figure_card('Mean frame and band', height=300,
+                                               tip='The mean frame and the column band.')
         c1.setObjectName('gixosRawFrameCard')
         addendumtip.tip(c1, 'The mean frame in pixels, with the direct beam dashed; drag across it to set the column '
                             'band.', 'exp.gixos.raw-frame')
         rv.addWidget(c1, 3)
-        c2, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
+        c2, self.figM, self.canM = figure_card('Monc and absorber', height=140,
+                                               tip='Monc and the absorber, frame by frame.')
         c2.setObjectName('gixosRawMonitorCard')
         c2.setToolTip('The monitor count (Monc) of each frame and its absorber number, as the SPEC file gives them')
         rv.addWidget(c2, 1)
@@ -602,8 +592,8 @@ class ReducePage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GIXOS & diffuse · Reduce & fit', 'The GIOXS profiles against Qz and the diffuse '
                                  'cut, with the background subtracted (Experiment.gioxs, Experiment.cut)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
+        self.background = BackgroundBox(model, 'gixos')
+        lv.addWidget(self.background)
         box = QGroupBox('GIOXS')
         addendumtip.tip(box, 'The GIOXS profiles against Qz, made as the main window\'s GIOXS dialog makes them.',
                         'exp.gixos.gioxs')
@@ -690,7 +680,7 @@ class ReducePage(QWidget):
         c2.setObjectName('gixosReduceCutCard')
         addendumtip.tip(c2, 'The diffuse cut ± its error, against the axis chosen.', 'exp.gixos.cut-card')
         rv.addWidget(c2, 2)
-        self.waiting = QGroupBox('Waiting for a method (F104)')
+        self.waiting = QGroupBox('Waiting for a method')
         self.waiting.setObjectName('gixosReduceWaitingCard')
         addendumtip.tip(self.waiting, WAITING_SHORT, 'exp.gixos.waiting')
         wv = QVBoxLayout(self.waiting)
@@ -866,8 +856,8 @@ class ReducePage(QWidget):
         ax.set_yscale('log', nonpositive='mask')
         ax.set_xlabel('Qz (1/Å)')
         ax.set_ylabel('Intensity')
-        ax.set_title('columns %s · %s' % (band_text(g.band), 'background subtracted' if g.background is not None
-                                          else NO_BACKGROUND), fontsize=8)
+        base.note_on(ax, ['columns %s' % band_text(g.band),
+                          'background subtracted' if g.background is not None else NO_BACKGROUND])
         V.legend(ax)
         self.canG.draw_idle()
 
@@ -887,7 +877,7 @@ class ReducePage(QWidget):
             V.points(ax, c[:, 0], c[:, 1], c[:, 2], k=0, joined=True, label=CUT_LABEL)
             ax.set_xlabel(cuts.axis_label(d, axes))
             ax.set_ylabel('I, %s %s' % ('columns' if d == 'Pix V' else 'rows', band_text(rng)))
-            ax.set_title('background subtracted' if r.background else NO_BACKGROUND, fontsize=8)
+            base.note_on(ax, 'background subtracted' if r.background else NO_BACKGROUND)
         self.canC.draw_idle()
 
 
@@ -923,7 +913,7 @@ class DynamicsPage(base.DynamicsBase):
     The run, its queue and the save once are base.DynamicsBase's."""
 
     WHAT = 'The track'
-    CHOOSE = 'Choose scans: select them in the list and press Use selected'
+    CHOOSE = 'Choose scans: select them in the Data dock'
     BUSY = 'Summing the band of %s frame by frame…'
     KW_ERROR = '%s'
 
@@ -936,8 +926,8 @@ class DynamicsPage(base.DynamicsBase):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GIXOS & diffuse · Dynamics', 'The band\'s intensity frame by frame against time, '
                                  'with the background subtracted (Experiment.diffuse_track)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
+        self.background = BackgroundBox(model, 'gixos')
+        lv.addWidget(self.background)
         box = QGroupBox('Track')
         addendumtip.tip(box, 'Each frame cut alone in the band of Reduce & fit, and its points summed.',
                         'exp.gixos.track')
@@ -967,7 +957,8 @@ class DynamicsPage(base.DynamicsBase):
         lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
-        c, self.fig, self.can = figure_card('The band against time, with its trends', height=360)
+        c, self.fig, self.can = figure_card('Band against time', height=360,
+                                            tip='The band against time, with its trends.')
         c.setObjectName('gixosDynamicsCard')
         addendumtip.tip(c, 'Each frame\'s band, background subtracted, against time, with the trend fits.',
                         'exp.gixos.track-card')
@@ -1044,9 +1035,9 @@ class DynamicsPage(base.DynamicsBase):
                             alpha=1.0 if best else 0.45, label=name)
         ax.set_xlabel('Time %s (s)' % ('by the clock' if tr.time == 'clock' else 'under the beam'))
         ax.set_ylabel('I, the band summed')
-        ax.set_title('%s · %s' % (gioxsmod.track_label(tr).split(', ', 1)[1],
-                                  'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
-                                  else NO_BACKGROUND), fontsize=8)
+        base.note_on(ax, [gioxsmod.track_label(tr).split(', ', 1)[1],
+                          'background S# %s' % base.scans_text(sorted(tr.background)) if tr.background
+                          else NO_BACKGROUND])
         ax.legend(fontsize=7, frameon=False)
         self.summary.setText(c.summary('s'))
         self.summary.setToolTip(summary_tooltip(tr.notes + c.notes))

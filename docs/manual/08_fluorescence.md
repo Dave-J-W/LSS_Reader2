@@ -116,8 +116,10 @@ The plots fill in as the fits come in, spectrum by spectrum, so you can watch a 
   second, and after a slow redraw only once the window has had as long again to itself.
 
 Only the sub-tab on show is drawn; another one shown mid-run catches up at once and goes on live. When the run ends,
-its results replace the live drawing. The method chosen from the conditions (Preferences) is drawn only at the end,
-as before. The result list, the Ratio panel and PyMca beside are not live: they are filled in at the end, and the
+its results replace the live drawing. With the method chosen from the conditions (Preferences), each method tried
+fills in as it runs, and the Fit check's header names it and says "the method is chosen at the end"; a new method
+tried starts the drawing again, and at the end the chosen method's result is drawn once (its numbers may differ a
+little from what was drawn). The result list, the Ratio panel and PyMca beside are not live: they are filled in at the end, and the
 list keeps the last run's rows until then.
 
 **Stop fitting** keeps what was drawn, marked "stopped at k of n — not saved": k spectra of n were fitted when you

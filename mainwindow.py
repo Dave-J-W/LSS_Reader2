@@ -42,6 +42,7 @@ from lss_core import residuals
 from views import plot as V
 from views import addendumtip
 from views import mcapresettips
+from views import scanlist as scanlistmod   # the scan list's series helpers, shared with the Experiment layout
 from views import heartbeat      # #743: a developer's instrument, off unless LSS_GUI_HEARTBEAT is set
 from lss_core import plotstyle
 from lss_core import gid as gidmod
@@ -526,6 +527,48 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.refLegendCheckBox.stateChanged.connect(self.updateRefPlotData)
         self.ui.refLegendLocComboBox.currentIndexChanged.connect(self.updateRefPlotData)
         self.ui.refCenLineEdit.returnPressed.connect(self.refAnalyzeFromField)
+        # #839: what each control of the Reflectivity tab does, in its own words (about 30 had no tooltip)
+        for name,said in (
+                ('refQzListWidget','The Qz levels of the selected frames, each with its scan:frames and absorbers; pick '
+                                   'one to show its frames, then Analyze it.'),
+                ('refSlitLineEdit','The ROI\'s size in pixels, horizontal,vertical: the box summed around the reflected '
+                                   'beam.'),
+                ('refBGDirComboBox','Where the two background boxes sit beside the ROI: H left and right of it, V above '
+                                    'and below.'),
+                ('refBGOffLineEdit','How far the background boxes sit from the ROI, in degrees.'),
+                ('refCenCheckBox','Use the centre typed beside it for the ROI, not the one the frame gives.'),
+                ('refCenLineEdit','The ROI\'s centre in pixels, horizontal,vertical: the frame\'s own unless Cen(H,V) is '
+                                  'ticked; Enter analyses again.'),
+                ('refSeaWinLineEdit','The window searched for the reflected peak, in multiples of the ROI\'s size about its '
+                                     'centre; Enter analyses again.'),
+                ('refAnalyzePushButton','Find the peak in the frames at the selected Qz and sum the ROI less its '
+                                        'background: R and its error appear below.'),
+                ('refAcceptPushButton','Add the point analysed (Q, R, R_Err and the comment) to the reflectivity data.'),
+                ('refAnalyzeAllPushButton','Analyze and Accept every Qz of the list once, in turn from the first.'),
+                ('refQLineEdit','The Qz of the point analysed (1/\u00c5).'),
+                ('refRLineEdit','The reflectivity of the point analysed: the ROI\'s counts less its background.'),
+                ('refRErrLineEdit','The error of R.'),
+                ('refPerRErrLineEdit','The error of R as a percentage of R.'),
+                ('refComLineEdit','A comment kept with the point when it is accepted.'),
+                ('refNormFacCheckBox','Divide the reflectivity by the factor beside it.'),
+                ('refNormLineEdit','The factor the reflectivity is divided by when Norm Factor is ticked.'),
+                ('refDelPushButton','Delete the selected rows of the reflectivity data.'),
+                ('refDataListWidget','The reflectivity points so far: Qz, R, R_Err and their note; select rows to '
+                                     'delete them.'),
+                ('refNormRefListWidget','The patched reflectivity: Q, R, its error, the error in per cent and the '
+                                        'scans.'),
+                ('refRefFileListWidget','Reflectivity files added to compare with the data; select them to plot them.'),
+                ('refAddFilePushButton','Add reflectivity files (_ref.txt, .ref, _rrf.txt) to plot beside the data.'),
+                ('refRemoveFilePushButton','Remove the selected files from the list.'),
+                ('refLogYCheckBox','Plot R on a log scale.'),
+                ('refQzSqrCheckBox','Plot against Qz\u00b2 instead of Qz.'),
+                ('refLegendCheckBox','Show the plot\'s legend.'),
+                ('refLegendLocComboBox','Where the legend sits on the plot.')):
+            getattr(self.ui,name).setToolTip(said)
+        addendumtip.tip(self.ui.refQcLineEdit,'The critical Qz (1/\u00c5) the Fresnel reflectivity R_F is made with, '
+                        'for R/RF and Qoff; Enter applies it.','ref.subphase')
+        addendumtip.tip(self.ui.refQoffLineEdit,'The offset added to every point\'s Qz (1/\u00c5): typed, or set by the '
+                        'way chosen beside it; Enter applies it.','ref.qoff-mode')
         self.ui.pilLineAreaPushButton.clicked.connect(self.lineAreaCut)
         self.ui.pilIntRangeLineEdit.returnPressed.connect(self.updateCutData)
         self.ui.cutLogXCheckBox.stateChanged.connect(self.updateCutPlotData)
@@ -757,7 +800,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         with heartbeat.section('Open: Live at opening'):
             self.liveAtOpen()                     # #434: Live on by default
-        timeline=self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None)
+        timeline=self.timelineOnShow()
         if not timeline:                      # #743 step 4: the window's Experiment read ahead, off the window's
             try:                              # thread (the timeline on show reads it itself, just below)
                 self.specWarmStart()
@@ -941,8 +984,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     # ---- scan series in the scan list (F39, review R2; owner, 2026-11-21) ----
 
-    SERIES_TINT={'reflectivity':(70,130,220),'gid':(60,170,90),'xfntr':(230,140,40),'energy':(150,90,200),
-                 'burn':(220,70,70),'gisaxs':(40,170,170),'direct_beam':(120,120,120),'alignment':(150,150,150)}
+    SERIES_TINT=scanlistmod.SERIES_TINT     # moved to views.scanlist: the Experiment layout's scan list tints too
 
     def setupSeriesBox(self):
         """A 'Series' list above the scan list: choosing a series selects its
@@ -1040,7 +1082,6 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         box.blockSignals(True)
         box.clear()
         box.addItem('Series: choose to select its scans' if self.seriesList else 'Series: none found')
-        where={}
         for k,s in enumerate(self.seriesList):
             box.addItem('%s: S# %s' % (s.label(),scanRanges(s.data_scans)))
             tip=['%s series %s%s' % (s.kind,s.id,' (guessed by the reader)' if s.inferred else '')]
@@ -1051,10 +1092,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             if s.macro:
                 tip.append('macro: '+s.macro)
             box.setItemData(k+1,'\n'.join(tip),Qt.ToolTipRole)
-            for i,n in sorted(s.scans.items()):
-                where.setdefault(n,(s,'scan %d of %s' % (i,'?' if s.n is None else s.n),s.kind))
-            for n,r in s.aux:
-                where.setdefault(n,(s,'sh scan (alignment)' if r=='sh' else r,seriesmod.aux_kind(r,s.kind)))
+        where=scanlistmod.scan_where(self.seriesList)
         self.seriesWhere=where          # scan -> (series, role, kind): the tools' availability uses it
         box.setCurrentIndex(0)
         box.setEnabled(bool(self.seriesList))
@@ -1065,15 +1103,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 num=int(line.split()[1])
             except (IndexError,ValueError):
                 continue
+            item.setToolTip(scanlistmod.row_tip(num,where))
             if num in where:
-                s,pos,kind=where[num]
-                item.setToolTip('%s series %s: %s%s; %s' % (s.kind,s.id,pos,' (guessed)' if s.inferred else '',
-                                                               s.status.replace('_',' ')))
-                c=self.SERIES_TINT.get(kind)
+                c=self.SERIES_TINT.get(where[num][2])
                 if c:
                     item.setBackground(QBrush(QColor(c[0],c[1],c[2],40)))
-            else:
-                item.setToolTip('Scan %d: not part of a series' % num)
 
     def eventFilter(self,obj,event):
         """A mouse press, mouse release or key press in the scan list is the
@@ -1123,13 +1157,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         box=getattr(self,'seriesWholeCheckBox',None)
         if box is None or not box.isChecked() or not getattr(self,'seriesUserAction',False):
             return
-        added=now-before if getattr(self,'seriesUserCtrl',False) else now
-        extra=set()
-        for s in getattr(self,'seriesList',[]):
-            members=set(s.data_scans)
-            if added & members:
-                extra|=members
-        extra-=now
+        extra=scanlistmod.widen_to_series(now,before,getattr(self,'seriesUserCtrl',False),getattr(self,'seriesList',[]))
         if not extra:
             return
         lw=self.ui.scanListWidget
@@ -1741,7 +1769,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         grown=[n for n in scannums if self.scanPoints.get(n) is not None and
                ((old_pts.get(n) is not None and self.scanPoints[n]>old_pts[n]) or n in grew)]
         self.checkStaleResults()
-        if (new or grown) and self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
+        if (new or grown) and self.timelineOnShow():
             # F83: the timeline on show follows the growing file; #477: once this tick is over (its reading runs on a
             # worker, and the window handles events meanwhile: not in the middle of this update)
             QTimer.singleShot(0,self.updateTimeline)
@@ -10116,6 +10144,27 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.PlotWidget.currentChanged.connect(self.timelineTabShown)
         tab.show_message('Open a SPEC file: its timeline is drawn here.')
 
+    def timelineOnShow(self):
+        """True while the Timeline tab is on show, or a follower of it (the Experiment layout's Session page)."""
+        tab=getattr(self,'timelineTab',None)
+        if tab is None:
+            return False
+        return self.ui.PlotWidget.currentWidget() is tab or any(f.isVisible() for f in tab.followers)
+
+    def timelineFollower(self,parent=None):
+        """The owner, 2026-12-23 ("Embed the Timeline"): this window's timeline on another page (the Experiment
+        layout's Session page), live. A TimelineTab that draws what the Timeline tab draws (TimelineTab.add_follower)
+        and has the timeline read when it is shown; None without a Timeline tab."""
+        from timelineview import TimelineTab
+        lead=getattr(self,'timelineTab',None)
+        if lead is None:
+            return None
+        tab=TimelineTab(parent)
+        tab.setObjectName('expSessionTimeline')
+        lead.add_follower(tab)
+        tab.shown.connect(lambda: QTimer.singleShot(0,self.updateTimeline))
+        return tab
+
     def timelineTabShown(self,*args):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
             self.updateTimeline()
@@ -12387,17 +12436,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         eopts=(fitlines.elements_options(plan,dt,fitlines.elements_beams(eplan[0],self.mcaWavelengths(nums)))
                if eplan is not None else None)
         try:
-            if not plan.recommended:
-                with heartbeat.section('Fit lines: live start (Fit check redrawn)'):
-                    # each fit drawn as it comes (owner, 2026-12-08); every display point by point (#743)
-                    self.mcaLiveStart(nums,elements=sorted(spectra) if spectra else ())
-            else:
-                self.mcaLiveClear(redraw=True,pages=False)     # #743 (e): a stopped run's drawing gives way
+            with heartbeat.section('Fit lines: live start (Fit check redrawn)'):
+                # each fit drawn as it comes (owner, 2026-12-08); every display point by point (#743); with the
+                # recommended fit, each method tried, then the chosen one at the landing (#743 (d), m743d)
+                self.mcaLiveStart(nums,elements=sorted(spectra) if spectra else (),recommended=plan.recommended)
             # #739 step 9: the one entry's first half (fitcore.model.fit_sum), the plan's decisions as its options
             both=self.runInBackground('Fit lines',plan.job(),plan.data,plan.options,process=True,   # #398
-                                      on_partial=None if plan.recommended else self.mcaLiveFits,
-                                      **plan.engine_kwargs(live=not plan.recommended,spectra=spectra,
-                                                           element_options=eopts))
+                                      on_partial=self.mcaLiveFits,
+                                      **plan.engine_kwargs(live=True,spectra=spectra,element_options=eopts))
             if both is statusprogress.BUSY:
                 return
         except progressmod.Cancelled:
@@ -12545,7 +12591,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         with heartbeat.section('Fit lines: Fit setup and Data strip locked'):
             self.mcaFitLock(True)
-        show=self.mcaLiveRunning()      # #743: the elements' stage drawn live (not the recommender's)
+        show=self.mcaLiveRunning()      # #743: the elements' stage drawn live (after the recommender's too, (d))
         try:
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       po=po,named=True,process=True,
@@ -13924,17 +13970,18 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 self.mcaCheckPlay(e)
         return self.mcaCheckLater(redraw)
 
-    def mcaLiveStart(self,nums,elements=()):
+    def mcaLiveStart(self,nums,elements=(),recommended=False):
         """Fit lines starts: its live display (#743, views.mcalive.LiveState, ``mcaLiveShow``) fills in point by
         point, apart from the results. Panel (b) shows each spectrum's fit as it comes in (mcaLiveFits): XeRay's
         first, then the reader's in its place. The last run's fits, results and ratios are not shown meanwhile, as
         they are about to be replaced. ``mcaLive`` is the sum stage's run flag, as before. The page is redrawn in a
         later pass of the event loop (#743 step 3, mcaCheckLater). ``elements``: the detector elements whose fits may
-        come."""
+        come. ``recommended``: the method is chosen from the conditions (#743 (d)): each method tried is drawn as it
+        comes, the Fit check's header saying the method is chosen at the end."""
         from views import mcalive
         pars=[self.mcaPar.get(n,{}) for n in nums]
         show=self.mcaLiveShow=mcalive.LiveState(nums,elements,axes=mcalive.axes_of(nums,pars),
-                                                rows_then=getattr(self,'mcaIntData',None))
+                                                rows_then=getattr(self,'mcaIntData',None),recommended=recommended)
         self.mcaLive=True                   # the run flag alone; the fits are the live display's (the review's M1)
         self.mcaCheckPlayHeld=None          # ruling 2: a play that waited for the last run's elements is not owed
         self.mcaLiveLabelRefresh()
@@ -13956,13 +14003,32 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """``items``: what Fit lines' jobs emit (lss_core.procjob, live): ('xeray', k, fit), then ('fit', k, fit) (the
         reader's, which replaces XeRay's) and ('point', k, fitlines.LivePoint) (#743: the point's rows and the
         elements' fits), also through the one entry (#739 step 9). They go into the live display; only the display on
-        show is drawn (mcaLiveDraw), and the others are marked and caught up when shown. Nothing after Stop."""
+        show is drawn (mcaLiveDraw), and the others are marked and caught up when shown. Nothing after Stop. With the
+        recommended fit, ('method', i, words) starts the next method tried (#743 (d)): what the last one drew is
+        dropped and the display on show is drawn whole (mcaLiveNewTry)."""
         show=self.mcaLiveRunning()
         if show is None:
             return
         fits,points=show.take(items)
-        if fits or points:
+        if show.cleared:
+            show.cleared=False
+            self.mcaLiveNewTry(show)
+        elif fits or points:
             self.mcaLiveDraw(show,fits,points)
+
+    def mcaLiveNewTry(self,show):
+        """#743 (d): the recommender started its next method: every display is marked, the Fit check's header says the
+        method tried, and the display on show is drawn whole from the new try's fits so far (the last try's are gone)."""
+        for e in getattr(self,'mcaCheckPages',[]):
+            if self.mcaLiveKind(e) in ('check','elements'):
+                e['dirty']=True
+        show.dirty['pane']=True
+        self.mcaLiveLabelRefresh()
+        if self.mcaLiveOnShow()=='pane':
+            self.mcaLivePaneDraw(show,full=True)
+        else:
+            self.mcaCheckForwardNow()       # a try came before the live start's redraw: on show now
+            self.mcaCheckRefresh()
 
     def mcaLiveEnd(self,redraw=False):
         """Fit lines' sum stage ended. ``redraw``: it gave no result. If Stop came (mcaLiveStopped marked the live
@@ -14329,8 +14395,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         the next Fit lines, another file or new rows (mcaLiveShown). The mark is in the result pane's title, the Fit
         check's header and its (b), and the Elements and Element checks pages where their points came (a Stop in the
         sum's stage under 'two-models' leaves them the last run's per-element fits, unmarked). Nothing is written:
-        the results are untouched. Returns the live display, or None where there was none (the recommended fit draws
-        nothing live)."""
+        the results are untouched. Returns the live display, or None where there was none."""
         show=self.mcaLiveShown()
         if show is None:
             return None
@@ -14427,13 +14492,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         show.land_sum(self.mcaIntData)
 
     def mcaLiveLabelRefresh(self):
-        """#743 (e): the Fit check's header says the stopped mark while a run stopped in its sum stage is on show,
-        else nothing."""
+        """#743 (e): the Fit check's header says the stopped mark while a run stopped in its sum stage is on show;
+        (d): while the recommended fit runs in its sum stage, the method tried and that the method is chosen at the
+        end; else nothing."""
         lab=getattr(self,'mcaCheckLiveLabel',None)
         if lab is None:
             return
         show=self.mcaLiveShown()
-        text=show.note() if show is not None and show.stopped is not None and show.owns_pane() else ''
+        text=''
+        if show is not None and show.owns_pane():
+            text=show.note() if show.stopped is not None else show.trying_note()
         if lab.text()!=text:
             lab.setText(text)
 

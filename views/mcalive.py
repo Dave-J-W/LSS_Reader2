@@ -23,6 +23,13 @@ ELEMENTS_STOPPED_MARK = 'elements stopped at %d of %d, not saved; the sum is %s'
 RUNNING_SUM = 'Fit lines: %d of %d fitted'
 RUNNING_ELEMENTS = 'per-element fits: %d of %d'
 FULL_EVERY_S = 1.0      # s: a display drawn whole (the Elements page, Element checks) at most this often while live
+# #743 (d), the owner's m743d (2026-12-20): with the recommended fit on, the fit tried is drawn live, marked that the
+# method is chosen at the end, and the landed result redraws once. The recommender tries its methods in turn
+# (fluorescence.fit_line_series_recommended's on_method); each try starts the sum's drawing again
+CHOSEN_AT_END = ' (the method is chosen at the end)'
+TRYING_SHORT = ' (trying %s; the method is chosen at the end)'
+TRYING = 'Trying %s; the method is chosen at the end.'      # the Fit check's header while it runs
+TRYING_NONE = 'The method is chosen at the end.'
 
 
 def axes_of(nums, pars):
@@ -38,9 +45,11 @@ def axes_of(nums, pars):
 class LiveState:
     """One Fit lines run's live display (module docs). ``nums``: the spectra fitted; ``elements``: the detector
     elements whose fits may come (the per-element fits'); ``axes``: ``axes_of(nums, pars)``; ``rows_then``: the
-    result rows on show at the start (``mcaIntData``), so the window can tell when the rows were made anew."""
+    result rows on show at the start (``mcaIntData``), so the window can tell when the rows were made anew.
+    ``recommended``: the method is chosen from the conditions (#743 (d)): the tries are announced ('method', i,
+    words) and each starts the sum's drawing again."""
 
-    def __init__(self, nums, elements=(), axes=None, rows_then=None):
+    def __init__(self, nums, elements=(), axes=None, rows_then=None, recommended=False):
         nan = np.nan
         self.nums = list(nums)
         self.n = n = len(self.nums)
@@ -70,11 +79,18 @@ class LiveState:
         self.pane_drawn = False
         self.full_at = {}                   # display -> when it was last drawn whole (the throttle)
         self.net = None                     # the Fit check's window sums, made once a reader's fit gives the window
+        self.recommended = bool(recommended)
+        self.tries = 0                      # the recommender's tries announced so far
+        self.trying = None                  # the try under way, in words
+        self.cleared = False                # a new try cleared the sum's drawing: the window redraws it whole (and
+        #                                     sets this back)
+        self.next_try = None                # a try announced while the last one's drawing is held (``take``)
 
     def take(self, items):
-        """Take a batch of the jobs' items: ('xeray' | 'fit', k, fit), ('point', k, LivePoint). Returns (the ks whose
-        Fit check fit changed, the ks with a new point). Anything else is skipped; nothing after Stop. A point sent
-        again for the same k replaces the earlier one."""
+        """Take a batch of the jobs' items: ('xeray' | 'fit', k, fit), ('point', k, LivePoint), and with the
+        recommended fit ('method', i, words), a new try (``new_try``). Returns (the ks whose Fit check fit changed,
+        the ks with a new point), a new try's alone where one came in the batch. Anything else is skipped; nothing
+        after Stop. A point sent again for the same k replaces the earlier one."""
         fits, points = set(), set()
         if self.stopped is not None:
             return [], []
@@ -83,6 +99,18 @@ class LiveState:
                 kind, k, obj = item
             except (TypeError, ValueError):
                 continue
+            if kind == 'method':
+                if self.recommended and self.stage == 'sum':
+                    if self.got_sum.any() or any(f is not None for f in self.fits):
+                        self.next_try = obj         # held: the last try's drawing stays until this one sends a fit
+                    else:
+                        self.new_try(obj)
+                        fits, points = set(), set()
+                continue
+            if self.next_try is not None and kind in ('xeray', 'fit', 'point') and \
+                    isinstance(k, int) and 0 <= k < self.n:
+                self.new_try(self.next_try)         # the new try's first fit: the last try's drawing goes now
+                fits, points = set(), set()
             if not (isinstance(k, int) and 0 <= k < self.n):
                 continue
             if kind == 'fit':
@@ -127,6 +155,31 @@ class LiveState:
             self.last_el = k
             self.el_taken += 1
 
+    def new_try(self, words):
+        """The recommender's next try (``words``: its method in plain words) is drawn from now: the sum's fits and
+        rows drawn so far were the last try's, so they are dropped; ``cleared`` tells the window to draw the display
+        whole. ``take`` calls it when the try is announced if nothing is drawn yet, else at the try's first fit, so
+        that tries that follow one another fast (a method that gives no number at once) never blank the display:
+        the last drawing and its words stay until the new try has something to draw (main man, 2026-12-22)."""
+        n = self.n
+        self.tries += 1
+        self.trying = str(words)
+        self.next_try = None
+        self.fits = [None] * n
+        self.reader = [False] * n
+        self.sum = np.full((n, 4), np.nan)
+        self.got_sum = np.zeros(n, bool)
+        self.last = None
+        self.net = None
+        self.dirty['pane'] = True
+        self.cleared = True
+
+    def trying_note(self):
+        """The Fit check's header while the recommended fit runs: the try under way; '' for the reader's fit."""
+        if not self.recommended:
+            return ''
+        return TRYING % self.trying if self.trying is not None else TRYING_NONE
+
     def count(self):
         """The points of the stage under way taken so far."""
         return int(self.got_el.sum()) if self.stage == 'elements' else int(self.got_sum.sum())
@@ -157,7 +210,12 @@ class LiveState:
             if self.stage == 'elements':
                 return ELEMENTS_STOPPED_MARK % (self.stopped, self.n, self.sum_word)
             return STOPPED_MARK % (self.stopped, self.n)
-        return (RUNNING_ELEMENTS if self.stage == 'elements' else RUNNING_SUM) % (self.count(), self.n)
+        if self.stage == 'elements':
+            return RUNNING_ELEMENTS % (self.count(), self.n)
+        said = RUNNING_SUM % (self.count(), self.n)
+        if self.recommended:                # #743 (d): the method is chosen at the end
+            said += TRYING_SHORT % self.trying if self.trying is not None else CHOSEN_AT_END
+        return said
 
     def rows(self):
         """(n, 7): [frame, qz, energy, I, dI, I_xeray, dI_xeray] as ``fitlines.outcome`` makes the rows, NaN where a

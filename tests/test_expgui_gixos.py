@@ -87,15 +87,11 @@ def _drag(canvas, ax, xy0, xy1, button=1, dbl=False):
     MouseEvent('button_release_event', canvas, x1, y1, button=button)._process()
 
 
-def _rows(box, scans):
-    """Select the selector's rows of ``scans`` (only those), as one action."""
-    lst = box.scanList
-    lst.blockSignals(True)
-    lst.clearSelection()
-    for k in range(lst.count()):
-        it = lst.item(k)
-        it.setSelected(int(it.data(base.Qt.UserRole)) in scans)
-    lst.blockSignals(False)
+def _pick(w, scans):
+    """``scans`` selected in the window's Data dock and sent, as the list does once a selection settles (the dock is
+    the one selector since the owner's "Dock only, wider", 2026-12-23)."""
+    w.scanList.show_selection(scans)
+    w.scans_chosen(w.scanList.selected_scans())
 
 
 def _same_gioxs(a, b):
@@ -159,27 +155,28 @@ def test_settings_that_cannot_be_read_are_said(qapp, recorder, tmp_path):
 
 # ---------------------------------------------------------------- Input: the selector and the Background field
 
-def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_nothing(qapp, recorder, tmp_path):
+def test_the_scans_and_the_background_box_and_an_empty_one_subtracts_nothing(qapp, recorder, tmp_path):
     spec = _set(tmp_path)
     m = X.GIXOSModel()
     m.open(spec, str(tmp_path / 'out'), [])
     page = _raw(qapp, m)
-    box = page.series
-    assert box.combo.isHidden() and box.kinds == ()                # no routing: no Series row
+    box = page.background
     assert box.backgroundEdit.placeholderText() == 'none: nothing subtracted'
     entry = addendum.cached().entries['exp.background'].text      # the explanation moved to the Addendum (#647)
     assert 'nothing subtracted' in entry and 'background=None' in entry
     assert box.backgroundEdit.property('addendum') == 'exp.background'
-    assert [box.scanList.item(k).data(base.Qt.UserRole) for k in range(box.scanList.count())] == [1, 2, 3, 4]
-    _rows(box, SAMPLE)
-    box.useButton.click()                                          # Scans: the sample scans on show, reduced
+    m.select(list(SAMPLE))                                         # the sample scans on show, as the dock does
+    m.reduce()
     _settle(qapp, m)
-    assert m.scans == list(SAMPLE) and box.scansEdit.text() == '1, 2'
+    assert m.scans == list(SAMPLE)
     assert m.error is None and m.result.background is None and m.settings['background'] is None
     assert 'background=None' in m.result.gioxs_recipe
     assert X.NO_BACKGROUND in page.provenance.text()
-    _rows(box, BACKGROUND)
-    box.backgroundButton.click()                                   # Background: the lowered scan, reduced again
+    base.set_dock_selection(lambda: list(BACKGROUND))
+    try:
+        box.backgroundButton.click()                           # Background: the dock's lowered scan, reduced again
+    finally:
+        base.set_dock_selection(lambda: [])
     _settle(qapp, m)
     assert m.scans == list(SAMPLE) and m.settings['background'] == tuple(BACKGROUND)
     assert box.backgroundEdit.text() == '3' and m.result.background == BG_POINTS
@@ -206,42 +203,26 @@ def test_the_selector_fills_scans_and_background_and_an_empty_one_subtracts_noth
     assert recorder.exceptions == []
 
 
-def test_the_selector_is_always_shown_for_gixos(qapp, recorder, tmp_path):
-    """The every-scan list is shown for GIXOS whatever View > Every scan in Input says (the owner, 2026-12-12); the
-    preference still governs the other experiments."""
-    from lss_core import preferences
-    from expgui.window import ExperimentWindow
-    assert not base.scan_selector_shown()                          # off on fresh preferences
-    w = ExperimentWindow(None, None, 'experiment', str(tmp_path / 'out'))
-    w.timer.stop()
-    w.show()
-    qapp.processEvents()
+def test_gixos_takes_the_scans_picked_in_the_dock_whatever_series_they_are_in(qapp, recorder, tmp_path):
+    """GIXOS has no routed series, so the scans selected in the Data dock while a GIXOS page is on show go to GIXOS,
+    even those another experiment's series holds (they would otherwise be routed there); its page has no Input box,
+    only the Background box (the owner, 2026-12-23: "Dock only, wider")."""
+    from PyQt5.QtWidgets import QWidget
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
-        gx, gd = w.pages[('gixos', 'raw')].series, w.pages[('gid', 'raw')].series
-        parts = (gx.scanList, gx.useButton, gx.backgroundButton)
-        assert all(p.isVisibleTo(gx) for p in parts) and gx.backgroundEdit.isVisibleTo(gx)
-        assert not gd.scanList.isVisibleTo(gd)
-        for on in (True, False):
-            w.scanSelectorAction.setChecked(on)
-            qapp.processEvents()
-            assert all(p.isVisibleTo(gx) for p in parts)
-            assert gd.scanList.isVisibleTo(gd) == on
-        assert preferences.load()[base.SCAN_SELECTOR_PREF] is False
-        assert 'GIXOS' in w.scanSelectorAction.toolTip()
+        w.goto('gixos', 'raw')
+        qapp.processEvents()
+        raw = w.pages[('gixos', 'raw')]
+        for gone in ('gixosScansLineEdit', 'gixosScanSelector', 'gixosUseSelectedButton'):
+            assert raw.findChild(QWidget, gone) is None, gone
+        assert raw.background.isVisibleTo(raw)
+        w.series_of = lambda scans: dict(exp='reflectivity', stage='reduce', label='a series', scans=list(scans))
+        _pick(w, list(SAMPLE))                                     # routed elsewhere, yet GIXOS is on show
+        _settle(qapp, w.models['gixos'])
+        assert w.cell_shown()[0] == 'gixos' and w.models['gixos'].scans == list(SAMPLE)
     finally:
         w.close()
-    assert recorder.exceptions == []
-
-
-def test_other_experiments_keep_their_input_box(qapp, recorder):
-    """The new SeriesBox arguments default off: no Background field, and the selector follows the preference."""
-    m = base.ExperimentModel()
-    m.KINDS = ('alignment',)
-    box = base.SeriesBox(m, ('alignment',), 'align', selector=True)
-    assert box.backgroundEdit is None and box.backgroundButton is None and not box.selector_always
-    assert box.combo.objectName() == 'alignSeriesComboBox_alignment' and not box.combo.isHidden()
-    assert box.scansEdit.objectName() == 'alignScansLineEdit_alignment'
-    assert not box.scanList.isVisibleTo(box)                       # the preference: off
     assert recorder.exceptions == []
 
 
@@ -450,7 +431,6 @@ def test_a_file_without_scans_opens_every_gixos_page_empty(qapp, recorder, tmp_p
             qapp.processEvents()
             assert w.pages[('gixos', st)].isVisible()
         assert X.status_text(m).startswith('Choose scans')
-        assert w.pages[('gixos', 'raw')].series.scanList.count() == 0
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -485,8 +465,7 @@ def test_every_gixos_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarch
             assert page.isVisible()
         w.goto('gixos', 'raw')
         raw = w.pages[('gixos', 'raw')]
-        _rows(raw.series, SAMPLE)
-        raw.series.useButton.click()
+        _pick(w, SAMPLE)
         _settle(qapp, m)
         _settle(qapp, raw)
         assert m.scans == list(SAMPLE) and m.error is None and m.result is not None
@@ -582,7 +561,7 @@ def test_the_waiting_notice_names_what_waits_for_a_method(qapp, recorder, tmp_pa
     m = X.GIXOSModel()
     page = X.ReducePage(m)
     card, lab = page.waiting, page.waitingLabel
-    assert card.objectName() == 'gixosReduceWaitingCard' and 'F104' in card.title()
+    assert card.objectName() == 'gixosReduceWaitingCard' and card.title() == 'Waiting for a method'   # short
     for what in ('diffuse against Qz at a fixed offset', 'the Yoneda wings', 'the beam-stop mask'):
         assert what in lab.text()
     assert len(lab.text()) < 120                                   # short on screen; the why in the tooltip
@@ -651,7 +630,7 @@ def test_an_empty_background_draws_none_and_the_recipes_record_none(qapp, record
     page = _reduce_page(qapp, m)
     labels = [d[0] for d in _drawn(page.figG.axes[0])]
     assert 'background' not in labels and labels == [lab for lab, _d in m.result.gioxs.profiles]
-    assert X.NO_BACKGROUND in page.figG.axes[0].get_title() and X.NO_BACKGROUND in page.provenance.text()
+    assert X.NO_BACKGROUND in base.note_text(page.figG.axes[0]) and X.NO_BACKGROUND in page.provenance.text()
     gio, cuts_ = _saved(m, 'gioxs'), _saved(m, X.CUT_KIND)
     assert 'background=None' in gio[0]['recipe'] and 'background=None' in cuts_[0]['recipe']
     _call, again, _u, _p = live.remake(cuts_[0]['recipe'], list(SAMPLE), Experiment(spec))
@@ -944,7 +923,7 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     fitted = [ln.get_label() for ln in ax.lines if ln.get_label() in want.compare.fits]
     assert fitted == [k for k, f in want.compare.fits.items() if f.ok] and fitted
     assert page.summary.text() == want.compare.summary('s')
-    assert 'by the clock' in ax.get_xlabel() and 'background S# 3' in ax.get_title()
+    assert 'by the clock' in ax.get_xlabel() and 'background S# 3' in base.note_text(ax)
     rows = _tracks(m)
     assert len(rows) == 1 and rows[0]['recipe'] == want.recipe and rows[0]['label'] == 'diffuse track, columns 43:51'
     assert page.status.text() == 'saved %s' % rows[0]['id'] and marked == [(str(rows[0]['id']), list(SAMPLE))]
@@ -1033,7 +1012,8 @@ def test_dynamics_takes_a_horizontal_band_and_says_what_cannot_be_run(qapp, reco
     tr = page.result.track
     assert tr.direction == 'Pix H' and tr.band == (100.0, 140.0) and tr.background is None
     _same_track(tr, Experiment(spec).diffuse_track(list(SAMPLE), (100.0, 140.0), direction='Pix H'))
-    assert X.NO_BACKGROUND in page.fig.axes[0].get_title() and 'rows 100:140' in page.fig.axes[0].get_title()
+    note = base.note_text(page.fig.axes[0])
+    assert X.NO_BACKGROUND in note and 'rows 100:140' in note
     empty = X.GIXOSModel()                                          # no file: said, not run
     p2 = X.DynamicsPage(empty)
     p2.run()
@@ -1193,8 +1173,7 @@ def test_compare_follows_a_save_in_both_hierarchies(qapp, recorder, tmp_path, hi
         assert isinstance(page, X.ComparePage) and page.entries == []
         w.goto('gixos', 'raw')
         raw = w.pages[('gixos', 'raw')]
-        _rows(raw.series, SAMPLE)
-        raw.series.useButton.click()
+        _pick(w, SAMPLE)
         _settle(qapp, m)
         w.goto('gixos', 'compare')
         qapp.processEvents()
