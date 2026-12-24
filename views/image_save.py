@@ -64,9 +64,11 @@ def draw_tile(ax, f, state, cm=None, norm=None):
                 va='top' if ay < 0.25 else 'bottom' if ay > 0.75 else 'center',
                 bbox=dict(boxstyle='square,pad=0.2', fc=(0, 0, 0, 0.6), ec='none'))
     if band is not None:
-        ax.axhspan(band[0], band[1], color='w', alpha=display.BAND_ALPHA, lw=0, zorder=display.Z['band'])
-        for y in band:
-            ax.axhline(y, color='w', ls='--', lw=display.LINE_WIDTH, zorder=display.Z['band'])
+        across_x = state.get('band_axis') == 'x'              # 2026-12-23: a vertical band, in x units
+        span, line = (ax.axvspan, ax.axvline) if across_x else (ax.axhspan, ax.axhline)
+        span(band[0], band[1], color='w', alpha=display.BAND_ALPHA, lw=0, zorder=display.Z['band'])
+        for v in band:
+            line(v, color='w', ls='--', lw=display.LINE_WIDTH, zorder=display.Z['band'])
     (vx0, vx1), (vy0, vy1) = f['view']
     ax.set_xlim(vx0, vx1)
     ax.set_ylim(vy0, vy1)

@@ -18,6 +18,7 @@ import collections
 import dataclasses
 import glob
 import os
+import textwrap
 import threading
 
 import numpy as np
@@ -333,15 +334,6 @@ def provenance(model):
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
-
-
-class SeriesBox(base.SeriesBox):
-    """GID's Input group: its routed map series, typed scans, or any scan picked."""
-
-    def __init__(self, model):
-        super().__init__(model, KINDS, 'gid', title='Input', selector=True)
-
-
 # ---------------------------------------------------------------- Raw data
 def views_job(exp, scans):
     """Experiment.gid_views of ``scans``, in the page's worker thread (only the arguments are read)."""
@@ -374,8 +366,6 @@ class RawPage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GID · Raw data', 'The Pilatus frames of the series on show, fixed in 2θ, with the '
                                  'pinhole\'s usable columns and the monitor')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         box = QGroupBox('Frames')
         f = QFormLayout(box)
         self.slider = QSlider(Qt.Horizontal)
@@ -413,13 +403,16 @@ class RawPage(QWidget):
         c1.setObjectName('gidRawFrameCard')
         addendumtip.tip(c1, 'The frame\'s counts per Monc on its pixels\' exact 2θ and β, every frame on the same '
                             'limits.', 'exp.gid.raw-frame')
+        self.lineCut = base.line_cut(c1, self.canF, ('2θ', 'β'), ('deg', 'deg'), 'y', 'gidRawCut', self)
         rv.addWidget(c1, 3)
-        c2, self.figP, self.canP = figure_card('The pinhole\'s usable columns, frame by frame', height=160)
+        c2, self.figP, self.canP = figure_card('Pinhole columns', height=160,
+                                               tip='The pinhole\'s usable columns, frame by frame.')
         c2.setObjectName('gidRawPinholeCard')
         addendumtip.tip(c2, 'Each frame\'s usable columns, lowest to highest, and the direct beam\'s column.',
                         'exp.gid.raw-pinhole')
         rv.addWidget(c2, 2)
-        c3, self.figM, self.canM = figure_card('Monc and the absorber, frame by frame', height=140)
+        c3, self.figM, self.canM = figure_card('Monc and absorber', height=140,
+                                               tip='Monc and the absorber, frame by frame.')
         c3.setObjectName('gidRawMonitorCard')
         c3.setToolTip('The monitor count (Monc) of each frame and its absorber number, as the SPEC file gives them')
         rv.addWidget(c3, 2)
@@ -578,6 +571,7 @@ class RawPage(QWidget):
         if not self.views or self.image is None:
             message_on(ax, self.status.text() or 'Reading the frame…')
             self.geometry.setText('')
+            self.lineCut.attach(None)
             self.canF.draw_idle()
             return
         k, (img, tth, beta) = self.image
@@ -600,6 +594,7 @@ class RawPage(QWidget):
             'Frame %d of %d: S# %d pt %d, Det_Th %.3f°, Qz %.4f 1/Å; S4–detector %.1f mm (header); usable columns %s'
             % (k + 1, len(self.views), v.scan, v.point, v.dth_deg, v.qz, v.distance_mm,
                '%d–%d (2θ %.2f–%.2f°)' % (v.columns + v.usable_two_theta) if v.columns is not None else 'none'))
+        self.lineCut.attach(ax)
         self.canF.draw_idle()
 
     def draw_marks(self):
@@ -663,8 +658,6 @@ class ReducePage(QWidget):
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('GID · Reduce & fit', 'The pinhole map, its Qxy cut with the peaks fitted, a Qz rod, '
                                  'and each peak\'s d-spacing and coherence length (Experiment.gid)')
-        self.series = SeriesBox(model)
-        lv.addWidget(self.series)
         box = QGroupBox('Map')
         addendumtip.tip(box, 'The map is made with these settings and every other worksheet setting at its default.',
                         'exp.gid.map')
@@ -1036,7 +1029,9 @@ class ReducePage(QWidget):
             ac.set_ylabel('I, Qz %s' % ('%.4g–%.4g' % r.band))
             if not r.peaks:
                 why = '; '.join(g.message for g in r.fits if not g.ok and g.message)[:120]
-                ac.set_title('No peak fitted: %s' % why if why else 'No peak fitted', fontsize=7)
+                ac.set_title('No peak fitted', fontsize=7)
+                if why:
+                    base.note_on(ac, textwrap.wrap(why, 60))
 
     @staticmethod
     def draw_rod(ar, r):
@@ -1161,7 +1156,8 @@ class DynamicsPage(base.DynamicsBase):
         self.tab.runRequested = self.run
         self.tab.exportRequested = self.export
         rv.addWidget(self.tab, 3)
-        c, self.fig, self.can = figure_card('Burn: the peak against time, the models\' fits', height=240)
+        c, self.fig, self.can = figure_card('Peak against time', height=240,
+                                            tip='Burn: the peak against time, with the models\' fits.')
         c.setObjectName('gidDynamicsBurnCard')
         c.setToolTip('The burn test of the first scan: the peak\'s intensity, centre and width against time with the '
                      'trend models fitted (lss_core.burn.plot)')
@@ -1346,7 +1342,8 @@ class ComparePage(base.ComparePage):
         return base.item_columns(row)
 
     def build_more(self):
-        c2, self.figK, self.canK = figure_card('Each fitted peak against the sample position', height=200)
+        c2, self.figK, self.canK = figure_card('Peaks against position', height=200,
+                                               tip='Each fitted peak against the sample position.')
         c2.setObjectName('gidComparePeaksCard')
         addendumtip.tip(c2, 'The fitted peaks of the ticked cuts ± their σ, against Sample_X of each cut\'s first '
                             'scan.', 'exp.gid.compare-peaks')

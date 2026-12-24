@@ -39,7 +39,7 @@ def test_identical_scans_dialog_opens_for_a_repeated_scan(same, recorder):
     assert recorder.exceptions == []
     assert same.uirefpatchsamescan.isVisible()
     assert same.pilrefsamescannum == [[2, 3]]
-    assert 'Indentical Reflectivity Scans: 2, 3' in same.uirefpatchsamescan.Label.text()
+    assert 'Identical Reflectivity Scans: 2, 3' in same.uirefpatchsamescan.Label.text()
 
 
 def test_merge_then_patch(same, qapp, recorder):

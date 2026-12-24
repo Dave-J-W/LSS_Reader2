@@ -122,7 +122,6 @@ def _settle(qapp, model, t=60):
 
 
 def test_the_experiment_layout_reduces_a_chosen_series_with_no_button(qapp, recorder, dataset, tmp_path):
-    from PyQt5.QtWidgets import QComboBox
     from expgui.window import ExperimentWindow
     w = ExperimentWindow(None, dataset, 'experiment', str(tmp_path / 'out'))
     w.timer.stop()
@@ -130,11 +129,12 @@ def test_the_experiment_layout_reduces_a_chosen_series_with_no_button(qapp, reco
     try:
         m = w.refl
         m.result = None
-        page = w.pages[('reflectivity', 'reduce')]
-        combo = page.findChild(QComboBox, 'reflSeriesComboBox_reflectivity')
-        combo.activated.emit(combo.currentIndex())  # the user picks the series: no Reduce pressed
+        w.goto('reflectivity', 'reduce')
+        scans = list(m.series[0]['scans'])
+        w.scanList.show_selection(scans)          # the user picks the series in the Data dock: no Reduce pressed
+        w.scans_chosen(w.scanList.selected_scans())
         _settle(qapp, m)
-        assert m.result is not None and m.scans == combo.itemData(combo.currentIndex())
+        assert m.result is not None and m.scans == scans
         assert recorder.exceptions == []
     finally:
         w.close()

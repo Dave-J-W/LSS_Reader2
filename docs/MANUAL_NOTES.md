@@ -1875,6 +1875,18 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   joint fit alone and the foils' ratio, and a close-up of both scans with the fit. Apply reduces again with the
   points unticked left out and the factor chosen; they go into the recipe as drops and factors. "Restore this
   join's drops" brings the points back. Cancel changes nothing.
+- **What a drop does** (the owner, 2026-12-23: show it). In the overlap the patch keeps the curve so far's Qz rows,
+  and the new scan enters there only interpolated into them (`lss_core.reflectivity.drop_points`). So the three
+  kinds of tick do different things, and each box's tooltip says which (`expgui.atlas.row_effect`):
+  - a new-scan point at or below the curve so far's last Qz is averaged in: leaving it out moves R of the rows
+    about its Qz and removes no point;
+  - a row of the curve so far at a Qz where the new scan also has a point usually drops that Qz from the curve,
+    because the new scan's point only feeds the neighbouring rows (main man: by design of the join);
+  - any other point is a row of its own and leaves the curve.
+
+  After Apply, a line under the page's status says what the drop changed (`expgui.atlas.drop_effect`): the points
+  left out, whether their Qz left the curve or how R moved there, and how the join's factor moved, with every
+  point after the join. On NX scans 6-9 every tick acts: a drop inside the overlap moved R there by 0.1-2.6 %.
 - **When to use it:** to see why a curve looks as it does before exporting: which scan a point came from, where the
   absorbers and slits change, which join is suspect, what dominates the error bar.
 - **Caveat:** a prototype for the owner's feedback; the main window does not have it yet. The damage flag is a
@@ -2284,8 +2296,8 @@ One line per changed interaction; the sections above give the details, `docs/not
   before.
 - **When:** the default Fit lines, with the Fit check on show. It is drawn at most every 0.15 s
   (`MainWindow.PARTIAL_EVERY_S`).
-- **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn only at the end:
-  its core function has no hooks for it yet. A failed fit puts the last run's fits back; since #743 (2026-12-20) Stop keeps what was drawn, marked (the
+- **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn live too since
+  #743 (d) (the section below). A failed fit puts the last run's fits back; since #743 (2026-12-20) Stop keeps what was drawn, marked (the
   section below). The drawing
   shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
   `live=True`).
@@ -2307,9 +2319,21 @@ One line per changed interaction; the sections above give the details, `docs/not
   are drawn whole only for a batch with an element point, at most once a second (`views.mcalive.FULL_EVERY_S`), and
   never sooner after the last draw's end than that draw took (`views.mcalive.full_wait`).
 - **Caveats:**
-  - The method chosen from the conditions is drawn only at the end. The owner chose (m743d) to see the reader's own
-    fit fill in, then one redraw; that waits on an on_fit hook in the recommender's fit, asked of the fit code's
-    lane (#743 ruling 3, 2026-12-20).
+  - The method chosen from the conditions (#743 (d), the owner's m743d, 2026-12-20): each method the recommender
+    tries fills in live, then the landed result redraws once. Through the recommender's hooks (#875, gidder's:
+    `on_method` as each method starts, `on_fit` per point), the job emits ('method', i, words) and each point
+    (`lss_core.procjob.fit_line_series_recommended`). A new method drops what the last one drew and the display on
+    show is drawn whole (`views.mcalive.LiveState.new_try`, `MainWindow.mcaLiveNewTry`), but only once the new method sends
+    its first fit: until then the last drawing and its words stay, so fast changes of method never blank it (main
+    man, 2026-12-22). The words: the pane's title
+    and (c) say "(trying <method>; the method is chosen at the end)", the Fit check's header "Trying <method>; the
+    method is chosen at the end." (`fitlines.method_words`: the reader's fit as set, else the rule table's label).
+    Why every method tried and not the reader's own fit alone, as m743d's words say: the recommender runs the
+    reader's fit as set only where no table method gives a number, so on most runs the reader's own fit is never
+    made, and drawing it alone would have left those runs drawing nothing until the end (gui man's reading of
+    m743d put to main man, 2026-12-22). Under 'per-element' and 'fit-lines' the recommender keeps the engine's per-point hook
+    silent, so only the sum fills in live there; under 'two-models' the elements' stage after it is live as for the
+    reader's fit.
   - While the per-element fits run, the Fit check's (b) shows the newest fitted spectrum's element: the one last
     clicked on the Elements page, else the one with the most counts in that spectrum (`mcaLiveBElement`; main man's
     reading of the owner's m743c, #743 ruling 2, 2026-12-20). The Fit check's play of the landed sum waits until the
@@ -3320,3 +3344,64 @@ escan its own series) a click reads one escan's file, not every escan of the fil
     median over 56 real scans). An element whose held tail share is 0 has no tail to measure: its length goes where
     its law's pull puts it, often a bound, and is not flagged "at its bound" there (only a bound the data push it to
     is).
+
+## Experiment layout: the Timeline on the Session page, live (2026-12-23)
+- What it does: opened from the main window, the Experiment layout's Session page shows that window's Timeline as its
+  first panel, live (the owner, 2026-12-23: "Embed the Timeline"). It draws what the Timeline tab draws, and is read
+  when shown, so a live tick draws on it while it is on show, as on the Timeline tab. A click on a scan, a "new
+  sample?" answer, a note, a dragged range, Dose and Environment act in the main window as on the Timeline tab; zoom,
+  scroll and the cursor's time are the page's own.
+- How: `TimelineTab.add_follower` (timelineview.py) makes the page's tab a follower of the main window's;
+  `MainWindow.timelineFollower` builds it for `expgui.window.ExperimentWindow`, and `MainWindow.timelineOnShow` reads
+  the timeline when either is on show.
+- Caveat: opened alone (python -m expgui), the page has no main window to follow and keeps its illustration.
+
+## Experiment layout: a line-cut range on every 2-D image (2026-12-23, #679)
+- What it does: the owner's rule of 2026-12-23 ("2d images all should have a line cut drag select and range text
+  entry that updates along with the drag select"). Under each 2-D image, "Line cut in [axis ▾] [from – to]": the
+  axis the band spans, and its range in that axis's units (2θ or β in degrees, pixels, Qxy or Qz). A left-drag across
+  the image sets the band and the text; typing the range ("0.1 – 0.2", also "0.1-0.2", "0.1:0.2", "0.1 to 0.2")
+  sets the band. Both are clamped to the image's span on that axis; a typed range wholly outside it is refused and
+  shown in red. A plain click leaves the band as it was; on a log axis the band's edges sit at the values typed.
+- Where: Reflectivity › Raw data (the frame) and the atlas's ROI close-up; GID › Raw data (the frame fixed in 2θ);
+  GISAXS › Raw data (the frame). The GID map, the GISAXS q map and the GIOXS mean frame keep the band they already
+  had, with its typed fields, which feeds their cuts.
+- Caveat: the range feeds no cut panel yet. Which panel each image's range feeds is decided with the owner, case by
+  case (views.linecut: `LineCut.rangeChanged(lo, hi)`). The ImagePanel's band can now run along x as well as y
+  (`ImagePanel.set_band(band, axis)`; a saved image draws it either way).
+
+## Experiment layout: the Data dock is the one selector (2026-12-23)
+- What it does: the owner's answer on the whole window (m882s): "Dock only, wider". The pages' Input boxes (Series,
+  Scans, the every-scan list with Use selected) are gone, and so is View › Every scan in Input; scans and series are
+  chosen in the Data dock only, which opens as wide as its longest scan line (at most 40 % of the window) so no line
+  is cut. View › Data dock shows or hides it. On GIXOS & diffuse, which has no routed series, the scans selected go
+  to GIXOS whatever series holds them. GIXOS and GISAXS keep a Background box: typed scans, or "Use the dock's
+  selection".
+- How: `expgui.window.ExperimentWindow.widen_dock`, `scans_chosen` (the GIXOS rule); `expgui.base.BackgroundBox`,
+  `set_dock_selection` / `dock_selection`. The preference `expgui_scan_selector` went; a file holding it still loads
+  (keys not in `lss_core.preferences.DEFAULTS` are passed over).
+- Caveat: Fluorescence's runs of MCA scans that no series took are chosen by selecting their scans in the dock while a
+  Fluorescence page is on show.
+
+## Experiment layout: Patching's settings in a strip, no heading over the joins (2026-12-23)
+- What it does: the owner's pick m882v a1: Patching has no left column; the patch method, the between-scan tick,
+  Reduce as settings change, Reduce and Save sit in a slim strip above the sub-tabs, the summary and the last drop's
+  effect under them, so the figures get the window's width. Then "remove redundant titling of which join it is, you
+  can let the annotation on graph carry the purpose": the heading line and the close-up's title went; the close-up's
+  numbers box now carries the join, its overlap, its factor, the scale on scan b and its source, the joint fit, a
+  possible damage, the flags and the foils' step. The step marker (1 ✓ · 2 · 3) sits beside the sub-tabs.
+  "No long sentence titles anywhere on a figure": the two figures are labelled "Patched curve" and "Join
+  close-up", the scale box "Scale on S# n"; how to click each is in its tooltip.
+- How: `expgui.refl.PatchingPage` (`strip`, `closeup_info`), `ResultBox(strip=True)`, `expgui.atlas.join_notes`.
+- Caveat: the other pages keep their left column (without Input) until each gets its own strip, with a mockup.
+
+## Experiment layout: short titles on every figure (2026-12-23)
+- What it does: the owner's standing rule, "No long sentence titles anywhere on a figure". Every figure card's
+  caption, group box's title, axes title and atlas lane's label is a few words (at most 30 characters, no colon
+  and a clause, at most one comma): "Overlay and ratio", "Monc and absorber", "Band against time", "spot offset,
+  px". What a figure shows in words moved to its caption's tooltip; a figure's state (its band, its background,
+  why no peak was fitted) moved from its title into a small note box on the graph's upper right.
+- How: `expgui.base.figure_card(caption, height, tip)`, `expgui.base.title_problem`, `expgui.base.note_on` and
+  `note_text`, `atlasplot._lane_label` (gid `lane-label`). `tests/test_expgui_short_titles.py` checks every literal
+  title in `expgui/` and `atlasplot.py`, and every title on every page of the window on the public NX file.
+- Caveat: the atlas is shared with the old GUI, so its lane labels are short there too.

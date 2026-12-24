@@ -490,7 +490,7 @@ class Plan:
         ``element_options`` (``elements_options``): the elements, which the preset's model fits in the first half
         under 'per-element' and 'fit-lines' (passed only there)."""
         po = self.engine_options()
-        kw = dict(po=po, live=bool(live) and not self.recommended, beam_kev=self.beam_kev, noise_set=self.noise_set,
+        kw = dict(po=po, live=bool(live), beam_kev=self.beam_kev, noise_set=self.noise_set,
                   escape_scale=float(self.fit.get('escape_scale', 1.0)), recommend=bool(self.recommended),
                   experiment_type=self.kind)
         if kw['live']:          # #743: each point's LivePoint corrected as the landing corrects it (procjob)
@@ -734,6 +734,19 @@ class LivePoint:
     free_sum: object = None         # the engine's free fit of the sum at k (ElementsFit.total_results[k])
     total: tuple = None             # (I, dI) of that free fit over the sum's channel width, pile-up applied
     cost: float = float('nan')      # the summing cost at k (from_fitcore's)
+
+
+def method_words(method):
+    """A method the recommender tries (its ``on_method``; #743 (d)) in plain words for the live display: 'default'
+    is the reader's fit as set; another is the rule table's label for it, else its id."""
+    if method == 'default':
+        return "the reader's fit as set"
+    try:
+        from .fitcore import fluorescence
+        label = (fluorescence.read_rules().get('labels') or {}).get(method)
+    except Exception:                    # noqa: BLE001 (words for a display only: the id says it)
+        label = None
+    return str(label or method)
 
 
 class LiveRows:

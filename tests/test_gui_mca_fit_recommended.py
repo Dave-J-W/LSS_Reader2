@@ -190,3 +190,92 @@ def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
             {k: default[k] for k in ('detector_width', 'strip_escapes', 'poisson')}:
         assert on_rows[0][3] != off_rows[0][3]           # another fit: another area
     assert recorder.exceptions == []
+
+
+def test_the_recommended_fit_is_drawn_live_then_redrawn_once_with_the_chosen_method(xf, qapp, recorder,
+                                                                                    monkeypatch):
+    """#743 (d), the owner's m743d (2026-12-20): with the recommended fit on, the fit tried fills in live, the Fit
+    check's header saying the method tried and that the method is chosen at the end; the landed result then redraws
+    once. Through the recommender's hooks (#875: on_method, on_fit)."""
+    import threading
+
+    from views import mcalive
+    w = xf
+    w.ui.mcaRanLineEdit.setText('5600:7200')
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    w.prefs['mca_fit_recommended'] = True
+    monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
+    drew = threading.Event()
+    from lss_core.fitcore import fluorescence as fl
+    real = fl.fit_line_series
+
+    def slowed(*a, on_fit=None, **k):          # each fit waits for the window to draw one: the run cannot end first
+        def call(i, f):
+            on_fit(i, f)
+            drew.wait(10.0)
+        return real(*a, on_fit=None if on_fit is None else call, **k)
+    monkeypatch.setattr(fl, 'fit_line_series', slowed)
+    shown = []
+    draw = w.mcaLiveFits
+
+    def watch(items):
+        draw(items)
+        e = w.mcaCheckPages[0]
+        shown.append(([i[0] for i in items], w.mcaCheckLiveLabel.text(), e['axes']['b'].get_title(),
+                      w.mcaLiveShow.tries if w.mcaLiveShow is not None else None))
+        if any(i[0] == 'fit' for i in items):
+            drew.set()
+    monkeypatch.setattr(w, 'mcaLiveFits', watch)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckSettle()
+    qapp.processEvents()
+    kinds = {k for s in shown for k in s[0]}
+    assert {'method', 'fit', 'point'} <= kinds and 'xeray' not in kinds
+    first = next(s for s in shown if 'method' in s[0])
+    assert first[3] == 1 and first[1].startswith('Trying ') and first[1].endswith('; the method is chosen at the end.')
+    assert any('fitting...' in s[2] for s in shown if 'fit' in s[0])
+    e = w.mcaCheckPages[0]                     # landed: the chosen method's result, drawn once, no live words
+    assert w.mcaLive is None and not e['state'].get('live')
+    assert w.mcaCheckLiveLabel.text() == ''
+    assert 'Fit method chosen from the conditions:' in w.ui.mcaDataListWidget.toolTip()
+    assert len(e['state']['fits']) == len(synth.XF_QZ)
+    assert recorder.exceptions == []
+
+
+def test_a_new_method_tried_starts_the_live_drawing_again(xf, qapp, recorder):
+    """#743 (d): the recommender's next try drops what the last one drew; the result pane on show is drawn whole
+    from the new try's points, its title saying the method tried."""
+    import numpy as np
+
+    from lss_core import fitlines
+    from views import mcalive
+    w = xf
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    w.mcaSubTabs.setCurrentWidget(w.mcaPlotSplitter)
+    nums = list(w.selectedMcaScanNums)
+    n = len(nums)
+    w.mcaLiveStart(nums, recommended=True)
+    try:
+        def point(k, i=100.0):
+            return ('point', k, fitlines.LivePoint(k, 'sum', sum=(i, 1.0, float('nan'), float('nan'))))
+        w.mcaLiveFits([('method', 1, 'method A'), point(0), point(1)])
+        qapp.processEvents()
+        ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+
+        def drawn():
+            c = next(c for c in ax.containers if c.get_label() == "#0 reader's fit")
+            return int(np.isfinite(np.asarray(c.lines[0].get_ydata(), float)).sum())
+        assert drawn() == 2 and ax.get_title() == mcalive.RUNNING_SUM % (2, n) + mcalive.TRYING_SHORT % 'method A'
+        assert w.mcaCheckLiveLabel.text() == mcalive.TRYING % 'method A'
+        w.mcaLiveFits([('method', 2, 'method B')])            # held until method B has a point: no blank frame
+        qapp.processEvents()
+        assert drawn() == 2 and w.mcaCheckLiveLabel.text() == mcalive.TRYING % 'method A'
+        w.mcaLiveFits([point(2, 50.0)])
+        qapp.processEvents()
+        assert drawn() == 1 and ax.get_title() == mcalive.RUNNING_SUM % (1, n) + mcalive.TRYING_SHORT % 'method B'
+        assert w.mcaCheckLiveLabel.text() == mcalive.TRYING % 'method B'
+        assert all(p['dirty'] for p in w.mcaCheckPages if w.mcaLiveKind(p) == 'check')
+    finally:
+        w.mcaLiveEnd(redraw=True)
+    assert w.mcaCheckLiveLabel.text() == ''
+    assert recorder.exceptions == []

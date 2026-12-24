@@ -166,9 +166,11 @@ DEFAULTS = {
     # Reflectivity Export, "+ legacy": also the _ref_legacy.txt and _rrf_legacy.txt files (#372; owner, 2026-12-07:
     # a tick box, off by default)
     'export_legacy': False,
-    # Experiment layout: the list of every scan of the file (and Use selected) in each experiment's Input box (owner,
-    # 2026-12-12, #595: "cool but needs to be an option not default"); the window's View > Every scan in Input
-    'expgui_scan_selector': False,
+    # ('expgui_scan_selector', the every-scan list of the Input boxes, #595, went with them: the owner, 2026-12-23,
+    # "Dock only, wider". A file that holds it still loads: keys not here are passed over.)
+    # Experiment layout: the Data dock shows the series routed by experiment instead of the old GUI's scan list (the
+    # owner, 2026-12-23: the old sequential list is preferred for now, the series selector an option beside it)
+    'expgui_series_selector': False,
 }
 
 # Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.
