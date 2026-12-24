@@ -682,7 +682,8 @@ ROWS = {
     'actionGiveUpWriteAccess': ('gap', ['write-access'], 'no giving up of the workbook write access'),
     'actionAskWriteAccess': ('gap', ['write-access'], 'no asking for the workbook write access'),
     'actionFitResiduals': ('gap', ['plot-options'], 'no switch for residual panels above fits'),
-    'actionExperimentLayouts': ('old', [], 'opens the layout from the old window'),
+    'actionExperimentLayouts': ('old', [], 'switches from the old GUI to the layout, the default window since the '
+                                           'flip; the layout\'s View › Switch to the old GUI goes back'),
     # ---- panes.yaml ----
     'PlotWidget': ('old', [], "the old window's own tab bar; the layout has its own main tabs"),
     'messageDock': ('hosted', ['expPanesDock', 'expPane_messages'], 'the Messages pane of the bottom dock'),

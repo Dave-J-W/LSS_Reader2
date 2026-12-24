@@ -3542,3 +3542,25 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   (`ExperimentWindow.show_documentation`, `show_about`, `show_error_contributions`).
 - Caveat: Error contributions shows its NX examples in the layout; the loaded file's own result is the old window's
   only (the layout's own errors are in its Errors pane).
+
+## The flip: the Experiment layout opens by default (2026-12-24)
+- What it does: the owner's decision of 2026-12-23, once the parts named were hosted. The reader opens in the
+  Experiment layout, maximized; the old main window is "the old GUI", which gets fixes only. It is reachable three
+  ways: Preferences › Layout › Starts in (Experiment layout or The old GUI), the layout's View › Switch to the old
+  GUI (and back with the old GUI's View › Switch to the Experiment layout; either switch keeps the choice for the
+  next start), and `--old-gui` on the command line (that start only, nothing stored). A switch opens the SPEC file
+  of the window left when the other has none or another. Closing the window on show ends the program, and both
+  windows' closing work runs once. A start never comes up blank: a layout that cannot be built or shown starts the
+  old GUI with a notice; an old window that cannot be built starts the layout alone with a notice.
+- How: `LSS_Reader.start` (`start_window`, `create_app(argv, ngui=)`, `show_start`, `start_layout_alone`);
+  `mainwindow.make_window` builds the old window as the program does (title, icon, error handler);
+  `MainWindow.switchToLayout` and `switchToOldGui`, `layoutOnShow` (what the error handler and start-up say goes to
+  the layout's Messages while the old window is hidden), `hiddenForLayout` and `closingNow` (its closeEvent closes
+  its layout first); `ExperimentWindow.switch_to_old_gui` and `closedSinceShown` (its closeEvent closes the old
+  window hidden for it); `expgui.window.start_alone` (shared with `python -m expgui`) and `own_taskbar_button`. The
+  preference is `start_window` ('layout' by default; any other value is 'layout').
+- Caveat: the old window is still built at every start, hidden, because the layout is its child (the shared
+  preferences, its hooks, the PILATUS3 reading): a start takes as long as before plus the layout. The layout takes no
+  reader lock and writes its own workbook, in its output folder, so carrying a SPEC file across a switch meets no
+  lock. On Windows the layout, a child window, is given its own taskbar button (WS_EX_APPWINDOW); without it the
+  program had none while the old window was hidden.
