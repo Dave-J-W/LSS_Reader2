@@ -1091,7 +1091,7 @@ class ExperimentWindow(QMainWindow):
             if getattr(model, 'ERRORS', True):
                 model.change(monitor_model=None if value is None else dict(value))
         from . import prefs as layout_prefs
-        err = layout_prefs.keep(self, MONITOR_PREF, None if value is None else dict(value))   # the default: nothing kept
+        err = layout_prefs.keep(self, MONITOR_PREF, None if value is None else dict(value))   # default: nothing kept
         self.update_errors()
         self.say('Monitor (every experiment): %s' % self.errorsPanel.monitor_model().describe())
         if err:
