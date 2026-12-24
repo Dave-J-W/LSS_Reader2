@@ -43,6 +43,7 @@ from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFram
 from . import layout as L
 from . import refl as R
 from .base import series_label, set_dock_selection
+from .panes import DEFAULT_HEIGHT as PANES_HEIGHT, PANES, TITLE as PANE_TITLE, PanesDock, StatusMessages
 from ngui import theme
 from views import addendumtip
 from views.scanlist import ScanListPanel
@@ -308,8 +309,8 @@ class ExperimentWindow(QMainWindow):
             else:
                 self.pages[k] = Page(k, cell, self)
         if self.load_errors:
-            self.statusBar().showMessage('Not loaded, shown as mock pages: %s' % '; '.join(
-                '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()))
+            self.say('Not loaded, shown as mock pages: %s' % '; '.join(
+                '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()), warning=True)
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         # the owner, 2026-12-23 ("Embed the Timeline"): opened from the main window, the Session page's first panel
         # is that window's Timeline, live (MainWindow.timelineFollower); opened alone, the illustration stays
@@ -324,6 +325,7 @@ class ExperimentWindow(QMainWindow):
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
+            model.reduced.connect(lambda e=exp: self.model_reduced(e))
         self.build_menus()
         self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
         self.main = None
@@ -396,6 +398,7 @@ class ExperimentWindow(QMainWindow):
         addendumtip.tip(self.dockAction, 'Show or hide the Data dock, the one place scans are chosen.',
                         'exp.session.data-dock-action')
         self.viewMenu.addAction(self.dockAction)
+        self.build_panes()
         self.seriesSelectorBox.setChecked(series_selector_shown())
         self.show_selector(self.seriesSelectorBox.isChecked())
         self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
@@ -538,7 +541,8 @@ class ExperimentWindow(QMainWindow):
             except RuntimeError:                   # the main window already deleted: this status bar only
                 pass
         lines = text.split('\n')
-        self.statusBar().showMessage(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0])
+        self.say(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0],
+                 warning=level == 'warning')
         self.statusBar().setToolTip(text)
 
     def choose_spec(self):
@@ -565,7 +569,7 @@ class ExperimentWindow(QMainWindow):
             self.refl.open(path, out_dir, series, exp=reading)
         except Exception as e:                     # said, and the mock session instead
             self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
-            self.statusBar().showMessage('Not opened: %s' % e)
+            self.say('Not opened: %s' % e, warning=True)
             return False
         failed = {}
         for exp, model in self.models.items():     # another experiment's failure is its own
@@ -611,7 +615,7 @@ class ExperimentWindow(QMainWindow):
         if failed:
             msg +='. Could not open the file: %s' % '; '.join('%s (%s)' % (L.EXP_NAME[e], err)
                                                               for e, err in failed.items())
-        self.statusBar().showMessage(msg)
+        self.say(msg, warning=bool(self.load_errors or failed))
         return True
 
     def closeEvent(self, ev):
@@ -724,6 +728,81 @@ class ExperimentWindow(QMainWindow):
         if self.main is not None:
             self.current = tuple(self.cell_shown())
             self.follow_series()
+            self.update_script()
+
+    # ---- the panes: Script, Messages, Errors (#679 idea 1, the owner's m679c3) ----
+
+    def build_panes(self):
+        """The bottom dock across the whole window (the Data dock ends above it), short, hidden; View › Script,
+        Messages and Errors show its panes; the status bar's Messages button and red dot (``expgui.panes``)."""
+        self.panes = PanesDock(self)
+        self.addDockWidget(Qt.BottomDockWidgetArea, self.panes)
+        self.setCorner(Qt.BottomLeftCorner, Qt.BottomDockWidgetArea)
+        self.setCorner(Qt.BottomRightCorner, Qt.BottomDockWidgetArea)
+        self._panes_sized = False
+        self.panes.visibilityChanged.connect(self.panes_shown)
+        self.viewMenu.addSeparator()
+        self.paneActions = {}
+        for name in PANES:
+            act = QAction(PANE_TITLE[name], self)
+            act.setObjectName('expPaneAction_%s' % name)
+            act.setCheckable(True)
+            addendumtip.tip(act, 'Shows or hides the %s pane, at the bottom of the window.' % PANE_TITLE[name],
+                            'exp.panes.view-%s' % name)
+            act.toggled.connect(lambda on, n=name: self.panes.show_pane(n, on))
+            self.viewMenu.addAction(act)
+            self.paneActions[name] = act
+        self.panes.shownChanged.connect(lambda n, on: self.paneActions[n].setChecked(on))
+        self.statusMessages = StatusMessages(self.panes)
+        self.statusBar().addPermanentWidget(self.statusMessages)
+        for text, warning in getattr(self, '_early_messages', []):     # said before the panes were built
+            self.panes.add_message(text, warning)
+            if warning:
+                self.statusMessages.warned(text)
+        self._early_messages = []
+
+    def panes_shown(self, visible):
+        """The first time the panes show: the dock made short (``PANES_HEIGHT``); a height dragged since stays."""
+        if visible and not self._panes_sized:
+            self._panes_sized = True
+            QTimer.singleShot(0, lambda: self.resizeDocks([self.panes], [PANES_HEIGHT], Qt.Vertical))
+
+    def say(self, text, warning=False, timeout=0):
+        """``text`` in the status bar and in Messages; a warning opens the Messages pane and lights the status bar's
+        dot (the owner, m679c: Messages opens itself only on a warning)."""
+        self.statusBar().showMessage(text, timeout)
+        if getattr(self, 'panes', None) is None:
+            self.__dict__.setdefault('_early_messages', []).append((text, warning))
+            return
+        self.panes.add_message(text, warning)
+        if warning:
+            self.statusMessages.warned(text)
+
+    def model_reduced(self, exp):
+        """A job of ``exp`` ended: an error said in Messages as a warning (a Stop taken is not one), and the Script
+        pane follows the result on show."""
+        from lss_core import progress as progressmod
+        model = self.models.get(exp)
+        err = getattr(model, 'error', None)
+        if err is not None and not isinstance(err, progressmod.Cancelled) and err is not getattr(
+                model, '_said_error', None):
+            model._said_error = err
+            self.say('%s: %s' % (L.EXP_NAME.get(exp, exp), err), warning=True)
+        self.update_script()
+
+    def update_script(self):
+        """The Script pane: the recipe of the result on show (``ExperimentModel.script_text``)."""
+        if getattr(self, 'panes', None) is None or self.main is None:
+            return
+        model = self.models.get(self.cell_shown()[0])
+        try:
+            text = model.script_text() if model is not None else ''
+        except Exception:                          # a recipe that cannot be written is no reason to fail the page
+            text = ''
+        if text:                                   # runnable as copied, in the SPEC file's folder (SCRIPTING.md)
+            text = ('from lss_core.experiment import Experiment\nexp = Experiment(%r)\n\n'
+                    % os.path.basename(self.spec_path or 'the SPEC file')) + text
+        self.panes.set_script(text)
 
     def goto(self, exp, stage):
         """Show the page (exp, stage)."""
@@ -876,7 +955,7 @@ class ExperimentWindow(QMainWindow):
 
     def fail_arrival(self, s, why):
         s['status'], s['note'] = 'failed', str(why)
-        self.statusBar().showMessage('Reduce on arrival of %s failed: %s' % (s['label'], why), 10000)
+        self.say('Reduce on arrival of %s failed: %s' % (s['label'], why), warning=True, timeout=10000)
         self.refresh_tree()
 
     def refresh_tree(self):
@@ -993,8 +1072,8 @@ class ExperimentWindow(QMainWindow):
             if getattr(self, 'real', False) and exp in self.models:
                 self.choose((exp, 'reduce'), scans, series_label(scans))
             else:
-                self.statusBar().showMessage('Scans %s are not part of a series; go to an experiment\'s page and '
-                                             'select them there.' % series_label(scans), 8000)
+                self.say('Scans %s are not part of a series; go to an experiment\'s page and select them there.'
+                         % series_label(scans), timeout=8000)
             return
         cell = (s['exp'], s['stage'])
         label = s['label'] if sorted(s['scans']) == scans else series_label(scans)
@@ -1027,7 +1106,7 @@ class ExperimentWindow(QMainWindow):
         prefs[SERIES_SELECTOR_PREF] = bool(on)
         err = preferences.save(prefs)
         if err:
-            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
+            self.say('The choice is not kept: %s' % err, warning=True, timeout=8000)
 
 
 def series_selector_shown():

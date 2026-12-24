@@ -199,6 +199,61 @@ A placeholder for a control of the planned Session page. Today: File menu (#287)
 
 A placeholder for a control of the planned Session page. Today: Live updates (#145), extended. Prototype: a placeholder for the control.
 
+<a id="exp.panes.script"></a>
+### Script (panes)
+<!-- key: exp.panes.script; controls: expPaneTitle_script, expPaneView_script -->
+*Experiment layout › the panes at the bottom, left*
+
+The lss_core Python that remakes the result on show (its recipe, as the workbook stores it with the result), after two lines that open the SPEC file, ready to copy and run in the file's folder (docs/SCRIPTING.md). It follows the page on show and each new result. It never opens itself: View › Script.
+
+
+<a id="exp.panes.messages"></a>
+### Messages (panes)
+<!-- key: exp.panes.messages; controls: expPaneTitle_messages, expPaneView_messages -->
+*Experiment layout › the panes at the bottom, middle*
+
+What the layout said, each line timed, newest last: a file opened, a reduction that failed, a choice not kept. A warning opens the panes with Messages shown and lights the red dot in the status bar; nothing else opens them (the owner, 2026-12-23, on m679c).
+
+
+<a id="exp.panes.errors"></a>
+### Errors (panes)
+<!-- key: exp.panes.errors; controls: expPaneTitle_errors, expPaneView_errors -->
+*Experiment layout › the panes at the bottom, right*
+
+Not set here yet. It will set the error model of the experiment on show, with the monitor's share one setting for every experiment (the owner, 2026-12-23); until then each page keeps its own, Reflectivity's under Reduce & fit › Errors. It never opens itself: View › Errors.
+
+
+<a id="exp.panes.view-script"></a>
+### View › Script
+<!-- key: exp.panes.view-script; controls: expPaneAction_script -->
+*Experiment layout › View menu*
+
+Shows or hides the Script pane. The panes share one short dock across the whole bottom of the window (the Data dock ends above it), side by side; the dock shows while any pane is shown. Each pane's ✕ hides it.
+
+
+<a id="exp.panes.view-messages"></a>
+### View › Messages
+<!-- key: exp.panes.view-messages; controls: expPaneAction_messages -->
+*Experiment layout › View menu*
+
+Shows or hides the Messages pane, in the dock across the bottom of the window. A warning shows it by itself.
+
+
+<a id="exp.panes.view-errors"></a>
+### View › Errors
+<!-- key: exp.panes.view-errors; controls: expPaneAction_errors -->
+*Experiment layout › View menu*
+
+Shows or hides the Errors pane, in the dock across the bottom of the window. It holds no settings yet.
+
+
+<a id="exp.panes.messages-button"></a>
+### Messages ▴ (status bar)
+<!-- key: exp.panes.messages-button; controls: expMessagesToolButton, expMessageDotLabel, expLastMessageLabel -->
+*Experiment layout › the status bar, right*
+
+Shows the Messages pane. While a warning is unread, a red dot and the latest warning stand beside it (its whole text in the tooltip); the button marks them read.
+
 <a id="exp.session.dynamics-together"></a>
 ### Dynamics together (Session)
 <!-- key: exp.session.dynamics-together; controls: expDynamicsTogetherNote -->

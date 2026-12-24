@@ -549,6 +549,14 @@ class ExperimentModel(QObject):
         (``save_settings``); none by default."""
         return []
 
+    def script_text(self):
+        """The ``lss_core`` Python that remakes the result on show (its items' recipes, each once), for the Script
+        pane; '' with no result."""
+        if getattr(self, 'result', None) is None:
+            return ''
+        recipes = [it.get('recipe') for _k, it in self.save_items(self.save_settings())]
+        return '\n'.join(dict.fromkeys(r for r in recipes if r))
+
     def save_items(self, st):
         """What ``save`` writes: ``items(st)`` (a subclass whose ``items`` has another shape adapts it here)."""
         return self.items(st)
