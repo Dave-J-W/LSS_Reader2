@@ -120,6 +120,15 @@ def test_the_bar_follows_the_page_the_settings_and_the_preference(qapp, recorder
         qapp.processEvents()
         assert bar.labels['patch'].text() == 'linear patch'
         assert bar.labels['patch'].styleSheet() == B.CHANGED_STYLE
+        m = w.models['reflectivity']                   # a setting changed without a signal (a reset on a series)
+        m.settings['drops'] = {1: [2]}
+        m.seriesChanged.emit()
+        qapp.processEvents()
+        assert bar.labels['drops'].text() == '1 dropped'
+        m.settings['drops'] = None
+        m.seriesChanged.emit()
+        qapp.processEvents()
+        assert 'drops' not in bar.labels
         # the shared monitor, set in the Errors pane, shows on every page
         w.errorsPanel.fields['sigma'].setText('2')
         w.errorsPanel.fields['sigma'].editingFinished.emit()
@@ -174,6 +183,22 @@ def test_a_click_shows_the_control_or_the_pane(qapp, recorder, tmp_path, prefs):
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_a_second_flash_while_one_runs_leaves_the_control_as_it_was(qapp):
+    import time
+    from PyQt5.QtWidgets import QComboBox
+    from expgui import badges as B
+    box = QComboBox()
+    box.setStyleSheet('QComboBox { color: black; }')
+    B.flash(box, ms=20)
+    assert 'b35c00' in box.styleSheet()
+    B.flash(box, ms=20)                                # clicked again mid-flash: no second sequence
+    end = time.time() + 2
+    while time.time() < end and box.property('badgeFlashing'):
+        qapp.processEvents()
+    assert box.styleSheet() == 'QComboBox { color: black; }' and not box.property('badgeFlashing')
+    assert B.page_badges('gixos', _M(_mods()['gixos'], avepoint='abc'), None)[-1].key == 'avepoint'
 
 
 @needs_nx

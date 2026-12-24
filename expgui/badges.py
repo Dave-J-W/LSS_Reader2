@@ -21,6 +21,7 @@ from collections import namedtuple
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtWidgets import QHBoxLayout, QLabel, QWidget
 
+from lss_core import errors as errmod
 from views import addendumtip
 
 from .errors import KINDS, monitor_of, own_terms, short_text
@@ -91,7 +92,7 @@ def monitor_badge(monitor_model, takes=True):
            % dict(KINDS)[m.kind])
     if not takes:
         tip = tip[:-1] + '; this page takes no error model.'
-    return Badge('monitor', text, not monitor_model, tip, 'errors')
+    return Badge('monitor', text, m == errmod.MonitorModel(), tip, 'errors')
 
 
 def errors_badge(st):
@@ -110,6 +111,14 @@ def shared_keys(models):
 def shared_badge(key, st, defaults):
     return Badge(key, '%s: %s' % (key.replace('_', ' '), st.get(key)), st.get(key) == defaults.get(key),
                  'A setting every experiment holds: %s.' % key.replace('_', ' '), None)
+
+
+def _num(v, kind=float):
+    """``v`` as a number, or None when it is not one (a badge then says the value as it is)."""
+    try:
+        return kind(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def _count(drops):
@@ -132,8 +141,10 @@ def _reflectivity(st, d):
                      'The step between scans is %s the patch\'s error (click for its tick).'
                      % ('in' if on else 'not in'), 'reflBetweenScansCheckBox'))
     if st.get('norm'):
-        out.append(Badge('factor', '÷ %g' % float(st['norm']), False,
-                         'Every point is divided by %g (click for its tick).' % float(st['norm']), 'reflNormCheckBox'))
+        f = _num(st['norm'])
+        f = '%g' % f if f is not None else str(st['norm'])
+        out.append(Badge('factor', '÷ %s' % f, False, 'Every point is divided by %s (click for its tick).' % f,
+                         'reflNormCheckBox'))
     if st.get('factors'):
         out.append(Badge('factors', 'typed factors', False, 'Join factors typed on Patching replace the fitted ones '
                          '(click for the join\'s factors).', 'reflJoinScaleBox'))
@@ -142,8 +153,10 @@ def _reflectivity(st, d):
         out.append(Badge('drops', '%d dropped' % n, False, '%d point%s dropped from the patch (click for the joins).'
                          % (n, '' if n == 1 else 's'), 'reflJoinTree'))
     if st.get('qoff'):
-        out.append(Badge('qoff', 'Qoff %g' % float(st['qoff']), False, 'Qz is shifted by %g Å⁻¹ (click for Qoff).'
-                         % float(st['qoff']), 'reflQoffSpinBox'))
+        q = _num(st['qoff'])
+        q = '%g' % q if q is not None else str(st['qoff'])
+        out.append(Badge('qoff', 'Qoff %s' % q, False, 'Qz is shifted by %s Å⁻¹ (click for Qoff).' % q,
+                         'reflQoffSpinBox'))
     if st.get('low_qz_slit'):
         out.append(Badge('low_qz', 'low-Qz slit', False, 'The low-Qz slit setting is on (click for its tick).',
                          'reflLowQzCheckBox'))
@@ -210,7 +223,7 @@ def _gixos(st, d):
         out.append(Badge('aveframe', 'frames × %s' % st['aveframe'], False, 'Frames are averaged %s at a time (click '
                                                                            'for the field).' % st['aveframe'],
                          'gixosReduceAveFrameLineEdit'))
-    if int(st.get('avepoint') or 1) != int(d['avepoint']):
+    if _num(st.get('avepoint') or 1, int) != _num(d.get('avepoint', 1), int):
         out.append(Badge('avepoint', 'points × %s' % st['avepoint'], False, 'Points are averaged %s at a time (click '
                                                                            'for the box).' % st['avepoint'],
                          'gixosReduceAvePointSpinBox'))
@@ -276,6 +289,7 @@ class BadgeBar(QWidget):
         """Show ``badges`` (a list of ``Badge``) as Preferences' ``state_badges`` ``mode`` says."""
         for lab in self.labels.values():
             self.row.removeWidget(lab)
+            lab.hide()                      # not painted at its old place until it goes
             lab.deleteLater()
         self.labels, self.badges = {}, {}
         for b in badges:
@@ -286,7 +300,7 @@ class BadgeBar(QWidget):
             lab.setCursor(Qt.PointingHandCursor)
             lab.setStyleSheet(STYLE if b.default else CHANGED_STYLE)
             addendumtip.tip(lab, b.tip, ENTRY.get(b.key, PAGE_ENTRY))
-            lab.mousePressEvent = lambda _ev, bb=b: self.clicked.emit(bb)
+            lab.mousePressEvent = lambda ev, bb=b: ev.button() == Qt.LeftButton and self.clicked.emit(bb)
             self.row.addWidget(lab)
             self.labels[b.key] = lab
             self.badges[b.key] = b
@@ -294,8 +308,14 @@ class BadgeBar(QWidget):
 
 
 def flash(widget, times=2, ms=260):
-    """Draw ``widget`` with an orange border ``times`` times, then as it was."""
-    before = widget.styleSheet()
+    """Draw ``widget`` with an orange border ``times`` times, then as it was; a click while it flashes adds none."""
+    try:
+        if widget.property('badgeFlashing'):
+            return
+        before = widget.styleSheet()
+        widget.setProperty('badgeFlashing', True)
+    except RuntimeError:                        # the window went before it began
+        return
     if not before.strip() or '{' in before:     # rules (or none): add a rule for this widget's class
         on = (before + ' %s { %s }' % (widget.metaObject().className(), FLASH_STYLE)).strip()
     else:                                       # bare declarations: add ours
@@ -304,8 +324,10 @@ def flash(widget, times=2, ms=260):
     def step(i=0):
         try:
             widget.setStyleSheet(before if i >= 2 * times or i % 2 else on)
+            if i >= 2 * times:
+                widget.setProperty('badgeFlashing', False)
+                return
         except RuntimeError:                    # the window went while it flashed
             return
-        if i < 2 * times:
-            QTimer.singleShot(ms, lambda: step(i + 1))
+        QTimer.singleShot(ms, lambda: step(i + 1))
     step()

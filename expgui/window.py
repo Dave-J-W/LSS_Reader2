@@ -585,6 +585,7 @@ class ExperimentWindow(QMainWindow):
         self.real = True
         if getattr(self, 'specFileLabel', None) is not None:
             self.specFileLabel.setText(os.path.basename(path))
+        self.update_badges()                        # the models read the file's settings without a signal
         self.reading = reading
         self.load_session(series, path)
         self.simulateButton.setEnabled(False)
@@ -860,6 +861,7 @@ class ExperimentWindow(QMainWindow):
         self.shared_keys = B.shared_keys(self.models.values())
         for model in self.models.values():
             model.settingsChanged.connect(self.update_badges)
+            model.seriesChanged.connect(self.update_badges)     # a series or a file: some reset settings quietly
             model.reduced.connect(self.update_badges)
         self.update_badges()
 
