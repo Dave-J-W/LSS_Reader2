@@ -46,14 +46,14 @@ def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, reco
     assert recorder.exceptions == []
 
 
-def test_the_parts_are_sized_from_their_font_not_in_fixed_pixels():
+def test_the_parts_are_sized_from_their_font_not_in_fixed_pixels(qapp):
     """Owner, 2026-12-08 (175 % display scaling): "Why is the text and button clipped for the progress?" The bar
     was 14 px and Cancel 18 px high, the label 320 px wide, whatever the font: at 168 dpi the text is about 23 px.
     With a font twice as tall, every part is tall enough for its text and the label as wide in characters."""
     from PyQt5.QtGui import QFont
     from PyQt5.QtWidgets import QApplication
     import statusprogress
-    app = QApplication.instance()
+    app = qapp  # the fixture makes one; QApplication.instance() is None when this test runs first on a worker (main f0cb0abb)
     saved = app.font()
     try:
         for px in (saved.pointSizeF() * 1.0, saved.pointSizeF() * 2.0):
