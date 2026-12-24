@@ -62,7 +62,7 @@ class ExportDialog(QDialog):
         super().__init__(parent)
         self.setObjectName('expExportDialog')
         self.setWindowTitle('Export')
-        self.resize(900, 560)
+        self.resize(1100, 560)
         addendumtip.tip(self, 'Write runs on show, saved results, figures or a workbook copy into one folder.',
                         'exp.export.dialog')
         self.folder = str(folder or '')
@@ -77,6 +77,7 @@ class ExportDialog(QDialog):
         addendumtip.tip(self.tree, 'Tick what to export: each experiment\'s runs on show, then its saved results.',
                         'exp.export.results')
         self._fill(list(on_show), list(rows), shown)
+        self.tree.setMinimumWidth(self._tree_width())     # its labels whole, collapsed ones too (no cut labels)
         top.addWidget(self.tree, 3)
         right = QVBoxLayout()
         top.addLayout(right, 2)
@@ -115,6 +116,25 @@ class ExportDialog(QDialog):
         self._sync()
 
     # ---- building
+    def _tree_width(self, most=640):
+        """The width the tree needs to show every item's label whole, expanded or not: the widest label with its
+        depth's indent, the tick box and the frame and scroll bar; at most ``most`` px (a long label scrolls)."""
+        from PyQt5.QtWidgets import QStyle, QTreeWidgetItemIterator
+        fm = self.tree.fontMetrics()
+        widest = fm.horizontalAdvance(self.tree.headerItem().text(0))
+        it = QTreeWidgetItemIterator(self.tree)
+        while it.value():
+            item, depth = it.value(), 0
+            parent = item.parent()
+            while parent is not None:
+                depth, parent = depth + 1, parent.parent()
+            widest = max(widest, fm.horizontalAdvance(item.text(0)) + (depth + 1) * self.tree.indentation())
+            it += 1
+        style = self.tree.style()
+        extra = (style.pixelMetric(QStyle.PM_IndicatorWidth) + style.pixelMetric(QStyle.PM_ScrollBarExtent)
+                 + 2 * self.tree.frameWidth() + 3 * fm.averageCharWidth())
+        return min(int(widest + extra), most)
+
     def _fill(self, on_show, rows, shown):
         """One top-level item per experiment in the layout's order, then Other: its runs on show, then its saved
         results. One with nothing to offer is greyed, "(nothing)"."""

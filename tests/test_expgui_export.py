@@ -172,6 +172,10 @@ def test_the_dialog_lists_the_run_on_show_and_its_auto_save(qapp, recorder, tmp_
             assert d.figuresCheck.isEnabled() and d.workbookCheck.isEnabled()
             assert d.plan()['on_show'] == [('reflectivity', 'reduce')]
             assert not _children(d, 'reflectivity')[0].text(0).endswith('since)')            # of what is on show
+            fm = d.tree.fontMetrics()                     # no cut labels: the tree is as wide as its widest label
+            widest = max(fm.horizontalAdvance(c.text(0)) + 2 * d.tree.indentation()
+                         for e in d.groups for c in _children(d, e))
+            assert d.tree.minimumWidth() > widest
         finally:
             d.close()
         # a result of older settings, or a page reducing, says so (the test that greys Save)
