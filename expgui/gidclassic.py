@@ -27,10 +27,11 @@ While borrowed:
 - the old worksheet and cut-fit options docks show in the layout's right dock area, and Form Factor over the layout;
 - the old code that puts the cuts page in front (``MainWindow.showCutsPage``) shows the Cuts sub-tab;
 - the old window's messages (``MainWindow.notify``) are said in the layout's Messages too, warnings as warnings;
-- File › Export… offers the classic write-outs, unticked, once the page has borrowed in this layout's life: the map
-  (and its image) only while it is the map of the old window's selection (its own scans, ``gidLevels``), the cuts
-  only while they are of the frames selected or of that map. Save result writes into the old GUI's workbook beside
-  the SPEC file, as the old GUI does (GID › Compare does not list those saves).
+- File › Export… offers the classic write-outs once the page has borrowed in this layout's life, ticked when this
+  page is on show and unticked otherwise: the map (and its image) only while it is the map of the old window's
+  selection (its own scans, ``gidLevels``), the cuts only while they were drawn here of the scans selected (and of
+  that map, for a map's cut). Save result writes into the old GUI's workbook beside the SPEC file, as the old GUI
+  does (GID › Compare does not list those saves).
 
 Given back, the old window's tab is the one it showed before the take, and a Form Factor dialog opened meanwhile is
 the old window's again.
@@ -64,6 +65,9 @@ SAVE_MAP_TIP = 'Saves this map into the old GUI\'s workbook beside the SPEC file
 SAVE_CUTS_TIP = 'Saves these cuts into the old GUI\'s workbook beside the SPEC file, as the old GUI does.'
 WARNINGS = ('warning', 'error', 'critical')     # MainWindow.notify's levels that are warnings in the layout too
 BUSY_MS = 250                                   # a take put off while the old window waits for a job: tried again
+INFO_MS = 8000                                  # an old info notice in the layout's status bar, as long as the old
+                                                # window shows it in its own (MainWindow.notify)
+STUCK = 'Not all of the old GUI\'s pages could be given back (%s): switch to the old GUI or close the layout to retry.'
 
 
 def old_pages(old):
@@ -97,6 +101,8 @@ class ClassicPage(QWidget):
         self.oldTab = None                # the old window's tab before the take, put back at give back
         self.saveTip = None               # the cuts' Save button's own tooltip
         self.dialogs = []                 # (Form Factor dialog, its own parent, its window flags) while the layout's
+        self.stuck = []                   # the names of what a give back could not put back (tried again later)
+        self.cutsMade = None              # (the old cutData drawn while borrowed, the scans selected then or None)
         v = QVBoxLayout(self)
         v.setContentsMargins(6, 6, 6, 6)
         self.notice = QLabel('')
@@ -203,16 +209,19 @@ class ClassicPage(QWidget):
         return ''
 
     def show_state(self, why=None):
-        """The notice alone (nothing borrowed), or the sub-tabs with their state lines."""
+        """The notice alone (nothing borrowed, or a give back that left something borrowed: STUCK), or the sub-tabs
+        with their state lines; never half-taken sub-tabs."""
         if why is None:
-            why = '' if self.borrowed else self.why_not()
+            why = (STUCK % ', '.join(self.stuck) if self.stuck else
+                   '' if self.borrowed else self.why_not())
+        shown = self.borrowed and not self.stuck
         self.notice.setText(why)
-        self.notice.setVisible(not self.borrowed)
-        self.tabs.setVisible(self.borrowed)
+        self.notice.setVisible(not shown)
+        self.tabs.setVisible(shown)
         text = series_label(self.model.scans) if self.model.scans else ''
         for series, state in ((self.mapSeries, self.mapState), (self.cutsSeries, self.cutsState)):
             series.setText(text)
-            state.setText('Taken from the old GUI' if self.borrowed else 'Not taken: %s' % why if why else '')
+            state.setText('Taken from the old GUI' if shown else 'Not taken: %s' % why if why else '')
         self.follow_map()
 
     # ---- taking and giving back
@@ -256,6 +265,10 @@ class ClassicPage(QWidget):
         self._pending = False
         if not self.isVisible():
             return
+        if self.stuck:                    # a give back left something: tried again first
+            self.give_back()
+            if self.stuck:
+                return
         why = self.why_not()
         if why:
             self.give_back()
@@ -313,6 +326,9 @@ class ClassicPage(QWidget):
             self.show_state('The old GUI\'s pages could not be taken: %s' % e)
             return None
         self.borrowedOnce = True
+        cut = getattr(old, 'cutData', None)
+        if self.cutsMade is None or self.cutsMade[0] is not cut:
+            self.cutsMade = (cut, None)   # the cuts there now: of scans unknown here, not offered
         for key in DOCKS:                  # a dock open in the old GUI comes along
             dock = (getattr(old, 'docks', None) or {}).get(key)
             if dock is not None and not dock.isHidden():
@@ -388,6 +404,7 @@ class ClassicPage(QWidget):
                 left.append(b)
         self.borrows = left[::-1]
         self.borrowed = bool(left)
+        self.stuck = [b.widget.objectName() or 'a widget' for b in self.borrows]
         if not left:
             self._tab_back()
         self.show_state()
@@ -424,7 +441,8 @@ class ClassicPage(QWidget):
         """A message of the old window (MainWindow.notify), hidden with it: said in the layout's Messages, a warning
         as a warning. Not one the layout itself sent there (ExperimentWindow.say_compress)."""
         if not getattr(self.window, 'toOld', False):
-            self.window.say(text, warning=level in WARNINGS)
+            warn = level in WARNINGS      # a warning as the layout says its own; an info line for INFO_MS
+            self.window.say(text, warning=warn, timeout=0 if warn else INFO_MS)
 
     # ---- the docks and dialogs of the old pages
 
@@ -512,8 +530,21 @@ class ClassicPage(QWidget):
             self.tabs.setCurrentWidget(self.cutsTab)
 
     def show_cuts(self):
-        """The old code put its cuts page in front (MainWindow.showCutsPage): the Cuts sub-tab."""
+        """The old code put its cuts page in front (MainWindow.showCutsPage, after every cut it draws): the Cuts
+        sub-tab, and cuts new since remembered with the scans selected (a redraw of the same cuts keeps theirs)."""
+        old = self.old()
+        cut = getattr(old, 'cutData', None)
+        if self.cutsMade is None or self.cutsMade[0] is not cut:
+            self.cutsMade = (cut, sorted(int(n) for n in (getattr(old, 'selectedScanNums', None) or [])))
         self.tabs.setCurrentWidget(self.cutsTab)
+
+    def cuts_current(self):
+        """True when the old window's cuts were drawn while borrowed and are of the scans it has selected (cuts made
+        before the take are of scans unknown here)."""
+        old = self.old()
+        made = self.cutsMade
+        return bool(old is not None and made is not None and made[0] is getattr(old, 'cutData', None)
+                    and made[1] and made[1] == sorted(int(n) for n in (getattr(old, 'selectedScanNums', None) or [])))
 
     # ---- the line cut on the map (#679)
 
@@ -631,13 +662,17 @@ class ClassicPage(QWidget):
 
     EXPORT_WHAT = 'the classic GID map and cuts'
 
-    EXPORT_TICKED = False         # File › Export… lists them unticked: an export from another GID page writes none
+    def export_ticked(self):
+        """File › Export… lists the classic write-outs ticked while this page is the page on show, else unticked (an
+        export from another GID page writes none unasked; gui man's ruling)."""
+        return tuple(self.window.cell_shown()) == ('gid', 'classic')
 
     def export_parts(self):
         """[(part, what)] of the classic write-outs the old window has now, for its SPEC file and the layout's, once
         this page has borrowed in the layout's life: the map's files (Export GID) and the map as on screen (Save
-        image…) while it is the map of the selection, the cuts (the cuts' Export) while they are of the frames
-        selected (a frame's cuts; the old code checks them) or of that map."""
+        image…) while it is the map of the selection, the cuts (the cuts' Export) while they were drawn here of the
+        scans selected (cuts_current; the old code checks a frame's cuts against the frames), a map's cut while the
+        map is current too."""
         from mainwindow import same_file
         old = self.old()
         if old is None or not self.borrowedOnce or not same_file(getattr(old, 'specFileName', None),
@@ -649,7 +684,7 @@ class ClassicPage(QWidget):
             out.append(('map', 'the classic GID map'))
             if old.pilGidShown():
                 out.append(('image', 'the classic GID map as an image'))
-        if not old.cutExportProblem() and (isinstance(old.cutData, dict) or current):
+        if not old.cutExportProblem() and self.cuts_current() and (isinstance(old.cutData, dict) or current):
             out.append(('cuts', 'the classic cuts'))
         return out
 

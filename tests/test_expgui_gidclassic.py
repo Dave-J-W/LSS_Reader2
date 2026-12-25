@@ -196,6 +196,11 @@ def test_showing_takes_the_pages_and_the_switch_gives_them_back_both_ways_twice(
                                            'pilBurnPushButton', 'pilGioxsPushButton')]
     combo = old.ui.gidComboBox
     export_gid = combo.model().item(combo.findText('Export GID'))
+    from expgui import gidclassic
+    page.give_back()                                           # the Cuts Save's own tooltip, before any take
+    tip = old.saveButtons['cut'].toolTip()
+    assert tip and tip != gidclassic.SAVE_CUTS_TIP
+    page.try_take()                                            # taken again, as when shown
     for _cycle in range(2):
         _taken(page, lay, old)
         assert page.tabs.isVisible() and not page.notice.isVisible()
@@ -206,6 +211,7 @@ def test_showing_takes_the_pages_and_the_switch_gives_them_back_both_ways_twice(
             assert not lay.isAncestorOf(parked) and old.isAncestorOf(parked) and not parked.isVisible()
         save = old.saveButtons['cut']
         assert page.cutsTab.isAncestorOf(save) and save.text() == 'Save result'
+        assert save.toolTip() == gidclassic.SAVE_CUTS_TIP       # where it saves, while borrowed
         assert sorted(old.selectedScanNums) == [11, 12]                                 # brought to the series
         assert len(old.selectedPilFramesNums) == old.ui.imageListWidget.count() == 45     # every frame
         lay.oldGuiAction.trigger()                                                      # to the old GUI
@@ -216,7 +222,7 @@ def test_showing_takes_the_pages_and_the_switch_gives_them_back_both_ways_twice(
         for parked, tab in ((old.ui.pilSaveImagePushButton, old.ui.pilatusTab),
                             (old.ui.cutExportPushButton, old.ui.cutAreaTab)):
             assert tab.isAncestorOf(parked) and parked.isVisibleTo(tab)
-        assert save.text() == 'Save' and old.ui.cutAreaTab.isAncestorOf(save)
+        assert save.text() == 'Save' and old.ui.cutAreaTab.isAncestorOf(save) and save.toolTip() == tip
         assert sorted(old.selectedScanNums) == [11, 12]        # ruling 3: the old GUI keeps the series' selection
         old.experimentLayoutsAction.trigger()                  # back to the layout: the classic page is on show
         lay.timer.stop()
@@ -334,6 +340,8 @@ def test_on_nx_the_borrowed_gid_patch_draws_the_map_and_make_cut_the_cuts(old, q
     old.ui.pilLineAreaPushButton.click()                       # Line/Area Cuts
     qapp.processEvents()
     assert len(old.cutData) and old.ui.cutPlotMplWidget.canvas.ax.lines
+    first = old.ui.cutPlotMplWidget.canvas.ax.get_title().split('\n')[0]         # the file's name, not its path
+    assert first.startswith('File: 20260923 S# ') and '/' not in first and '\\' not in first
     assert page.tabs.currentWidget() is page.cutsTab           # the old switch to its cuts page: the Cuts sub-tab
     assert old.ui.PlotWidget.currentWidget() is old.ui.cutAreaTab
     assert old.ui.cutPlotMplWidget.isVisible()
@@ -364,8 +372,11 @@ def test_the_band_and_the_old_range_box_stay_in_step_both_ways(old, qapp, record
     entry.setText('0.15 – 0.45')                               # typed in the layout's entry
     entry.editingFinished.emit()
     assert box.text() == '0.15:0.45' and panel.band() == pytest.approx((0.15, 0.45))
+    axes_seen = []
+    lc.cut.rangeChanged.connect(lambda *_r: axes_seen.append(lc.cut.axis))
     old.ui.pilCutDirComboBox.setCurrentIndex(1)                # Q V Cut: a band in Qxy ('x')
     assert lc.cut.axis == 'x' and panel.band_axis() == 'x'
+    assert axes_seen and set(axes_seen) == {'x'}               # the new direction's range never set on the Qz cut
     box.setText('1.3:1.5')
     assert panel.band() == pytest.approx((1.3, 1.5))
     old.ui.pilCutDirComboBox.setCurrentIndex(2)                # a pixel cut: no band
@@ -469,7 +480,24 @@ def test_file_export_offers_the_classic_map_and_cuts_once_made_and_writes_them(o
     got = offered()
     assert set(got) == {('gid', 'classic', 'map'), ('gid', 'classic', 'image')}
     assert got[('gid', 'classic', 'map')] == 'on show: the classic GID map (S# 11–12)'
-    assert all(o['ticked'] is False for o in offers())         # listed unticked (gui man's ruling on H1)
+    def ticks():
+        """The check state of each classic line in the File › Export… dialog, opened now."""
+        from expgui.exportdialog import ROLE
+        d = lay.make_export_dialog()
+        try:
+            top = d.groups['gid']
+            return {top.child(i).data(0, ROLE)[1][2]: top.child(i).checkState(0) for i in range(top.childCount())
+                    if top.child(i).data(0, ROLE)[1][:2] == ('gid', 'classic')}
+        finally:
+            d.deleteLater()
+    from PyQt5.QtCore import Qt
+    assert all(o['ticked'] is True for o in offers())          # gui man's ruling: ticked on the classic page,
+    assert ticks() == {'map': Qt.Checked, 'image': Qt.Checked}
+    lay.goto('gid', 'reduce')                                  # unticked from another page
+    qapp.processEvents()
+    assert all(o['ticked'] is False for o in offers()) and set(offered()) == set(got)
+    assert ticks() == {'map': Qt.Unchecked, 'image': Qt.Unchecked}
+    page = _classic(lay, qapp)
     old.ui.pilCutDirComboBox.setCurrentIndex(0)
     old.ui.pilIntRangeLineEdit.setText('0.1:0.4')
     old.ui.pilLineAreaPushButton.click()
@@ -594,6 +622,16 @@ def test_the_old_windows_messages_are_said_in_the_layout_while_borrowed(old, qap
     qapp.processEvents()
     told = [text for _stamp, _title, text in old.messages[n:]]
     assert told                                                # the old code said why it cut nothing
+    calls = []
+    real_say = lay.say
+    lay.say = lambda text, warning=False, timeout=0: (calls.append((text, warning, timeout)),
+                                                      real_say(text, warning, timeout))
+    old.notify('An info line of the old GUI.', level='info')
+    old.notify('A warning of the old GUI.')
+    del lay.say
+    from expgui import gidclassic
+    assert calls == [('An info line of the old GUI.', False, gidclassic.INFO_MS),      # an info line timed,
+                     ('A warning of the old GUI.', True, 0)]                          # a warning as the layout's
     said = [(text, warn) for _t, text, warn in lay.panes.messages]
     assert all((text, True) in said for text in told)          # and the layout said it, as a warning
     m = len(lay.panes.messages)
@@ -777,6 +815,39 @@ def test_the_frames_cuts_are_exported_under_the_stem_and_their_labels(old, qapp,
 
 
 @needs_nx
+def test_frames_cuts_are_offered_only_while_they_are_of_the_scans_selected(old, qapp, recorder, tmp_path):
+    """N1 (the re-review): a frame's cuts are remembered with the scans selected when drawn, and offered by File ›
+    Export… only while those are the old window's selection: cuts of 11-12's 45 frames are not offered under S# 11
+    (whose 41 frames are a part of them, so the old frame check passes), even when they are still held."""
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    assert len(old.selectedPilFramesNums) == 45
+    old.ui.pilCutDirComboBox.setCurrentIndex(2)                # Pix H Cut, every frame
+    old.ui.pilIntRangeLineEdit.setText('100:120')
+    old.ui.pilLineAreaPushButton.click()
+    qapp.processEvents()
+    kept = old.cutData
+    assert isinstance(kept, dict) and len(kept) == 45
+
+    def offered():
+        return {tuple(o['key'])[2]: o['text'] for o in lay.export_offers() if o['key'][:2] == ('gid', 'classic')}
+    assert offered() == {'cuts': 'on show: the classic cuts (S# 11–12)'}
+    lay.models['gid'].select([11])                             # another series on show
+    _settle(qapp, 30)
+    assert sorted(old.selectedScanNums) == [11] and len(old.selectedPilFramesNums) == 41
+    assert offered() == {}
+    old.cutData = kept                                         # 11-12's cuts held still (as if not forgotten):
+    assert old.cutExportProblem() == ''                        # the frame check passes,
+    assert offered() == {}                                     # yet they are not offered under S# 11
+    lay.models['gid'].select([11, 12])
+    _settle(qapp, 30)
+    old.cutData = kept                                         # with their own scans selected: offered again
+    assert sorted(old.selectedScanNums) == [11, 12] and offered() == {'cuts': 'on show: the classic cuts (S# 11–12)'}
+    assert recorder.exceptions == []
+    lay.close()
+
+
+@needs_nx
 def test_a_take_that_fails_gives_back_what_it_took_and_a_later_one_works(old, qapp, recorder, tmp_path,
                                                                         monkeypatch):
     """M2: an error part-way through the take (here the band made last) puts back the pages already taken and says
@@ -811,7 +882,9 @@ def test_a_take_that_fails_gives_back_what_it_took_and_a_later_one_works(old, qa
     monkeypatch.setattr(Borrow, 'give_back', once)
     page.give_back()
     assert page.borrowed and page.borrows == [lent] and lent.taken     # left borrowed, the rest back
-    assert page.give_back() is True and not page.borrowed
+    assert page.stuck == ['pilatusTabBody'] and page.notice.isVisible() and not page.tabs.isVisible()
+    assert page.notice.text() == gidclassic.STUCK % 'pilatusTabBody'  # one line, never half-taken sub-tabs
+    assert page.give_back() is True and not page.borrowed and page.stuck == []
     _given_back(page, old)
     assert recorder.exceptions == []
     lay.close()

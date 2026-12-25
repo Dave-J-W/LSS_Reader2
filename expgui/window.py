@@ -629,7 +629,7 @@ class ExperimentWindow(QMainWindow):
             parts = getattr(page, 'export_parts', None)
             if callable(parts):                    # a page with several write-outs (#884): one line each, keyed
                 try:                               # (experiment, stage, part); unticked when the page says so
-                    ticked = getattr(page, 'EXPORT_TICKED', True)
+                    ticked = page.export_ticked() if callable(getattr(page, 'export_ticked', None)) else True
                     out += [dict(key=key + (part,), exp=key[0], text='on show: %s (%s)' % (what, page.export_series()),
                                  ticked=ticked) for part, what in parts()]
                 except Exception:                  # noqa: BLE001 (a page that cannot say is not offered)

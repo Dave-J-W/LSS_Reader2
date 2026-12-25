@@ -3594,8 +3594,10 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   cut-fit options dock on the layout's right; Form Factor opens as the layout's window, over its centre; the old
   code's switch to its cuts page (`MainWindow.showCutsPage`) shows the Cuts sub-tab; the old window's messages
   (`MainWindow.notify`, its `notified` signal) are said in the layout's Messages too, warnings as warnings.
-- The review's fixes (2026-12-24): File › Export… lists the classic write-outs unticked, and only once the page has
-  borrowed in the layout's life; the map and its image only while the map is of the old selection (its own scans,
+- The review's fixes (2026-12-24): File › Export… lists the classic write-outs only once the page has borrowed in
+  the layout's life, ticked when the dialog opens on this page and unticked from any other (gui man's ruling, after
+  the re-review); the cuts only while they were drawn here of the scans selected (they are remembered with those
+  scans when drawn); the map and its image only while the map is of the old selection (its own scans,
   `gidLevels`, as Save to workbook names them; a series change keeps the other series' map), and Save result is on
   under the same test. A frame's cuts are written as `<stem>_classic_<frame labels>_cut.txt`. Given back, the old
   window's tab is the one it showed before the take, Form Factor is the old window's again, and a dock closed in the

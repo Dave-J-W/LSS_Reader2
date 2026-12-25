@@ -2125,7 +2125,7 @@ The shared line-cut band on the old GUI's GID map (#679, the owner, 2026-12-23: 
 <!-- key: exp.gid.classic-save; controls: gidClassicSaveMapPushButton -->
 *Experiment layout › GID › Map & cuts (classic) › Map › Result*
 
-The old GUI's own Save to workbook of the GID map (its GID menu): the map with its settings and recipe, saved into the old GUI's workbook beside the SPEC file (`<SPEC file>_reader.xlsx`) as a new version, as the old GUI does; GID › Compare does not list these saves. It is on while the map is of the series selected in the old GUI (a series change keeps the other series' map). On Cuts, Save result is the old cuts page's own Save, into the same workbook. Write-outs to files go through File › Export…, which lists the classic map's files, the map as an image and the cuts, unticked, once this tab has shown the old pages, and only while they are of the series selected.
+The old GUI's own Save to workbook of the GID map (its GID menu): the map with its settings and recipe, saved into the old GUI's workbook beside the SPEC file (`<SPEC file>_reader.xlsx`) as a new version, as the old GUI does; GID › Compare does not list these saves. It is on while the map is of the series selected in the old GUI (a series change keeps the other series' map). On Cuts, Save result is the old cuts page's own Save, into the same workbook. Write-outs to files go through File › Export…, which lists the classic map's files, the map as an image and the cuts once this tab has shown the old pages, and only while they are of the series selected: ticked when you open it on this tab, unticked from any other.
 
 <a id="exp.gid.raw-frame"></a>
 ### The frame, fixed in 2θ
