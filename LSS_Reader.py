@@ -49,19 +49,29 @@ def create_app(argv=None, ngui=True):
     gc.collect()
     gc.freeze()     # start-up's objects skip every later full collection, as in the suite (tests/conftest.py;
     #                 #492, docs/notes/2026-12-07-gc-freeze-at-start-up.md)
-    from lss_core import requirements_check
-    lacking = requirements_check.startup_message()
-    if lacking:                               # #713: say what is missing and how to install it, once, at start-up
-        w.notify(lacking, title='Packages')
-        w.startupNotices.append(lacking)
-    path = reader_log.session_log_path()
-    if path is None:
-        text = 'No log file could be opened; errors will only be shown here.'
-        w.notify(text, title='Log')
+    for title, text in startup_notices():
+        w.notify(text, title=title)
         w.startupNotices.append(text)
-    else:
+    path = reader_log.session_log_path()
+    if path is not None:
         w.log.info('window ready; session log %s', path)
     return app, w
+
+
+NO_LOG = 'No log file could be opened; errors will only be shown here.'
+
+
+def startup_notices():
+    """What start-up says, [(title, text)]: the packages that are missing and how to install them (#713), and that no
+    log file could be opened. Said once, in the window the start shows (create_app; start_layout_alone)."""
+    from lss_core import requirements_check
+    out = []
+    lacking = requirements_check.startup_message()
+    if lacking:
+        out.append(('Packages', lacking))
+    if reader_log.session_log_path() is None:
+        out.append(('Log', NO_LOG))
+    return out
 
 
 def self_test(specfile, reference_prefix):
@@ -82,6 +92,10 @@ def self_test(specfile, reference_prefix):
         print(text)
     app, w = create_app(['LSS-Reader'])
     say('window: %s, %d tabs' % (w.windowTitle(), w.ui.PlotWidget.count()))
+    shown = show_start(w, 'layout')        # the flip: the window a start shows, built as a start builds it
+    layout_ok = shown is not w and shown is getattr(w, 'experimentLayoutsWindow', None)
+    say('Experiment layout: %s' % ('opened, %d experiments' % len(shown.models) if layout_ok else
+                                   'FAILED (the old GUI started instead; the session log has why)'))
     from lss_core.experiment import Experiment
     out = os.path.join(tempfile.mkdtemp(prefix='lss_selftest_'), 'nx')
     exp = Experiment(specfile)
@@ -106,6 +120,7 @@ def self_test(specfile, reference_prefix):
     except Exception as e:
         say('ORSO: FAILED (%s)' % e)
         ok = False
+    ok = layout_ok and ok
     ok = _self_test_image_panel(say, app) and ok
     ok = _self_test_spectra_panel(say, app) and ok
     ok = _self_test_tools(say) and ok
@@ -276,6 +291,8 @@ def main(argv=None):
         return self_test(argv[k + 1], argv[k + 2])
     app, w, shown = start(argv)
     try:
+        if shown is None:                    # neither window could be built: said in a box (start)
+            return 1
         return app.exec_()
     finally:
         from lss_core import procpool, procjob
@@ -298,7 +315,7 @@ OLD_FAILED = 'The old window could not be built (%s), so the Experiment layout s
 def show_start(w, which):
     """Show the start's window: 'old', the old window maximized, as before the flip; 'layout', the Experiment layout
     through the old window's own path (MainWindow.switchToLayout, storing nothing), maximized, the old window built
-    and hidden (the layout's parent: the shared preferences, its hooks, the PILATUS3 reading), and what start-up
+    and hidden (the layout's oldWindow: the shared preferences, its hooks, the PILATUS3 reading), and what start-up
     said repeated in the layout's Messages. A layout that cannot be built or shown: the traceback logged, the old
     window maximized instead with a notice, the preference unchanged. Returns the window shown."""
     if which != 'layout':
@@ -329,7 +346,12 @@ def start(argv):
     try:
         app, w = create_app(argv, ngui=which == 'old')
     except OldWindowNotBuilt as e:
-        return e.app, None, start_layout_alone(e.app, OLD_FAILED % e)
+        try:
+            return e.app, None, start_layout_alone(e.app, OLD_FAILED % e)
+        except Exception as e2:              # noqa: BLE001 (both windows failed: the last resort)
+            reader_log.get_logger().exception('the Experiment layout could not be started alone either')
+            last_resort(e, e2)
+            return e.app, None, None
     shown = show_start(w, which)
     start_workers(w)
     return app, w, shown
@@ -337,13 +359,26 @@ def start(argv):
 
 def start_layout_alone(app, notice):
     """The Experiment layout on its own, as ``python -m expgui`` starts it (expgui.window.start_alone, in this
-    application), maximized, with ``notice`` in its Messages, and the process-wide error handler reporting there."""
+    application), maximized, with ``notice`` and what start-up says (startup_notices, as create_app would have said
+    them) in its Messages, and the process-wide error handler reporting there."""
     from expgui import window as layout_window
     lay = layout_window.start_alone(app, maximized=True)
     lay.setWindowIcon(QIcon(resource('logo.png')))
     reader_log.install_excepthook(report=lambda text: lay.say(text, warning=True))
     lay.say(notice, warning=True)
+    for _title, text in startup_notices():
+        lay.say(text, warning=True)
     return lay
+
+
+def last_resort(old_error, layout_error):
+    """Neither window could be built: one box says so and where the session log is (its tracebacks)."""
+    from PyQt5.QtWidgets import QMessageBox
+    path = reader_log.session_log_path()
+    QMessageBox.critical(None, 'LSS-Reader', 'The reader could not start: the old window could not be built (%s), '
+                         'nor the Experiment layout (%s: %s). %s' % (
+                             old_error, type(layout_error).__name__, layout_error,
+                             'The session log has the details: %s' % path if path else 'No log file could be opened.'))
 
 
 def start_workers(w):

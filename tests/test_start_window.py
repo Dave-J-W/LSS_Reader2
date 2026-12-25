@@ -61,7 +61,7 @@ def test_a_layout_start_shows_the_layout_maximized_and_hides_the_old_window(old,
     monkeypatch.setattr(old, 'setPreference', lambda k, v: keys.append(k) or real(k, v))
     shown = LSS_Reader.show_start(old, 'layout')
     lay = _layout_of(old, qapp)
-    assert shown is lay and lay.parent() is old
+    assert shown is lay and lay.oldWindow is old and lay.parent() is None     # no Qt parent (the fix round)
     assert lay.isVisible() and lay.isMaximized() and not old.isVisible() and old.hiddenForLayout
     assert not lay.windowIcon().isNull()
     assert lay.windowTitle().startswith('LSS Reader')                 # the layout's own title (the report's ruling)
@@ -299,18 +299,47 @@ def test_a_layout_that_fails_when_shown_is_let_go(old, qapp, recorder, monkeypat
     def broken(self):
         raise RuntimeError('cannot show (a test)')
     monkeypatch.setattr(W.ExperimentWindow, 'showMaximized', broken)
+    stopped = []
+    real = W.ExperimentWindow.stop_work
+    monkeypatch.setattr(W.ExperimentWindow, 'stop_work', lambda self, timers=False: stopped.append(
+        (self, timers)) or real(self, timers))
     shown = LSS_Reader.show_start(old, 'layout')
     qapp.processEvents()
     assert shown is old and old.isVisible() and old.experimentLayoutsWindow is None
     assert any('cannot show (a test)' in m for m in recorder.messages)
+    assert len(stopped) == 1 and stopped[0][1] is True                   # its work stopped before it went
+    assert not stopped[0][0].timer.isActive() and not stopped[0][0].arrivalTimer.isActive()
+    assert recorder.exceptions == []
+
+
+def test_a_layout_that_fails_half_built_stops_what_was_made_and_the_old_window_starts(old, qapp, recorder,
+                                                                                      monkeypatch):
+    from expgui import window as W
+    made, stopped = [], []
+
+    def broken(self):
+        made.append(self)
+        raise RuntimeError('half built (a test)')
+    monkeypatch.setattr(W.ExperimentWindow, 'build_tabs', broken)       # after the models and the menus
+    real = W.ExperimentWindow.stop_work
+    monkeypatch.setattr(W.ExperimentWindow, 'stop_work', lambda self, timers=False: stopped.append(
+        (self, timers)) or real(self, timers))
+    with pytest.raises(RuntimeError, match='half built'):
+        old.showExperimentLayouts()
+    assert old.experimentLayoutsWindow is None
+    assert [(s is made[0], t) for s, t in stopped] == [(True, True)]
+    shown = LSS_Reader.show_start(old, 'layout')                         # and at a start: the old GUI instead
+    qapp.processEvents()
+    assert shown is old and old.isVisible() and old.experimentLayoutsWindow is None
+    assert any('half built (a test)' in m for m in recorder.messages)
     assert recorder.exceptions == []
 
 
 # ---- the whole start, in a process of its own ----
 
-def _start(tmp_path, prefs, code, argv=('LSS_Reader.py',)):
+def _start(tmp_path, prefs, code, argv=('LSS_Reader.py',), returncode=0, timeout=240):
     """Run LSS_Reader.start(argv) in a new process on the preferences ``prefs`` (worker processes off), then
-    ``code``; returns its stdout."""
+    ``code`` (START stands for the start); returns its stdout and the preferences stored at the end."""
     path = tmp_path / 'prefs.json'
     path.write_text(json.dumps(dict(prefs, worker_processes=False)), encoding='utf-8')
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen', LSS_READER_PREFS=str(path),
@@ -320,8 +349,8 @@ def _start(tmp_path, prefs, code, argv=('LSS_Reader.py',)):
               "rc.missing = lambda path=None: ['example_package']\n" + code)
     script = script.replace('START', 'app, w, shown = LSS_Reader.start(%r)\napp.processEvents()' % (list(argv),))
     out = subprocess.run([sys.executable, '-W', 'ignore', '-c', script], cwd=ROOT, env=env, capture_output=True,
-                         text=True, timeout=240)
-    assert out.returncode == 0, out.stderr[-3000:]
+                         text=True, timeout=timeout)
+    assert out.returncode == returncode, out.stdout[-2000:] + out.stderr[-3000:]
     return out.stdout, json.loads(path.read_text(encoding='utf-8'))
 
 
@@ -363,12 +392,107 @@ def test_an_old_window_that_cannot_be_built_starts_the_layout_alone_with_a_notic
         "mainwindow.MainWindow = broken\n"
         "START\n"
         "text = shown.panes.views['messages'].toPlainText()\n"
-        "print('alone', w, shown.parent(), shown.isVisible(), shown.isMaximized())\n"
+        "print('alone', w, shown.parent(), shown.oldWindow, shown.isVisible(), shown.isMaximized())\n"
         "print('said', 'The old window could not be built (RuntimeError: no old window (a test)), so the Experiment "
         "layout started alone.' in text)\n"
+        "print('packages', 'Missing Python package: example_package' in text)\n"
         "shown.close()\n"))
-    assert 'alone None None True True' in out
+    assert 'alone None None None True True' in out
     assert 'said True' in out
+    assert 'packages True' in out                                       # what create_app would have said
     assert stored['start_window'] == 'old'
     logs = [f for f in os.listdir(tmp_path / 'logs') if f.endswith('.log')]
     assert any('the old window could not be built' in open(os.path.join(tmp_path, 'logs', f)).read() for f in logs)
+
+
+def test_both_windows_failing_say_so_in_a_box_naming_the_log_and_exit_non_zero(tmp_path):
+    out, stored = _start(tmp_path, {}, (
+        "import mainwindow\n"
+        "from expgui import window as W\n"
+        "from PyQt5.QtWidgets import QMessageBox\n"
+        "def broken(*a, **k):\n"
+        "    raise RuntimeError('broken (a test)')\n"
+        "mainwindow.MainWindow = broken\n"
+        "W.ExperimentWindow.__init__ = broken\n"
+        "QMessageBox.critical = staticmethod(lambda parent, title, text, *a: print('BOX', title, '|', text))\n"
+        "import sys\n"
+        "sys.exit(LSS_Reader.main(['LSS_Reader.py']))\n"), returncode=1)
+    box = [line for line in out.splitlines() if line.startswith('BOX ')]
+    assert len(box) == 1 and box[0].startswith('BOX LSS-Reader | The reader could not start: ')
+    assert 'old window could not be built (RuntimeError: broken (a test))' in box[0]
+    assert 'nor the Experiment layout (RuntimeError: broken (a test))' in box[0]
+    assert 'The session log has the details: ' + str(tmp_path / 'logs') in box[0]
+
+
+# ---- the real event loop: a window without a visible parent closing does not end a layout start ----
+
+LOOP = """
+import os, sys
+from PyQt5.QtCore import QTimer
+from PyQt5.QtWidgets import QApplication, QDialog
+import mainwindow
+import expgui.window as EW
+calls = []
+real_work, real_close = mainwindow.MainWindow.closeWork, EW.ExperimentWindow.closeEvent
+mainwindow.MainWindow.closeWork = lambda s, ev: (calls.append('old'), real_work(s, ev))[1]
+EW.ExperimentWindow.closeEvent = lambda s, ev: (calls.append('layout'), real_close(s, ev))[1]
+real_show = LSS_Reader.show_start
+
+def show_start(w, which):
+    shown = real_show(w, which)
+    lay = w.experimentLayoutsWindow
+    QApplication.instance().aboutToQuit.connect(lambda: print('QUIT', calls, lay.isVisible(), flush=True))
+
+    def addendum():
+        from views import addendumwindow
+        d = addendumwindow.open_addendum()
+        QTimer.singleShot(300, d.close)
+        QTimer.singleShot(800, dialog)
+
+    def dialog():
+        d = QDialog(None)
+        QTimer.singleShot(300, d.accept)
+        d.exec_()
+        d2 = QDialog(w)                          # a box of the hidden old window
+        QTimer.singleShot(300, d2.accept)
+        d2.exec_()
+        QTimer.singleShot(500, still)
+
+    def still():
+        print('STILL RUNNING', lay.isVisible(), calls, flush=True)
+        lay.close()
+    QTimer.singleShot(1000, addendum)
+    QTimer.singleShot(60000, lambda: (print('TIMEOUT', flush=True), os._exit(3)))
+    return shown
+LSS_Reader.show_start = show_start
+print('RC', LSS_Reader.main(['LSS_Reader.py']), flush=True)
+"""
+
+
+def test_a_layout_start_survives_closing_the_addendum_and_parentless_dialogs_and_ends_with_the_layout(tmp_path):
+    out, stored = _start(tmp_path, {}, LOOP, timeout=180)
+    assert 'STILL RUNNING True []' in out                                 # the Addendum and two dialogs closed
+    assert "QUIT ['layout', 'old'] False" in out                          # closing the layout ended it, once each
+    assert 'RC 0' in out
+    assert 'TIMEOUT' not in out
+
+
+def test_the_self_test_fails_when_the_layout_falls_back_to_the_old_gui(tmp_path):
+    """--self-test builds the layout as a start does (show_start); a layout that cannot be built fails it. The slow
+    checks that do not touch the windows are stood in for."""
+    nx = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
+    ref = os.path.join(ROOT, 'tests', 'reference', 'legacy_export', 'nx_scans_6-9')
+    out, stored = _start(tmp_path, {}, (
+        "from expgui import window as W\n"
+        "def broken(*a, **k):\n"
+        "    raise RuntimeError('no layout (a test)')\n"
+        "W.ExperimentWindow.__init__ = broken\n"
+        "for name in ('_self_test_image_panel', '_self_test_spectra_panel'):\n"
+        "    setattr(LSS_Reader, name, lambda say, app: True)\n"
+        "LSS_Reader._self_test_tools = lambda say: True\n"
+        "LSS_Reader._self_test_workers = lambda say, exp: True\n"
+        "import sys\n"
+        "sys.exit(LSS_Reader.main(['LSS_Reader.py', '--self-test', %r, %r]))\n" % (nx, ref)),
+        returncode=1, timeout=400)
+    assert 'Experiment layout: FAILED (the old GUI started instead; the session log has why)' in out
+    assert '_ref.txt: identical' in out and 'self-test FAILED' in out

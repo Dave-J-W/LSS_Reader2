@@ -2898,28 +2898,33 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
     def showExperimentLayouts(self,maximized=False):
         """Open the Experiment layout (expgui/window.py) on the open SPEC file, or raise it; ``maximized``: shown
-        maximized. It is this window's child (the shared preferences, its hooks), with this window's icon and its own
-        taskbar button (expgui.window.own_taskbar_button: a child window has none on Windows)."""
+        maximized. It has no Qt parent (a window of its own: Qt counts it as a visible window when this one is
+        hidden, and it has its own taskbar button) and keeps this window as its ``oldWindow`` (the shared preferences,
+        its hooks); this window keeps it alive (experimentLayoutsWindow). With this window's icon. A layout that fails
+        while it is built or first shown is stopped and let go (dropExperimentLayouts), and the error raised again."""
         w=getattr(self,'experimentLayoutsWindow',None)
         if w is not None:
             w.showMaximized() if maximized else w.show()
             w.raise_()
             return w
-        from expgui.window import ExperimentWindow, own_taskbar_button      # lazily: nothing is built until opened
+        from expgui.window import ExperimentWindow      # lazily: nothing is built until opened
         path=getattr(self,'specFileName',None)
         path=str(path) if path and os.path.exists(str(path)) else None
-        w=self.experimentLayoutsWindow=ExperimentWindow(self,path)
-        if not self.windowIcon().isNull():
-            w.setWindowIcon(self.windowIcon())
-        own_taskbar_button(w)
-        w.showMaximized() if maximized else w.show()
+        try:
+            w=self.experimentLayoutsWindow=ExperimentWindow(None,path,old_window=self)
+            if not self.windowIcon().isNull():
+                w.setWindowIcon(self.windowIcon())
+            w.showMaximized() if maximized else w.show()
+        except Exception:
+            self.dropExperimentLayouts()
+            raise
         return w
 
     def switchToLayout(self,keep=True):
         """View > Switch to the Experiment layout (the flip, 2026-12-24: the layout is the default window): the choice
         kept for the next start (Preferences' Starts in) unless ``keep`` is False (the start itself,
         LSS_Reader.show_start), the layout shown maximized on this window's SPEC file (opened in it when it has none
-        or another), and this window hidden, built still: the layout's parent, with the ngui prototype (a window of
+        or another), and this window hidden, built still: the layout's oldWindow, with the ngui prototype (a window of
         its own, which would stay over the layout). Returns the layout."""
         if keep:
             self.setPreference('start_window','layout')
@@ -2937,7 +2942,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         return lay
 
     def switchToOldGui(self):
-        """The layout's View > Switch to the old GUI, when this window is its parent: the choice kept for the next
+        """The layout's View > Switch to the old GUI, when this window is its oldWindow: the choice kept for the next
         start, this window shown maximized on the layout's SPEC file (opened here when this window has none or
         another), the ngui prototype opened or shown again, as at a start, when its preference is on. The layout hides
         itself."""
@@ -2965,11 +2970,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             return None
 
     def dropExperimentLayouts(self):
-        """Let go of a layout that failed at start-up (LSS_Reader.show_start): hidden and deleted, never closed (its
-        closeEvent would close this window too)."""
+        """Let go of a layout that failed while built or shown (showExperimentLayouts, LSS_Reader.show_start): its
+        work stopped as its closeEvent stops it (ExperimentWindow.stop_work: runs, Compare presets, the frame copy,
+        timers), hidden and deleted, never closed (its closeEvent would close this window too)."""
         lay=getattr(self,'experimentLayoutsWindow',None)
         self.experimentLayoutsWindow=None
         if lay is not None:
+            try:
+                lay.stop_work(timers=True)
+            except Exception:                 # noqa: BLE001 (a broken layout: it goes all the same)
+                self.log.info('the failed layout\'s work not stopped',exc_info=True)
             try:
                 lay.hide()
                 lay.deleteLater()

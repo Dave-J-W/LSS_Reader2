@@ -3557,10 +3557,17 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   `MainWindow.switchToLayout` and `switchToOldGui`, `layoutOnShow` (what the error handler and start-up say goes to
   the layout's Messages while the old window is hidden), `hiddenForLayout` and `closingNow` (its closeEvent closes
   its layout first); `ExperimentWindow.switch_to_old_gui` and `closedSinceShown` (its closeEvent closes the old
-  window hidden for it); `expgui.window.start_alone` (shared with `python -m expgui`) and `own_taskbar_button`. The
-  preference is `start_window` ('layout' by default; any other value is 'layout').
-- Caveat: the old window is still built at every start, hidden, because the layout is its child (the shared
+  window hidden for it); `expgui.window.start_alone` (shared with `python -m expgui`). The preference is
+  `start_window` ('layout' by default; any other value is 'layout').
+- Fix round (same day): the layout has no Qt parent; it keeps the old window as `oldWindow` (`expgui.prefs.
+  old_window`, the scan list's Whole series, the Timeline, the frame copy's messages and the close cascade read it).
+  As the old window's child, the layout was not counted by Qt while the old window was hidden, so closing the
+  Addendum or any dialog without a visible parent ended the program; a window of its own also has its own taskbar
+  button. `--self-test` builds the layout as a start does and fails when the old GUI had to start instead. With the
+  old window failing, the layout alone also says the missing packages and a missing log file; with both failing, a
+  box names the session log and the program exits with 1. A layout that fails while built or shown has its runs and
+  timers stopped before it is deleted (`ExperimentWindow.stop_work`).
+- Caveat: the old window is still built at every start, hidden, because the layout leans on it (the shared
   preferences, its hooks, the PILATUS3 reading): a start takes as long as before plus the layout. The layout takes no
   reader lock and writes its own workbook, in its output folder, so carrying a SPEC file across a switch meets no
-  lock. On Windows the layout, a child window, is given its own taskbar button (WS_EX_APPWINDOW); without it the
-  program had none while the old window was hidden.
+  lock.

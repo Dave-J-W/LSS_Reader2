@@ -279,9 +279,29 @@ class Page(QWidget):
 class ExperimentWindow(QMainWindow):
     """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
-    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None):
+    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None, old_window=None):
+        """``old_window``: the old window it is opened from (MainWindow.showExperimentLayouts), kept as ``oldWindow``
+        and never its Qt parent (the fix round of the flip, 2026-12-24: a child of the hidden old window made Qt count
+        no visible window, so closing the Addendum or any parentless dialog ended the program). A ``parent`` that is
+        an old window (``prefs.is_old_window``) is taken as ``old_window``, as callers before the fix passed it."""
+        from . import prefs as layout_prefs
+        if old_window is None and layout_prefs.is_old_window(parent):
+            old_window, parent = parent, None
         super().__init__(parent)
+        self.oldWindow = old_window                # before anything below reads it (the Timeline, the preferences)
         self.setObjectName('ExperimentLayoutWindow')
+        try:
+            self._build(spec_path, out_dir)
+        except Exception:                          # a half-built window: its work stopped, then deleted (the caller
+            try:                                   # shows the old GUI instead, LSS_Reader.show_start)
+                self.stop_work(timers=True)
+            except Exception:                      # noqa: BLE001 (what was made goes all the same)
+                log.info('the half-built layout\'s work not stopped', exc_info=True)
+            self.deleteLater()
+            raise
+
+    def _build(self, spec_path, out_dir):
+        """The window's parts, the models, menus, docks and pages; then ``spec_path`` opened, or the mock session."""
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
@@ -316,7 +336,7 @@ class ExperimentWindow(QMainWindow):
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         # the owner, 2026-12-23 ("Embed the Timeline"): opened from the main window, the Session page's first panel
         # is that window's Timeline, live (MainWindow.timelineFollower); opened alone, the illustration stays
-        follower = getattr(parent, 'timelineFollower', None)
+        follower = getattr(self.oldWindow, 'timelineFollower', None)
         self.sessionTimeline = follower() if callable(follower) else None
         if self.sessionTimeline is not None:
             self.pages[('session', '')].live['timeline'] = self.sessionTimeline
@@ -869,11 +889,11 @@ class ExperimentWindow(QMainWindow):
         self.say_compress(framecopy.summary_text(src, dst, s), 'warning' if s.kept or s.stopped else 'info')
 
     def say_compress(self, text, level='warning'):
-        """``text`` to the main window's Messages when this window has one for a parent, and its first line to
+        """``text`` to the main window's Messages when this window was opened from one, and its first line to
         this status bar (the whole in its tooltip)."""
         import framecopy
         self.compressMessage = text
-        notify = getattr(self.parent(), 'notify', None)
+        notify = getattr(self.oldWindow, 'notify', None)
         if callable(notify):
             try:
                 notify(text, title=framecopy.LABEL, level=level)
@@ -967,9 +987,21 @@ class ExperimentWindow(QMainWindow):
         hidden for this one (its ``hiddenForLayout``) closes after it, so its own closeEvent runs (background tasks,
         splitter sizes, the reader lock) and the program ends; unless that window is closing this one."""
         self.closedSinceShown = True               # the old window's closeEvent then does not close this one again
-        for model in self.models.values():
+        self.stop_work()
+        super().closeEvent(ev)
+        owner = self.oldWindow
+        if (owner is not None and getattr(owner, 'hiddenForLayout', False) and not owner.isVisible()
+                and not getattr(owner, 'closingNow', False)):
+            owner.close()
+
+    def stop_work(self, timers=False):
+        """What closing stops (closeEvent; a layout that failed while built or shown, MainWindow.dropExperimentLayouts
+        and __init__): every experiment's run, Fluorescence's Compare presets, the frame copy (said); with ``timers``
+        (the window is let go, not closed: a closed one may be shown again and goes on), the window's timers too.
+        Safe on a half-built window."""
+        for model in getattr(self, 'models', {}).values():
             model.stop()
-        for page in self.pages.values():           # Fluorescence's Compare presets (#636 §4): ended at once
+        for page in getattr(self, 'pages', {}).values():     # Fluorescence's Compare presets (#636 §4): ended at once
             stop = getattr(page, 'stop_compare', None)
             if stop is not None:
                 stop()
@@ -980,11 +1012,10 @@ class ExperimentWindow(QMainWindow):
             self.compressTask = None
             self.say_compress('Compressing %s to %s was stopped by closing the Experiment layout window, after the '
                               'files under way; run it again on the same folders to carry on.' % self.compressFolders)
-        super().closeEvent(ev)
-        owner = self.parent()
-        if (owner is not None and getattr(owner, 'hiddenForLayout', False) and not owner.isVisible()
-                and not getattr(owner, 'closingNow', False)):
-            owner.close()
+        for name in ('timer', 'arrivalTimer') if timers else ():
+            timer = getattr(self, name, None)
+            if timer is not None:
+                timer.stop()
 
     def switch_to_old_gui(self):
         """View › Switch to the old GUI (the flip, 2026-12-24). Opened from the old window: that window keeps the
@@ -1626,31 +1657,6 @@ def open_window(parent=None, spec_path=None):
     w = ExperimentWindow(parent, spec_path)
     w.show()
     return w
-
-
-def own_taskbar_button(w):
-    """Give the window ``w`` its own taskbar button on Windows, before it is first shown. A window with a parent (the
-    layout, the old window's child) is an owned window there and has none, so with the old window hidden the program
-    had no button and no Alt+Tab entry (the flip, 2026-12-24); WS_EX_APPWINDOW gives it one. Elsewhere, or on another
-    Qt platform (offscreen), nothing. Returns whether the style was set."""
-    import sys
-    from PyQt5.QtGui import QGuiApplication
-    if sys.platform != 'win32' or QGuiApplication.platformName() != 'windows':
-        return False
-    try:
-        import ctypes
-        from ctypes import wintypes
-        user32 = ctypes.WinDLL('user32', use_last_error=True)     # its own functions: their argtypes are ours
-        get, put = user32.GetWindowLongW, user32.SetWindowLongW
-        get.argtypes, get.restype = (wintypes.HWND, ctypes.c_int), ctypes.c_long
-        put.argtypes, put.restype = (wintypes.HWND, ctypes.c_int, ctypes.c_long), ctypes.c_long
-        gwl_exstyle, ws_ex_appwindow = -20, 0x00040000
-        hwnd = int(w.winId())
-        put(hwnd, gwl_exstyle, get(hwnd, gwl_exstyle) | ws_ex_appwindow)
-        return bool(get(hwnd, gwl_exstyle) & ws_ex_appwindow)
-    except Exception:                              # noqa: BLE001 (a missing button is no reason to fail the window)
-        log.info('no taskbar button of its own for the layout', exc_info=True)
-        return False
 
 
 def start_alone(app, spec=None, hierarchy='experiment', out=None, maximized=False):

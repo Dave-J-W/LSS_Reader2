@@ -202,9 +202,9 @@ class ScanListPanel(QWidget):
         prefs = preferences.load()
         prefs[WHOLE_SERIES_PREF] = bool(on)
         preferences.save(prefs)
-        # the window (and, for the Experiment layout opened from the old window, its parent) saves its whole dict at
-        # its next change: its prefs take the tick too, or that save would drop it
+        # the window (and, for the Experiment layout opened from the old window, that window: its oldWindow) saves
+        # its whole dict at its next change: its prefs take the tick too, or that save would drop it
         top = self.window()
-        for w in (top, top.parent() if top is not None else None):
+        for w in (top, getattr(top, 'oldWindow', None) if top is not None else None):
             if isinstance(getattr(w, 'prefs', None), dict):
                 w.prefs[WHOLE_SERIES_PREF] = bool(on)

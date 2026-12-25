@@ -124,13 +124,17 @@ def _auto_save(window, value):
 ACTS = {'gisaxs_raw_counts': _gisaxs_raw, 'worker_processes': _worker_processes, 'auto_save': _auto_save}
 
 
+def is_old_window(w):
+    """Whether ``w`` is an old window (MainWindow, or a test's stand-in): a callable ``setPreference`` and a dict
+    ``prefs``."""
+    return w is not None and callable(getattr(w, 'setPreference', None)) and isinstance(getattr(w, 'prefs', None), dict)
+
+
 def old_window(window):
-    """The old window the layout was opened from (MainWindow.showExperimentLayouts makes it the parent), or None:
-    a parent with a callable ``setPreference`` and a dict ``prefs``."""
-    p = window.parent()
-    if p is not None and callable(getattr(p, 'setPreference', None)) and isinstance(getattr(p, 'prefs', None), dict):
-        return p
-    return None
+    """The old window the layout was opened from (``window.oldWindow``, which MainWindow.showExperimentLayouts gives
+    it; never its Qt parent since the fix round of the flip), or None."""
+    p = getattr(window, 'oldWindow', None)
+    return p if is_old_window(p) else None
 
 
 def keep(window, key, value):
