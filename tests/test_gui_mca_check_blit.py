@@ -209,3 +209,71 @@ def test_a_blitted_step_repaints_its_whole_area_at_150_percent(window, qapp, tmp
         checked += 1
     assert checked >= 3, checked
     assert recorder.exceptions == []
+
+
+def test_a_part_redraw_that_would_reach_another_panels_labels_is_drawn_whole(qapp, recorder):
+    """The fall-back a narrow window meets: a step whose (b) keeps its labels is blitted; one whose tick labels widen
+    into (a)'s box is drawn whole, never blitted over (a)."""
+    import mplwidget
+    w = mplwidget.MplWidget()
+    w.resize(500, 300)
+    cv = w.canvas
+    fig = cv.figure
+    fig.clear()
+    a = fig.add_axes([0.08, 0.15, 0.3, 0.75])
+    b = fig.add_axes([0.55, 0.15, 0.4, 0.75])          # about 85 px clear of (a): room for short labels only
+    a.plot([0, 1], [0, 1])
+    b.plot([0, 1], [0, 1])
+    cv.draw()
+    wholes = _wholes(cv)
+
+    def step(labels):
+        cv.note_part([b])
+        b.cla()
+        b.plot([0, 1], [0, 1])
+        b.set_yticks([0, 1])
+        b.set_yticklabels(labels)
+        cv.draw_part([b])
+    step(['0', '1'])
+    assert wholes == []                                 # blitted
+    step(['a label long enough to reach (a)', '1'])
+    assert wholes == [1]                                # drawn whole
+    w.deleteLater()
+    assert recorder.exceptions == []
+
+
+
+def test_a_part_redraw_beside_another_panels_empty_corner_is_blitted(qapp, recorder):
+    """Each panel's pieces count, not the one rectangle round each: (a)'s wide title at the top and (b)'s long tick
+    labels low down share a rectangle's corner but no pixel, so the step is blitted, and (a)'s title is kept."""
+    import mplwidget
+    w = mplwidget.MplWidget()
+    w.resize(500, 300)
+    cv = w.canvas
+    fig = cv.figure
+    fig.clear()
+    a = fig.add_axes([0.08, 0.15, 0.3, 0.7])
+    a.set_title('a title wide enough to reach over beside (b)')
+    b = fig.add_axes([0.55, 0.15, 0.4, 0.3])           # low down: its labels well under (a)'s title
+    a.plot([0, 1], [0, 1])
+    b.plot([0, 1], [0, 1])
+    cv.draw()
+    r = cv.get_renderer()
+    title = a.title.get_window_extent(r)
+    assert title.x1 > b.get_window_extent(r).x0 - 60      # the title reaches over beside (b)
+    wholes = _wholes(cv)
+    cv.note_part([b])
+    b.cla()
+    b.plot([0, 1], [0, 1])
+    b.set_yticks([0, 1])
+    b.set_yticklabels(['a long label', '1'])
+    cv.draw_part([b])
+    assert wholes == []                                 # blitted
+    assert a.get_tightbbox(r).overlaps(b.get_tightbbox(r))   # though the two rectangles meet
+    whole = np.asarray(cv.buffer_rgba()).copy()
+    x0, y0, x1, y1 = (int(v) for v in title.extents)
+    h = whole.shape[0]
+    cv.draw()                                           # the title's pixels as a full drawing has them
+    assert np.array_equal(whole[h - y1:h - y0, x0:x1], np.asarray(cv.buffer_rgba())[h - y1:h - y0, x0:x1])
+    w.deleteLater()
+    assert recorder.exceptions == []
