@@ -944,13 +944,13 @@ The witness this far off a line through its segment (an EXAFS scan's side of the
 <a id="main.error-model"></a>
 ### Error model
 <!-- key: main.error-model; controls: errorModeComboBox, reflErrorsComboBox; also: 5 -->
-*Main window › Errors pane; also Experiment layout › Reflectivity › Reduce & fit › ROI and patch, Errors*
+*Main window › Errors pane; also Experiment layout › Reflectivity › Reduce & fit, the strip above the atlas, Errors*
 
 Budget (the default since 2026-11-28): the monitor term is applied once to each whole sum, and the counting part is scaled ([Counting scale](#main.counting-scale), [Excess fraction](#main.excess-fraction)).
 
 Legacy: per-pixel monitor term summed in quadrature, the numbers the program always gave (the legacy export files).
 
-In the Experiment layout (Reflectivity › Reduce & fit › ROI and patch, Errors) the choices are: Default: the budget with its counting part × 1.08 and an excess X of 0.135 % of each point's net (lss_core.errors.DEFAULT: DEFAULT_COUNTING_SCALE and DEFAULT_EXCESS_FRACTION, #457, C112; budget errors the default since 2026-11-28). Budget: counting × 1, no X. Legacy: the legacy files' errors.
+In the Experiment layout (Reflectivity › Reduce & fit, the strip above the atlas, Errors) the choices are: Default: the budget with its counting part × 1.08 and an excess X of 0.135 % of each point's net (lss_core.errors.DEFAULT: DEFAULT_COUNTING_SCALE and DEFAULT_EXCESS_FRACTION, #457, C112; budget errors the default since 2026-11-28). Budget: counting × 1, no X. Legacy: the legacy files' errors.
 
 <a id="main.error-badge"></a>
 ### Error model badge
@@ -1525,7 +1525,7 @@ With the sharp R_F, an edge smeared by the resolution shows a dip and a peak in 
 
 The same panel as the Pilatus tab's [ROI close-up](#pilatus.roi-closeup), drawn for the frames of the Reflectivity tab; what it shows and how to zoom it are there. Its [profiles](#ref.roi-profiles) are beside it, and its settings under it are [Log](#ref.roi-log), [per s](#ref.roi-per-second) and [Fit](#ref.roi-fit).
 
-In the Experiment layout the atlas's close-up (Reflectivity › Reduce & fit, right of the atlas) shows the point clicked: the point's frame, zoomed to its boxes (white: signal, cyan: background; the pixels outlined are the pixels summed). The whole frame is there: the wheel zooms, a drag pans. See [The point's frame](#exp.ref.roi-title).
+In the Experiment layout the atlas's close-up (Reflectivity › Reduce & fit, right of the atlas) shows the point on show (the first, or the one clicked): the point's frame, zoomed to its boxes (white: signal, cyan: background; the pixels outlined are the pixels summed). The whole frame is there: the wheel zooms, a drag pans. See [The point's frame](#exp.ref.roi-title).
 
 <a id="ref.roi-fit"></a>
 ### Fit (ROI close-up, Reflectivity)
@@ -1565,7 +1565,7 @@ Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field
 <a id="ref.save"></a>
 ### Save (Reflectivity)
 <!-- key: ref.save; controls: refSaveWorkbookPushButton, reflSavePushButton -->
-*Main window › Reflectivity tab, beside Export; also Experiment layout › Reflectivity › Reduce & fit › Result*
+*Main window › Reflectivity tab, beside Export; also Experiment layout › Reflectivity › Reduce & fit, the strip above the atlas, and Patching's strip*
 
 Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in the output folder): the reduced data, any fits of it, the settings that made it, tied to its scans and labelled by experiment type; each Save of the same scans is a new version. Each Save asks for an optional note (Cancel: nothing saved); Shift-click saves without asking ([Preferences › Saving](#prefs.save-note) turns the question off). Export still writes the usual text files.
 
@@ -1684,12 +1684,12 @@ Checks of the boxes on this frame, display only (owner, Q-IMG-7, 2026-11-23): th
 <!-- key: exp.ref.atlas-errors; controls: reflAtlasErrorsComboBox -->
 *Experiment layout › Reflectivity › Reduce & fit, above the atlas*
 
-How each point's error is drawn: 1σ bars of the total (default) or of the measurement alone (counting, excess, monitor), 2σ bars, a ±1σ or ±2σ band, violins (a Gaussian of σ in the plotted axis), or the error budget's parts in Help › Error contributions' colours: stacked by their shares of the variance (the segments add to σ), or each part's own σ side by side (they do not add). The Errors track shows σ/R in % stacked the same way.
+How each point's error is drawn: 1σ bars of the total (Detail's default; Comparison, the View box's default, draws the ±1σ band) or of the measurement alone (counting, excess, monitor), 2σ bars, a ±1σ or ±2σ band, violins (a Gaussian of σ in the plotted axis), or the error budget's parts in Help › Error contributions' colours: stacked by their shares of the variance (the segments add to σ), or each part's own σ side by side (they do not add). The Errors track shows σ/R in % stacked the same way.
 
 <a id="exp.ref.slit"></a>
 ### Slit (H,V) px
 <!-- key: exp.ref.slit; controls: reflSlitLineEdit -->
-*Experiment layout › Reflectivity › Reduce & fit › ROI and patch*
+*Experiment layout › Reflectivity › Reduce & fit, the strip above the atlas (its ROI group: Slit px, BG offset, BG dir, Qc, Qoff)*
 
 The ROI box, horizontal and vertical pixels ("H,V"), as the Reflectivity tab's Slit(H,V); the reader sums slit − 2 (PHYSICS_ISSUES P12). On the Pilatus 1M the box turns with the frame (#238).
 
@@ -1705,14 +1705,14 @@ One table of every point of every join of the patch, each join's overlap points 
 <!-- key: exp.ref.roi-title; controls: -->
 *Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, its title*
 
-The ROI close-up of the Pilatus tab (roipanel.RoiPanel), for the point clicked on the atlas: the frame of the point, the signal box and both background boxes as Ref Patch sums them, the profiles and the sums. Its parts are [the frame](#ref.roi-closeup), [the sums of the boxes](#exp.ref.roi-sums) and [the checks](#exp.ref.roi-checks).
+The ROI close-up of the Pilatus tab (roipanel.RoiPanel), for the point on show: the series' first point as soon as it is reduced (the owner, 2026-12-25, m882rf: "always show point details (show first point by default)"), or the point clicked on the atlas, kept when the same series is reduced again. It shows the frame of the point, the signal box and both background boxes as Ref Patch sums them, the profiles and the sums. Its parts are [the frame](#ref.roi-closeup), [the sums of the boxes](#exp.ref.roi-sums) and [the checks](#exp.ref.roi-checks).
 
 <a id="exp.ref.atlas"></a>
 ### The reflectivity atlas
 <!-- key: exp.ref.atlas; controls: reflAtlasCanvas -->
 *Experiment layout › Reflectivity › Reduce & fit, the large figure*
 
-The reflectivity atlas (#449): everything that goes into the curve. Points coloured by the scan they came from (half and half where two scans share a Qz); the joins as bands coloured by their worst flag (red: inspect, possible damage: a poor joint fit or a slope change across the join); the joint fits; the edge with the Qoff fits; the tracks under the curve. Click a point: its frame in the close-up on the right. Click a join: its dialog (the overlap's points, the factor).
+The reflectivity atlas (#449): everything that goes into the curve. It opens on Comparison (the owner, 2026-12-25, m882rf): the points in one colour with a ±1σ band, the clutter off. Detail, one choice away in the View box, adds the layers: points coloured by the scan they came from (half and half where two scans share a Qz); the joins as bands coloured by their worst flag (red: inspect, possible damage: a poor joint fit or a slope change across the join); the joint fits; the edge with the Qoff fits; the tracks under the curve, each named inside its lane. Click a point: its frame in the close-up on the right (the first point is shown on arrival). In Detail, click a join: Reflectivity › Patching opens at that join.
 
 <a id="exp.ref.roi-sums"></a>
 ### The sums of the boxes (atlas close-up)
@@ -1726,7 +1726,7 @@ The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI
 <!-- key: exp.ref.atlas-view; controls: reflAtlasPresetComboBox -->
 *Experiment layout › Reflectivity › Reduce & fit, above the atlas*
 
-Two sets of defaults (the owner, 2026-12-03): Detail shows every layer; Comparison turns the tracks, joins, inset and parts off and draws a 1σ band. Any layer can be ticked on in either.
+Two sets of defaults (the owner, 2026-12-03): Detail shows every layer; Comparison turns the tracks, joins, inset and parts off and draws a 1σ band. Any layer can be ticked on in either. The box opens on Comparison (the owner, 2026-12-25, m882rf: "make the 'compare' (simple plot) the default"); in Detail each track lane's name is inside the lane, at its top left.
 
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->

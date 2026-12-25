@@ -3,8 +3,10 @@ docs/superpowers/specs/2026-12-04-reflectivity-atlas-design.md): Reflectivity �
 
 - ``AtlasWidget``: the atlas (``atlasplot.draw`` of the model's ``lss_core.atlas.Atlas``) with its controls (preset,
   R or R/R_F, the error display, the layers), and the ROI close-up beside it (``roipanel.RoiPanel``, the Pilatus
-  tab's panel): a click on a point shows its frame there, as Ref Patch sums it, with the point's numbers and error
-  parts. A click on a join's band opens Reflectivity › Patching at that join (``joinRequested``).
+  tab's panel), always on show: a series arrives with its first point's frame there (the owner, 2026-12-25, m882rf:
+  "always show point details (show first point by default)"), a click on a point shows that one's, as Ref Patch
+  sums it, with the point's numbers and error parts. A click on a join's band opens Reflectivity › Patching at that
+  join (``joinRequested``).
 - The helpers of Reflectivity › Patching's join on show (#882; the owner, 2026-12-23: "Replace" the join dialog):
   ``join_rows`` (the overlap's points of both scans with their residuals and whether the joint fit used them, the
   joint fit's points either side shown, not edited: the owner, 2026-12-04), ``scale_options`` (the scale on scan b
@@ -16,8 +18,8 @@ import math
 
 import numpy as np
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtWidgets import (QAction, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy,
-                             QSplitter, QToolButton, QVBoxLayout, QWidget)
+from PyQt5.QtWidgets import (QAction, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea,
+                             QSizePolicy, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 import atlasplot as P
 from views import addendumtip
@@ -89,8 +91,15 @@ def drop_effect(before, after, j, drops):
     return ' '.join(said)
 
 MUTED = '#6b7280'
-ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
-             'its dialog.')
+SIDE_MIN = 430                           # the point's frame side's least width, px: its image some 400 px wide
+LEFT_PX = 72                             # the atlas's left margin, px: the main plot's R or R/R_F and its ticks
+DEFAULT_VIEW = 'comparison'              # the View box's preset on opening (a key of atlasplot.PRESETS)
+# the point's frame with no point on show: reducing or before any result; after a failed reduction; no points
+NO_POINT = 'The first point\'s frame shows here once the series is reduced.'
+NO_FRAME_FAILED = 'No frame: the series was not reduced.'
+NO_FRAME_EMPTY = 'No frame: the series has no points.'
+ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame; in Detail, a '
+             'join opens it on Patching.')
 LAYERS = (('joins', 'Joins', 'The overlaps as bands coloured by their worst flag; click one for its dialog'),
           ('fits', 'Fits on ROI counts', 'The joint fit\'s curve at each join, and the edge\'s fits in the inset'),
           ('inset', 'Edge inset', 'The points near Qc with the edge fit, Qc, the Qoff proposals and σ_Q'),
@@ -109,7 +118,9 @@ class AtlasWidget(QWidget):
         self.model = model
         self.atlas = None
         self.picks = P.Picks()
-        self.style = P.DETAIL
+        # the View box opens on Comparison (the owner, 2026-12-25, m882rf: "make the 'compare' (simple plot) the
+        # default"); Detail is one choice away
+        self.style = P.PRESETS[DEFAULT_VIEW]
         self.setObjectName('reflAtlasWidget')
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
@@ -141,10 +152,13 @@ class AtlasWidget(QWidget):
         lv.addWidget(self.noteLabel)
         split.addWidget(left)
         split.addWidget(self._roi_side())
-        split.setStretchFactor(0, 3)
+        # the point's frame readable beside the atlas (main man, #911): a third of the width, never under SIDE_MIN
+        split.setStretchFactor(0, 2)
         split.setStretchFactor(1, 1)
-        split.setSizes([3000, 1100])
+        split.setChildrenCollapsible(False)
+        split.setSizes([2000, 1000])
         self.canvas.mpl_connect('pick_event', self.picked)
+        self.canvas.mpl_connect('resize_event', lambda _e: self.hold_left())
         self.draw()
 
     # ---- the controls
@@ -154,8 +168,9 @@ class AtlasWidget(QWidget):
         self.presetCombo.setObjectName('reflAtlasPresetComboBox')
         self.presetCombo.addItem('Detail (atlas)', 'detail')
         self.presetCombo.addItem('Comparison (clutter off)', 'comparison')
-        addendumtip.tip(self.presetCombo, 'Two sets of defaults: Detail shows every layer, Comparison turns the '
-                                          'clutter off.', 'exp.ref.atlas-view')
+        self.presetCombo.setCurrentIndex(self.presetCombo.findData(DEFAULT_VIEW))
+        addendumtip.tip(self.presetCombo, 'Two sets of defaults: Detail shows every layer, Comparison (the default) '
+                                          'turns the clutter off.', 'exp.ref.atlas-view')
         row.addWidget(QLabel('View'))
         row.addWidget(self.presetCombo)
         self.rrfCheck = QCheckBox('R/R_F')
@@ -240,11 +255,13 @@ class AtlasWidget(QWidget):
         from roipanel import RoiPanel
         from views.image import ImagePanel
         side = QFrame()
+        side.setObjectName('reflAtlasRoiSide')
         side.setFrameShape(QFrame.StyledPanel)
+        side.setMinimumWidth(SIDE_MIN)
         v = QVBoxLayout(side)
         v.setContentsMargins(4, 4, 4, 4)
         t = QLabel('<b>The point\'s frame</b>')
-        addendumtip.tip(t, 'The ROI close-up of the point clicked: its frame, the boxes Ref Patch sums, the profiles '
+        addendumtip.tip(t, 'The ROI close-up of the point on show: its frame, the boxes Ref Patch sums, the profiles '
                            'and the sums.', 'exp.ref.roi-title')
         v.addWidget(t)
         self.roiLog = QCheckBox('log')
@@ -259,7 +276,17 @@ class AtlasWidget(QWidget):
                                        'background.', 'ref.roi-closeup')
         self.roiImage.setMinimumSize(240, 160)
         self.roiImage.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        v.addWidget(self.roiImage, 2)
+        self.roiImage.fit_bar_axis()                # the colour bar's tick labels whole at the side's right edge
+        # the frame's title over the image as a label of its own: on the plot it set the panel's least width wider
+        # than the side, and the colour bar's labels were cut at the right edge
+        self.roiTitle = QLabel('')
+        self.roiTitle.setObjectName('reflAtlasRoiTitleLabel')
+        self.roiTitle.setWordWrap(True)
+        self.roiTitle.setAlignment(Qt.AlignHCenter)
+        self.roiTitle.setStyleSheet('color: %s;' % MUTED)
+        self.roiTitle.setToolTip('The frame on show: its scan, point and Qz')
+        v.addWidget(self.roiTitle)
+        v.addWidget(self.roiImage, 3)
         from views.linecut import LineCut           # the owner's 2026-12-23 rule (#679): every 2-D image has one
         self.lineCut = LineCut.for_panel(self.roiImage, ('column', 'row'), ('px', 'px'), 'y', 'reflAtlasRoiCut', self)
         v.addWidget(self.lineCut.widget)
@@ -270,31 +297,90 @@ class AtlasWidget(QWidget):
         self.roiCanvas.setMinimumHeight(180)
         self.roiCanvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         v.addWidget(self.roiCanvas, 3)
+        # the sums, the checks and the point's numbers in one scroll area: word-wrapped, none cut (main man, #911)
         self.roiNumbers, self.roiCues, self.roiCursor = QLabel(''), QLabel(''), QLabel('')
-        for w in (self.roiNumbers, self.roiCues):
-            w.setWordWrap(True)
-            w.setMaximumHeight(80)
-            v.addWidget(w)
-        self.pointLabel = QLabel('Click a point of the atlas.')
+        self.pointLabel = QLabel(NO_POINT)
         self.pointLabel.setObjectName('reflAtlasPointLabel')
-        self.pointLabel.setWordWrap(True)
         self.pointLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.pointLabel.setMaximumHeight(140)
-        self.pointLabel.setToolTip('The point clicked: its scan and frame, Qz, R and its error, the sums of its '
-                                   'boxes and the error\'s parts (as Help › Error contributions)')
-        v.addWidget(self.pointLabel)
+        self.pointLabel.setToolTip('The point on show (the first, or the one clicked): its scan and frame, Qz, R and '
+                                   'its error, its boxes\' sums and the error\'s parts')
+        texts = QWidget()
+        tv = QVBoxLayout(texts)
+        tv.setContentsMargins(0, 0, 0, 0)
+        for w in (self.roiNumbers, self.roiCues, self.pointLabel):
+            w.setWordWrap(True)
+            w.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            tv.addWidget(w)
+        tv.addStretch(1)
+        self.roiTexts = QScrollArea()
+        self.roiTexts.setObjectName('reflAtlasRoiTextsScrollArea')
+        self.roiTexts.setWidgetResizable(True)
+        self.roiTexts.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.roiTexts.setFrameShape(QFrame.NoFrame)
+        self.roiTexts.setWidget(texts)
+        self.roiTexts.setMinimumHeight(90)
+        v.addWidget(self.roiTexts, 2)
+        # one title line on the image and no bar label (the units are said in the point's numbers): the second line
+        # ran over the image
         self.roi = RoiPanel(self.roiImage, self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog,
-                            wide=False)
+                            wide=False, units_on_panel=False, title_label=self.roiTitle)
         self.roi.numbers_key, self.roi.cues_key = 'exp.ref.roi-sums', 'exp.ref.roi-checks'
-        self.roi.clear('Click a point of the atlas: its frame shows here')
+        self.roi.clear(NO_POINT)
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))
-        self.selected = None
+        self.selected = None             # the point on show (an index of the atlas on show)
+        self.keptPoint = None            # that point itself (``point_of``), kept through a message
+        self.shownSeries = None          # what that point is of (``series_key``)
         return side
 
     # ---- drawing and picking
+    def series_key(self):
+        """Which series the atlas on show is of: the model's SPEC file and scans (None without a model). A new
+        reduction of the same key (a setting changed, Patching's Apply) is the same series."""
+        m = self.model
+        if m is None:
+            return None
+        return (getattr(m, 'spec', None), tuple(getattr(m, 'scans', ()) or ()))
+
+    def point_of(self, i):
+        """Point ``i`` of the atlas on show as itself, not its index: (its first (scan, frame), its scan, its Qz)."""
+        a = self.atlas
+        return (tuple(a.frames[i][0]) if a.frames[i] else None, int(a.scan[i]), float(a.qz[i]))
+
+    @staticmethod
+    def find_point(atlas, kept):
+        """The index of the point ``kept`` (``point_of``) in ``atlas``: the point of the same (scan, frame), or
+        failing that the nearest Qz of the same scan; None when that scan is gone."""
+        frame, scan, qz = kept
+        if frame is not None:
+            for want in (lambda fr: tuple(fr[0]) == frame, lambda fr: frame in [tuple(f) for f in fr]):
+                k = next((k for k, fr in enumerate(atlas.frames) if fr and want(fr)), None)
+                if k is not None:
+                    return k
+        same = np.nonzero(np.asarray(atlas.scan) == scan)[0]
+        if not len(same):
+            return None
+        return int(same[np.argmin(np.abs(np.asarray(atlas.qz, float)[same] - qz))])
+
     def set_atlas(self, atlas):
+        """Draw ``atlas`` and show a point's frame beside it: the first point of a series new here (the owner,
+        2026-12-25, m882rf); when the same series was reduced again, the point on show before, found by its scan and
+        frame (or the nearest Qz of its scan, ``find_point``) and shown from the new atlas, else the first. A display
+        only: nothing is reduced, saved or marked changed."""
+        key = self.series_key()
+        same = key is not None and key == self.shownSeries
+        kept = self.keptPoint if same else None
         self.atlas = atlas
+        self.shownSeries = key
         self.draw()
+        if atlas is None:
+            return
+        self.selected = None
+        if not len(atlas.qz):                          # nothing to show: the side clears, as on a message
+            self.keptPoint = None
+            self._clear_side(NO_FRAME_EMPTY)
+            return
+        k = self.find_point(atlas, kept) if kept is not None else None
+        self.show_point(k if k is not None else 0)
 
     def draw(self):
         if self.atlas is None:
@@ -313,12 +399,26 @@ class AtlasWidget(QWidget):
                 notes.insert(0, 'Inspect: possible damage at %s' % ', '.join(
                     'J%d (%s)' % (j.join + 1, '; '.join(j.damage_why)) for j in damage))
             self.noteLabel.setText(' · '.join(notes))
+            self.hold_left()
         self.canvas.draw_idle()
 
-    def show_message(self, text):
+    def hold_left(self):
+        """The atlas's left margin at ``LEFT_PX`` whatever the width (m882rf); the picks are artists, so a click
+        finds its point after the move."""
+        if self.atlas is not None:
+            P.hold_left(self.fig, LEFT_PX)
+
+    def show_message(self, text, side=NO_POINT):
+        """No atlas, ``text`` in its place; the point's frame clears and says ``side`` (the point on show is
+        remembered, so that the same series reduced again shows it again)."""
         self.message = text
         self.atlas = None
         self.draw()
+        self._clear_side(side)
+
+    def _clear_side(self, text):
+        self.pointLabel.setText(text)
+        self.roi.clear(text)
 
     def picked(self, event):
         hit = self.picks.at(event)
@@ -335,6 +435,7 @@ class AtlasWidget(QWidget):
         if a is None or not (0 <= i < len(a.qz)):
             return
         self.selected = i
+        self.keptPoint = self.point_of(i)
         frames = a.frames[i]
         lines = ['<b>Qz %.5f</b> · R %.4g ± %.2g (%.2f %%)' % (a.qz[i], a.r[i], a.sigma[i],
                                                              100 * a.sigma[i] / a.r[i] if a.r[i] else float('nan'))]
@@ -359,6 +460,8 @@ class AtlasWidget(QWidget):
             self.roi.clear(view)
         else:
             self.roi.show(view)
+            if view.get('units'):                      # off the image's title (one line there): said here
+                self.pointLabel.setText('%s<br>the frame in %s' % (self.pointLabel.text(), view['units']))
 
     def open_join(self, j):
         """A click on join ``j``'s band: Reflectivity › Patching opens at that join (``joinRequested``)."""

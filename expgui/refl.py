@@ -15,10 +15,11 @@ settings are set once and every stage uses them.
   and the between-scan step error; the patched curve and the join on show's close-up side by side; one wide list of
   the joins with each join's overlap points under it; the scale on scan b; the joins worked through one at a time
   (Back, Discard, Restore, Apply, Next). A click on a join in Reduce & fit's atlas opens it here.
-- ``ReducePage``: the ROI and the corrections, Reduce (by itself after a change), the reflectivity atlas (#449,
-  ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's
-  dialog), the provenance line and Save (the workbook); File › Export… writes the result on show (``export_to``:
-  ``_ref.txt``, ``_rrf.txt``, the covariance sidecars), the page's Export… having moved there (#795).
+- ``ReducePage``: the ROI and the corrections in a slim strip above the atlas (the owner, 2026-12-25, m882rf), with
+  Reduce (by itself after a change) and Save (the workbook); the reflectivity atlas the width under it (#449,
+  ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of the point on show, a join's
+  dialog) and the provenance line; File › Export… writes the result on show (``export_to``: ``_ref.txt``,
+  ``_rrf.txt``, the covariance sidecars), the page's Export… having moved there (#795).
 - ``ResultBox``: on both of those pages (m882c, kept in step): Reduce as settings change, Reduce, Save, the status
   line and what the last drop changed.
 - ``DynamicsPage``: a burn scan's test (``Experiment.burn``), drawn by ``lss_core.burn.plot``, with its verdict.
@@ -1093,9 +1094,11 @@ class PatchingPage(_ReflPage):
 
 
 class ReducePage(base.ExportsOnShow, _ReflPage):
-    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882). File ›
-    Export… writes its result on show (``export_to``: the model's ``export``, ``<stem>_ref.txt``, ``_rrf.txt`` and
-    the covariance sidecars, as the page's Export… wrote them before it moved there, #795)."""
+    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882). The
+    settings sit in a slim strip above the atlas, as Patching's do (the owner, 2026-12-25, m882rf: "Strip above"):
+    no left column, so the atlas takes the width. File › Export… writes its result on show (``export_to``: the
+    model's ``export``, ``<stem>_ref.txt``, ``_rrf.txt`` and the covariance sidecars, as the page's Export… wrote them
+    before it moved there, #795)."""
 
     EXPORT_WHAT = 'R, R/RF and the covariance'
 
@@ -1105,20 +1108,34 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.setObjectName('reflReducePage')
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
-        scroll, lv = left_column('Reflectivity · Reduce & fit',
-                                 'Configure the reduction and see it made at once; Experiment.reflectivity, the code '
-                                 'of the reader\'s Ref Patch and of scripts')
-        lv.addWidget(self._settings_box())
-        model.settingsChanged.connect(self.follow_errors)    # the Errors pane sets the same setting
-        self.resultBox = ResultBox(model, '')
-        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
-            setattr(self, k, getattr(self.resultBox, k))
-        lv.addWidget(self.resultBox)
-        lv.addStretch(1)
-        h.addWidget(scroll)
         right = QWidget()
         g = QVBoxLayout(right)
         g.setContentsMargins(0, 0, 0, 0)
+        # the settings in a slim strip above the atlas (the owner, 2026-12-25, m882rf: "Strip above"), as Patching's
+        # (m882v a1); no page title, as Patching has none: the tab names the page
+        self.strip = QFrame()
+        self.strip.setObjectName('reflReduceStrip')
+        self.strip.setFrameShape(QFrame.StyledPanel)
+        sv = QVBoxLayout(self.strip)
+        sv.setContentsMargins(6, 3, 6, 3)
+        row = QHBoxLayout()
+        sv.addLayout(row)
+        head = QLabel('<b>ROI</b>')
+        head.setToolTip('Configure the reduction and see it made at once; Experiment.reflectivity, the code of the '
+                        'reader\'s Ref Patch and of scripts')
+        row.addWidget(head)
+        self._settings_box(row)
+        model.settingsChanged.connect(self.follow_errors)    # the Errors pane sets the same setting
+        self.resultBox = ResultBox(model, '', strip=True)
+        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
+            setattr(self, k, getattr(self.resultBox, k))
+        row.addSpacing(12)               # a wider gap between the strip's groups, none at a line's start (flowrow)
+        row.addWidget(self.resultBox)
+        sv.addWidget(self.status)
+        sv.addWidget(self.dropEffect)
+        g.addWidget(self.strip)
+        import flowrow                   # the strip wraps on a narrow window, so the Data dock can stay wide
+        flowrow.wrap_row(row, 'reflReduceStripRow')
         from expgui.atlas import AtlasWidget
         self.atlasWidget = AtlasWidget(self, model)            # #449: in place of the R and R/RF cards
         self.figR, self.canR = self.atlasWidget.fig, self.atlasWidget.canvas
@@ -1130,16 +1147,21 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self._follow(model)
         self.show_result()
 
-    # ---- the left column
-    def _settings_box(self):
-        box = QGroupBox('ROI and corrections')
-        f = QFormLayout(box)
+    # ---- the strip
+    def _settings_box(self, row):
+        """The ROI and the corrections into the strip's ``row``, each after its short label (m882rf); each tooltip
+        starts with the name the old form gave it."""
         st = self.model.settings
+
+        def add(text, w):
+            if text:
+                row.addWidget(QLabel(text))
+            row.addWidget(w)
         self.slitEdit = QLineEdit(st['slit'])
         self.slitEdit.setObjectName('reflSlitLineEdit')
-        addendumtip.tip(self.slitEdit, 'The ROI box in pixels ("H,V"), as the Reflectivity tab\'s Slit(H,V).',
-                        'exp.ref.slit')
-        f.addRow('Slit (H,V) px', self.slitEdit)
+        addendumtip.tip(self.slitEdit, 'Slit (H,V) px: the ROI box in pixels ("H,V"), as the Reflectivity tab\'s '
+                                       'Slit(H,V).', 'exp.ref.slit')
+        add('Slit px', self.slitEdit)
         self.bgSpin = QDoubleSpinBox()
         self.bgSpin.setObjectName('reflBgOffsetSpinBox')
         self.bgSpin.setRange(0.0, 5.0)
@@ -1147,16 +1169,16 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.bgSpin.setSingleStep(0.05)
         self.bgSpin.setValue(float(st['bg_offset']))
         self.bgSpin.setSuffix(' °')
-        self.bgSpin.setToolTip('How far the background boxes sit from the signal box, in degrees (the Reflectivity '
-                               'tab\'s BG offset)')
-        f.addRow('Background offset', self.bgSpin)
+        self.bgSpin.setToolTip('Background offset: how far the background boxes sit from the signal box, in degrees '
+                               '(the Reflectivity tab\'s BG offset)')
+        add('BG offset', self.bgSpin)
         self.dirCombo = QComboBox()
         self.dirCombo.setObjectName('reflDirectionComboBox')
         self.dirCombo.addItems(['H', 'V'])
         self.dirCombo.setCurrentText(st['direction'])
-        self.dirCombo.setToolTip('Where the background boxes are: H beside the signal box (left and right), V above '
-                                 'and below')
-        f.addRow('Background direction', self.dirCombo)
+        self.dirCombo.setToolTip('Background direction: where the background boxes are, H beside the signal box (left '
+                                 'and right), V above and below')
+        add('BG dir', self.dirCombo)
         self.qcSpin = QDoubleSpinBox()
         self.qcSpin.setObjectName('reflQcSpinBox')
         self.qcSpin.setRange(0.0, 0.2)
@@ -1165,7 +1187,7 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.qcSpin.setValue(float(st['qc']))
         self.qcSpin.setSuffix(' 1/Å')
         self.qcSpin.setToolTip('The critical edge used for R/RF (water: 0.0217 1/Å)')
-        f.addRow('Qc', self.qcSpin)
+        add('Qc', self.qcSpin)
         self.qoffSpin = QDoubleSpinBox()
         self.qoffSpin.setObjectName('reflQoffSpinBox')
         self.qoffSpin.setRange(-0.01, 0.01)
@@ -1174,37 +1196,38 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.qoffSpin.setValue(float(st['qoff']))
         self.qoffSpin.setSuffix(' 1/Å')
         self.qoffSpin.setToolTip('A Qz offset added before R/RF (the Reflectivity tab\'s Qoff)')
-        f.addRow('Qoff', self.qoffSpin)
-        self.normCheck = QCheckBox('divide by')
+        add('Qoff', self.qoffSpin)
+        row.addSpacing(12)
+        self.normCheck = QCheckBox('÷ by')
         self.normCheck.setObjectName('reflNormCheckBox')
-        self.normCheck.setToolTip('Divide R by a normalisation factor (the Reflectivity tab\'s "Divide by")')
+        self.normCheck.setToolTip('Normalise: divide R by a normalisation factor (the Reflectivity tab\'s "Divide '
+                                  'by")')
         self.normSpin = QDoubleSpinBox()
         self.normSpin.setObjectName('reflNormSpinBox')
         self.normSpin.setRange(1e-6, 1e9)
         self.normSpin.setDecimals(6)
         self.normSpin.setValue(1.0)
         self.normSpin.setEnabled(False)
-        row = QHBoxLayout()
-        row.addWidget(self.normCheck)
-        row.addWidget(self.normSpin, 1)
-        f.addRow('Normalise', row)
+        self.normSpin.setToolTip('Normalise: the factor R is divided by when "÷ by" is ticked')
+        add('', self.normCheck)
+        add('', self.normSpin)
         self.errCombo = QComboBox()
         self.errCombo.setObjectName('reflErrorsComboBox')
         for key, text in ERRORS:
             self.errCombo.addItem(text, key)
         addendumtip.tip(self.errCombo, 'The error model: the default budget, the plain budget or the legacy files\' '
                                        'errors.', 'main.error-model')
-        f.addRow('Errors', self.errCombo)
-        self.lowCheck = QCheckBox('low-Qz slit (height 5 at 0.02 < Qz < 0.03)')
+        add('Errors', self.errCombo)
+        self.lowCheck = QCheckBox('low-Qz slit')
         self.lowCheck.setObjectName('reflLowQzCheckBox')
-        self.lowCheck.setToolTip('As the Pilatus tab\'s low-Qz correction; always on for each scan\'s first frame, '
-                                 'as coded (PHYSICS_ISSUES P18)')
-        f.addRow(self.lowCheck)
-        self.badCheck = QCheckBox('ROI bad-pixel pass (factor %d)' % ROI_BAD_PIXEL_FACTOR)
+        self.lowCheck.setToolTip('low-Qz slit (height 5 at 0.02 < Qz < 0.03), as the Pilatus tab\'s correction; '
+                                 'always on for each scan\'s first frame, as coded (PHYSICS_ISSUES P18)')
+        add('', self.lowCheck)
+        self.badCheck = QCheckBox('ROI bad pixels ×%d' % ROI_BAD_PIXEL_FACTOR)
         self.badCheck.setObjectName('reflRoiBadPixelCheckBox')
-        self.badCheck.setToolTip('A bad-pixel pass over the three ROI boxes before the sums; off by default, factor '
-                                 '10 when used (the owner, 2026-12-02, #395; C62)')
-        f.addRow(self.badCheck)
+        self.badCheck.setToolTip('ROI bad-pixel pass (factor %d) over the three ROI boxes before the sums; off by '
+                                 'default (the owner, 2026-12-02, #395; C62)' % ROI_BAD_PIXEL_FACTOR)
+        add('', self.badCheck)
         for w in (self.slitEdit,):
             w.editingFinished.connect(self.settings_changed)
         for w in (self.bgSpin, self.qcSpin, self.qoffSpin, self.normSpin):
@@ -1214,7 +1237,6 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         for w in (self.normCheck, self.lowCheck, self.badCheck):
             w.toggled.connect(self.settings_changed)
         self.normCheck.toggled.connect(self.normSpin.setEnabled)
-        return box
 
     def follow_errors(self):
         """The Errors combo follows the setting when the Errors pane changed it."""
@@ -1250,12 +1272,15 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         """The atlas (#449) of the result on show, or why there is none."""
         m, r = self.model, self.model.result
         w = self.atlasWidget
+        from expgui.atlas import NO_FRAME_FAILED, NO_POINT
         if r is None:
+            failed = m.error is not None and not m.running
             w.show_message('Reducing…' if m.running else ('No result: %s' % m.error if m.error else
-                                                          'Choose a series: it is reduced at once'))
+                                                          'Choose a series: it is reduced at once'),
+                           NO_FRAME_FAILED if failed else NO_POINT)
             return
         if isinstance(m.atlas, Exception) or m.atlas is None:
-            w.show_message('The atlas could not be made: %s' % m.atlas)
+            w.show_message('The atlas could not be made: %s' % m.atlas, NO_FRAME_FAILED)
             return
         if w.atlas is not m.atlas:
             w.set_atlas(m.atlas)

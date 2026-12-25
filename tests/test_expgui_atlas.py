@@ -58,9 +58,13 @@ def test_the_atlas_replaces_the_curve_cards(page, recorder):
     m, w = page.model, page.atlasWidget
     assert m.error is None and m.atlas is not None and not isinstance(m.atlas, Exception)
     assert w.atlas is m.atlas and page.figR is w.fig and page.figR.axes
+    # the View box opens on Comparison (the owner's m882rf choice, 2026-12-25): every point, no joins drawn
+    assert w.presetCombo.currentData() == 'comparison' and not w.picks.joins
+    assert sum(len(i) for _, i in w.picks.points.values()) == len(m.result.ref)
+    w.presetCombo.setCurrentIndex(w.presetCombo.findData('detail'))       # Detail: the joins too
     assert len(w.picks.joins) == 3 and sum(len(i) for _, i in w.picks.points.values()) == len(m.result.ref)
     assert not hasattr(page, 'figRF')
-    w.presetCombo.setCurrentIndex(w.presetCombo.findData('comparison'))   # the clutter off
+    w.presetCombo.setCurrentIndex(w.presetCombo.findData('comparison'))   # the clutter off again
     assert not w.style.joins and not w.style.tracks and w.style.errors == 'band1'
     assert not w.layerActions['joins'].isChecked()
     w.layerActions['joins'].setChecked(True)                               # a layer ticked on in either preset
@@ -125,6 +129,7 @@ def test_a_click_on_a_join_opens_it_on_patching(page, patching, qapp, recorder):
     m, w = page.model, page.atlasWidget
     asked = []
     m.joinRequested.connect(asked.append)
+    w.presetCombo.setCurrentIndex(w.presetCombo.findData('detail'))       # the joins' bands are Detail's (m882rf)
     span = next(s for s, (d, j) in w.picks.joins.items() if j == 1)
     w.picked(SimpleNamespace(artist=span))
     qapp.processEvents()
