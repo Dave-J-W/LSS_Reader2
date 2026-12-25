@@ -308,7 +308,8 @@ def fluo_job(exp, scans, st, progress=None):
     if inputs is None:
         fitlines.name_main(both, plan, plan.data)
     out.check = fitlines.check_fits(st0, oc.each, oc.j, flu.rows, X_KEYS.index('qz'), 0.3, partner,
-                                    target=oc.lines_fit.get('target'))      # #738 A2: Target's partner
+                                    target=oc.lines_fit.get('target'),      # #738 A2: Target's partner
+                                    sum_dips=oc.sum_dips)      # #762's follow-up: panel (a)'s note
     if out.check.get('rows') is not None:       # each x column the page may draw against, made here (display only)
         out.check_rows = {x: fitlines.check_x(dict(rows=dict(out.check['rows'])), flu.rows, i)['rows']
                           for i, x in enumerate(X_KEYS)}

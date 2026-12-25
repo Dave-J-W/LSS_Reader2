@@ -719,6 +719,56 @@ def plain_fallback(got, got0, why, more):
     return tuple(got0[:4]) + (words,) + tuple(got0[5:])
 
 
+DIP_BELOW = -1e-6       # a count: below this the sum's model is said to go below zero (sum_dips; #762's follow-up)
+
+
+def sum_dips(ref, x, fdata):
+    """Where the sum's fitted model goes below zero (#762's follow-up, card s127 (8): main 40 and #762 33 of the 728
+    census lines; main man, 2026-12-24: "an unreported negative model isn't honest"). ``ref``: the sum's FitResult,
+    its peaks and background (an escape template's term is not in it); ``fdata``: the spectra it fitted, summed with
+    their errors in quadrature, in counts by the sum's own scale k = median(sigma^2 / y), as ``peaks._poisson_step``
+    counts them. Over ``ref.window``: None where the model stays at or above ``DIP_BELOW`` counts, else dict(n: the
+    channels below, of: the window's channels, min_counts, at_kev: where the model is lowest). It reads the fit only:
+    no number moves."""
+    if ref is None or getattr(ref, 'window', None) is None or not fdata:
+        return None
+    x = np.asarray(x, float)
+    lo, hi = min(ref.window), max(ref.window)
+    w = (x >= lo) & (x <= hi) & np.isfinite(x)
+    if not w.any():
+        return None
+    y = np.sum([np.asarray(d, float)[:, 1] for d in fdata], axis=0)[w]
+    s2 = np.sum([np.asarray(d, float)[:, 2] ** 2 for d in fdata], axis=0)[w]
+    pos = np.isfinite(y) & np.isfinite(s2) & (y > 0) & (s2 > 0)
+    k = float(np.median(s2[pos] / y[pos])) if pos.any() else 1.0
+    if not (np.isfinite(k) and k > 0):
+        k = 1.0
+    m = np.asarray(ref.model(x[w]), float) / k
+    below = np.isfinite(m) & (m < DIP_BELOW)
+    if not below.any():
+        return None
+    i = int(np.argmin(np.where(np.isfinite(m), m, np.inf)))
+    return dict(n=int(below.sum()), of=int(w.sum()), min_counts=float(m[i]), at_kev=float(x[w][i]))
+
+
+def _counts(v):
+    return '%.0f' % v if abs(v) >= 10 else '%.2g' % v
+
+
+def dip_words(dips, escape=False):
+    """The words for ``sum_dips``' result ``dips`` (the fallback's, the line test's notes, Fit lines' Messages pane);
+    ``escape``: the sum's fit has an escape term, which the model read leaves out."""
+    return ("the sum's model (its peaks and background%s) is below zero in %d of its %d channels, down to %s counts "
+            "at %.4g keV: no count rate is negative, so the fit does not describe the sum there (#762)"
+            % (', the escape term apart' if escape else '', dips['n'], dips['of'], _counts(dips['min_counts']),
+               dips['at_kev']))
+
+
+def dip_note(dips):
+    """The Fit check's short note for ``sum_dips``' result (panel (a); about 30 characters, no sentence)."""
+    return 'model < 0: %d ch, %s counts' % (dips['n'], _counts(dips['min_counts']).replace('-', '\u2212'))
+
+
 def band_centroid(x, y, e, w):
     """Where the spectrum (``x``, ``y``) puts a peak near ``e`` (keV): the centroid of its counts above a straight
     line through the bands 1 to 1.5 widths ``w`` either side, over the channels within half a width of ``e``, taken
@@ -1080,7 +1130,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                     refused=r['refused'], fallback='', fallback_kind='', escape=r['escape'], escape_mode=mode,
                     limits=[], escape_scale=float(escape_scale) if _stripped(mode, r['escape']) else 1.0,
                     width_err=None, edge_lines=r['edge_lines'], delta_chi2=r['delta_chi2'], noise=r['noise'],
-                    fit_lines_refused=r['refused'], notes=[])
+                    fit_lines_refused=r['refused'], notes=[], sum_dips=None)
     prog.finish()
     return engine_result(fe, xr, step, strip_escapes, escape_scale)
 
@@ -1098,7 +1148,8 @@ def engine_result(fe, xeray, step, strip_escapes=True, escape_scale=1.0):
     and the escape as asked (``strip_escapes``, ``escape_scale``). 'each' is the engine's sum at each point
     (``ElementsFit.total``), the line first ('j' 0); 'ref' the series fit of the sum (``ElementsFit.series_ref``),
     its line first too. With the line test the record gives 'options', 'width_at', 'fallback', 'fallback_kind',
-    'limits', 'width_err', 'edge_lines', 'delta_chi2', 'noise' and 'notes'; 'refused' is '' (there is a number), and
+    'limits', 'width_err', 'edge_lines', 'delta_chi2', 'noise', 'notes' and 'sum_dips' (``sum_dips``: where the
+    sum's model goes below zero, or None); 'refused' is '' (there is a number), and
     where Fit lines gave no number before 9b, 'fit_lines_refused' holds its reason and 'fallback' the words (with
     the fallback off: that the number is the unchecked fit). Without it (``line_test`` 'off') the run's own options,
     shape and noise."""
@@ -1126,7 +1177,8 @@ def engine_result(fe, xeray, step, strip_escapes=True, escape_scale=1.0):
                 escape_scale=float(escape_scale) if _stripped(mode, (fe.series or {}).get('escape')) else 1.0,
                 width_err=lt.get('width_err'), edge_lines=list(lt.get('edge_lines') or []),
                 delta_chi2=lt.get('delta_chi2'), noise=noise, fit_lines_refused=lt.get('refused', ''),
-                notes=list(lt.get('notes') or []), held_width_law=(fe.series or {}).get('held_width_law'))
+                notes=list(lt.get('notes') or []), held_width_law=(fe.series or {}).get('held_width_law'),
+                sum_dips=lt.get('sum_dips'))
 
 
 FAMILY_GUESS_KEV = 0.05      # the family of the line asked for: its strongest line within this of it (#459's mask)
@@ -1493,6 +1545,9 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
                                                                                    'Gaussian' if core == 'gaussian'
                                                                                    else core)
                 if set_aside else '')
+    dips = sum_dips(ref, x, fdata)                    # #762's follow-up: a model below zero is said
+    if dips:
+        words += '; ' + dip_words(dips, templates is not None)
     prog.finish()
     errs = [r.peaks[0].area_err for r in each]
     if not each or not all(np.isfinite(e) and e > 0 for e in errs):
