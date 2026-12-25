@@ -1,6 +1,7 @@
 """#213: Help > Error contributions, the Reflectivity tab: on NX school scans 6-9 by default, on the loaded file's
 Ref Patch when one is on show; its numbers are lss_core.error_budget's."""
 import os
+import re
 
 import numpy as np
 import pytest
@@ -151,7 +152,11 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder, monk
     #439: the numbers are those of the default patch, at the set's calibrated S4-detector distance (#483), whose
     calibration took 15-28 s here and 35 s on CI: nightly (slow). In quick the tab on NX patched at the header's
     distance, every check but the numbers that depend on the distance: the tab reduced when first shown, the join
-    and the medians it states, the parts adding up per bin, the figures and the table."""
+    and the medians it states, the parts adding up per bin, the figures and the table.
+
+    The numbers are held to the reference within their 4th digit, as numbers: the summary's text too, read back
+    as a number, since its 4th digit rounds. #762's peak start (#907, 2026-12-25, OUTPUT_DECISIONS) moved the join
+    by 5.0e-5, 0.0034 of its error, and the summary's text from 1.1569 to 1.1570."""
     from lss_core.experiment import Experiment
     if distance == 'header':
         real_gid = Experiment.gid
@@ -183,13 +188,18 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder, monk
         # the stretch of the beam axis both light; the map and its σ are unchanged (to 1e-15), only the factor moves.
         # #500 (2026-12-07, OUTPUT_DECISIONS): 1.1569 ± 0.0146, one light fitted on both levels at once (scan 12
         # stopped after 4 frames, too few to tell its own light from its scattering)
+        # #762 (#907, 2026-12-25, OUTPUT_DECISIONS): 1.156952 ± 0.0146 (1.156902 before), the single frames' peak
+        # fits' new start moving the calibrated distance by 1.7e-4 mm
         assert j['factor'] == pytest.approx(1.1569, abs=1e-4) and j['error'] == pytest.approx(0.0146, abs=1e-4)
         per_bin, cnt, lin, quad = page.numbers(b)
         # 0.577 before #448's one-count floor (2026-12-06): a cell of 0-3 counts adds one count's variance
         assert per_bin == pytest.approx(0.662, rel=0.01)
         assert cnt == pytest.approx(0.023, abs=0.001)
         assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
-        assert '1.1569' in page.summaryLabel.text()
+        shown = re.search(r'(\d+\.\d{4}) ± (\d+\.\d{4})', page.summaryLabel.text())    # the join as printed
+        assert shown, page.summaryLabel.text()
+        assert float(shown.group(1)) == pytest.approx(1.1569, abs=1.5e-4) and \
+            float(shown.group(2)) == pytest.approx(0.0146, abs=1.5e-4)   # the 4th digit, and the print's rounding
     assert np.allclose(np.sqrt(b.parts['counting'] ** 2 + b.parts['level_joins'] ** 2)[np.isfinite(b.err)],
                        b.err[np.isfinite(b.err)], rtol=1e-9)      # the parts add up per bin
     axes = page.partsWidget.canvas.figure.axes
