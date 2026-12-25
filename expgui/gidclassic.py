@@ -25,10 +25,21 @@ While borrowed:
 - the map has the shared line-cut band and range (#679, views.linecut), along the old cut direction (Q H Cut: a
   band in Qz; Q V Cut: a band in Qxy; with the map in Q axes), kept in step both ways with the old range box;
 - the old worksheet and cut-fit options docks show in the layout's right dock area, and Form Factor over the layout;
-- the old code that puts the cuts page in front (``MainWindow.showCutsPage``) shows the Cuts sub-tab.
+- the old code that puts the cuts page in front (``MainWindow.showCutsPage``) shows the Cuts sub-tab;
+- the old window's messages (``MainWindow.notify``) are said in the layout's Messages too, warnings as warnings;
+- File › Export… offers the classic write-outs, unticked, once the page has borrowed in this layout's life: the map
+  (and its image) only while it is the map of the old window's selection (its own scans, ``gidLevels``), the cuts
+  only while they are of the frames selected or of that map. Save result writes into the old GUI's workbook beside
+  the SPEC file, as the old GUI does (GID › Compare does not list those saves).
+
+Given back, the old window's tab is the one it showed before the take, and a Form Factor dialog opened meanwhile is
+the old window's again.
 
 Opened with no old window, with the old GUI on show, with no file or with no GID series on show, the page says so in
 one line and borrows nothing."""
+import logging
+
+from PyQt5 import sip
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout,
                              QWidget)
@@ -36,6 +47,8 @@ from PyQt5.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QLabel, QPushB
 from expgui.base import left_column, series_label
 from expgui.borrow import Borrow, hidden_state, restore_hidden, wrap_page
 from views import addendumtip
+
+log = logging.getLogger(__name__)
 
 TITLE = 'Map & cuts (classic)'
 HIDDEN = ('pilRefPushButton', 'pilRefPatchPushButton', 'gisaxsComboBox', 'pilBurnPushButton', 'pilGioxsPushButton')
@@ -47,6 +60,10 @@ NO_OLD = 'The classic map needs the old GUI, which is not running.'
 OLD_ON_SHOW = 'The old GUI is on show: its map and cuts are there.'
 NO_FILE = 'Open a SPEC file first: the classic map is made of its GID series.'
 NO_SERIES = 'No GID series on show: choose one in the Data dock.'
+SAVE_MAP_TIP = 'Saves this map into the old GUI\'s workbook beside the SPEC file, as the old GUI does.'
+SAVE_CUTS_TIP = 'Saves these cuts into the old GUI\'s workbook beside the SPEC file, as the old GUI does.'
+WARNINGS = ('warning', 'error', 'critical')     # MainWindow.notify's levels that are warnings in the layout too
+BUSY_MS = 250                                   # a take put off while the old window waits for a job: tried again
 
 
 def old_pages(old):
@@ -76,6 +93,10 @@ class ClassicPage(QWidget):
         self.parking = None               # the old window's hidden holder of the PARKED write-outs
         self._from_old = self._from_band = False
         self._pending = False
+        self.borrowedOnce = False         # taken in this layout's life: File › Export… offers the classic write-outs
+        self.oldTab = None                # the old window's tab before the take, put back at give back
+        self.saveTip = None               # the cuts' Save button's own tooltip
+        self.dialogs = []                 # (Form Factor dialog, its own parent, its window flags) while the layout's
         v = QVBoxLayout(self)
         v.setContentsMargins(6, 6, 6, 6)
         self.notice = QLabel('')
@@ -98,8 +119,7 @@ class ClassicPage(QWidget):
         f = QVBoxLayout(box)
         self.saveMapButton = QPushButton('Save result')
         self.saveMapButton.setObjectName('gidClassicSaveMapPushButton')
-        addendumtip.tip(self.saveMapButton, 'Save the classic GID map into the old GUI\'s workbook, as its Save to '
-                                            'workbook does.', 'exp.gid.classic-save')
+        addendumtip.tip(self.saveMapButton, SAVE_MAP_TIP, 'exp.gid.classic-save')
         self.saveMapButton.clicked.connect(self.save_map)
         f.addWidget(self.saveMapButton)
         mlv.addWidget(box)
@@ -205,12 +225,30 @@ class ClassicPage(QWidget):
         if self.isVisible():
             self.take_later()
 
-    def take_later(self):
+    def hideEvent(self, ev):
+        """Left (another tab, or the layout hidden): a movie playing on the borrowed Map pauses, as the old GUI
+        pauses it when its Pilatus tab is left (MainWindow.pilTabShown); nothing else changes."""
+        super().hideEvent(ev)
+        try:
+            old = self.old() if self.borrowed else None
+            timer = getattr(old, 'pilMovieTimer', None)
+            if timer is not None and timer.isActive():
+                old.pilMoviePlay(False)
+        except RuntimeError:              # the old window already gone
+            pass
+
+    def take_later(self, ms=0):
         """``try_take`` once, after the events in hand (a switch hides the old window after showing the layout; a
-        new file puts its series on show after emptying it)."""
+        new file puts its series on show after emptying it), or after ``ms``."""
         if not self._pending:
             self._pending = True
-            QTimer.singleShot(0, self.try_take)
+            QTimer.singleShot(ms, self.try_take)
+
+    def old_busy(self):
+        """True while the old window waits for a task or for its background GID patch (MainWindow.waitForTask,
+        gidWaitForJob): its scans are not selected again under the job."""
+        old = self.old()
+        return bool(old is not None and (getattr(old, 'waitingForTask', 0) or getattr(old, 'gidWaiting', False)))
 
     def try_take(self):
         """Shown: the old window brought to the series on show and its pages taken, or the reason why not (and what
@@ -223,8 +261,14 @@ class ClassicPage(QWidget):
             self.give_back()
             self.show_state(why)
             return
+        if self.old_busy():               # once the wait ends (or at the next show)
+            self.take_later(BUSY_MS)
+            return
+        if not self.borrowed:             # before bring_in, which may change it
+            self.oldTab = self.old().ui.PlotWidget.currentWidget()
         self.bring_in()
-        self.take()
+        if self.take() is None:
+            return                        # said by take
         self.show_state()
 
     def bring_in(self):
@@ -251,19 +295,36 @@ class ClassicPage(QWidget):
 
     def take(self):
         """The old pages into the sub-tabs, the old controls that leave the map hidden, the write-outs parked, the
-        line cut on the map and the links made; False when they are borrowed already."""
+        line cut on the map and the links made; False when they are borrowed already, None when they could not be
+        taken (said, and what was taken given back)."""
         if self.borrowed or self.bodies is None:
             return False
         old = self.old()
-        pil, cuts = self.bodies
         parked = [w for w in map(self.named, PARKED) if w is not None]       # found before the pages leave the
         save = self.named('cutSaveWorkbookPushButton')                       # old window (findChild there then
         hide = [w for w in map(self.named, HIDDEN) if w is not None]         # finds nothing)
-        self.borrows = []
-        for body, host in ((pil, self.mapHost), (cuts, self.cutsHost)):
+        self.borrows, self.links, self.hidden = [], [], []
+        self.borrowed = True              # from here on give_back() puts back whatever is taken
+        try:
+            self._take(old, parked, save, hide)
+        except Exception as e:            # noqa: BLE001 (said; the pages go back)
+            log.exception('the classic GID pages could not be taken')
+            self.give_back()
+            self.show_state('The old GUI\'s pages could not be taken: %s' % e)
+            return None
+        self.borrowedOnce = True
+        for key in DOCKS:                  # a dock open in the old GUI comes along
+            dock = (getattr(old, 'docks', None) or {}).get(key)
+            if dock is not None and not dock.isHidden():
+                self.dock_shown(key)
+        self.subtab_changed()
+        return True
+
+    def _take(self, old, parked, save, hide):
+        for body, host in zip(self.bodies, (self.mapHost, self.cutsHost)):
             b = Borrow(body)
+            self.borrows.append(b)        # kept before the take: a failed one has nothing to give back
             b.take(host, 1)
-            self.borrows.append(b)
         if self.parking is None:
             self.parking = QWidget(old)
             self.parking.setObjectName('gidClassicParking')
@@ -271,16 +332,17 @@ class ClassicPage(QWidget):
             QVBoxLayout(self.parking)
         for w in parked:
             b = Borrow(w)
-            b.take(self.parking.layout())
             self.borrows.append(b)
+            b.take(self.parking.layout())
         if save is not None:
             b = Borrow(save)
-            b.take(self.cutsResult)
             self.borrows.append(b)
-            self.saveText = save.text()
+            b.take(self.cutsResult)
+            self.saveText, self.saveTip = save.text(), save.toolTip()
             save.setText('Save result')
-        self.hidden = [(w, hidden_state(w)) for w in hide]
+            save.setToolTip(SAVE_CUTS_TIP)
         for w in hide:
+            self.hidden.append((w, hidden_state(w)))
             w.setVisible(False)
         combo = old.ui.gidComboBox
         k = combo.findText(EXPORT_GID)
@@ -291,51 +353,78 @@ class ClassicPage(QWidget):
             item.setToolTip('File › Export… writes the classic GID map while the layout shows it')
         self.make_line_cut()
         ui = old.ui
-        self.links = [(old.cutsPageShown, self.show_cuts), (old.dockShown, self.dock_shown),
-                      (old.gidMapDrawn, self.map_drawn), (ui.PlotWidget.currentChanged, self.old_tab_changed),
-                      (ui.gidComboBox.activated, self.gid_menu_used),
-                      (ui.pilCutDirComboBox.currentIndexChanged, self.follow_direction),
-                      (ui.pilAxesComboBox.currentIndexChanged, self.follow_direction),
-                      (ui.pilIntRangeLineEdit.textChanged, self.old_range_changed)]
-        for sig, slot in self.links:
+        for sig, slot in ((old.cutsPageShown, self.show_cuts), (old.dockShown, self.dock_shown),
+                          (old.gidMapDrawn, self.map_drawn), (old.notified, self.old_notified),
+                          (ui.PlotWidget.currentChanged, self.old_tab_changed),
+                          (ui.gidComboBox.activated, self.gid_menu_used),
+                          (ui.pilCutDirComboBox.currentIndexChanged, self.follow_direction),
+                          (ui.pilAxesComboBox.currentIndexChanged, self.follow_direction),
+                          (ui.pilIntRangeLineEdit.textChanged, self.old_range_changed)):
             sig.connect(slot)
-        self.borrowed = True
-        for key in DOCKS:                  # a dock open in the old GUI comes along
-            dock = (getattr(old, 'docks', None) or {}).get(key)
-            if dock is not None and not dock.isHidden():
-                self.dock_shown(key)
-        self.subtab_changed()
-        return True
+            self.links.append((sig, slot))
 
     def give_back(self):
-        """Everything borrowed back where it was, as visible as it was, the band off the map; False when nothing is
-        borrowed."""
+        """Everything borrowed back where it was, as visible as it was, the band off the map, the old window's tab
+        and the Form Factor dialog its own again; False when nothing is borrowed. Each step goes on when one before
+        it fails (logged); a page that could not go back stays borrowed, for the next call."""
         if not self.borrowed:
             return False
         self.borrowed = False
+        for step in (self._unlink, self.docks_back, self.drop_line_cut, self._export_item_back, self._hidden_back,
+                     self.dialogs_back):
+            try:
+                step()
+            except Exception:             # noqa: BLE001 (the pages go back all the same)
+                log.exception('giving back the classic GID pages: %s failed', step.__name__)
+        left = []
+        for b in reversed(self.borrows):
+            try:
+                if b.widget.objectName() == 'cutSaveWorkbookPushButton' and self.saveText is not None:
+                    b.widget.setText(self.saveText)
+                    b.widget.setToolTip(self.saveTip or '')
+                b.give_back()
+            except Exception:             # noqa: BLE001 (the others go back all the same)
+                log.exception('%s could not be given back', b.widget.objectName())
+                left.append(b)
+        self.borrows = left[::-1]
+        self.borrowed = bool(left)
+        if not left:
+            self._tab_back()
+        self.show_state()
+        return True
+
+    def _unlink(self):
         for sig, slot in self.links:
             try:
                 sig.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
         self.links = []
-        self.docks_back()
-        self.drop_line_cut()
+
+    def _export_item_back(self):
         if self.exportItem is not None:
             item, on, tip = self.exportItem
+            self.exportItem = None
             item.setEnabled(on)
             item.setToolTip(tip)
-            self.exportItem = None
-        for w, st in reversed(self.hidden):
+
+    def _hidden_back(self):
+        hidden, self.hidden = self.hidden, []
+        for w, st in reversed(hidden):
             restore_hidden(w, st)
-        self.hidden = []
-        for b in reversed(self.borrows):
-            if b.widget.objectName() == 'cutSaveWorkbookPushButton' and self.saveText is not None:
-                b.widget.setText(self.saveText)
-            b.give_back()
-        self.borrows = []
-        self.show_state()
-        return True
+
+    def _tab_back(self):
+        """The old window's tab as it was before the take (the classic page put Pilatus or Line/Area Cuts in front)."""
+        tab, self.oldTab = self.oldTab, None
+        old = self.old()
+        if tab is not None and old is not None and not sip.isdeleted(tab) and old.ui.PlotWidget.indexOf(tab) >= 0:
+            old.ui.PlotWidget.setCurrentWidget(tab)
+
+    def old_notified(self, text, level):
+        """A message of the old window (MainWindow.notify), hidden with it: said in the layout's Messages, a warning
+        as a warning. Not one the layout itself sent there (ExperimentWindow.say_compress)."""
+        if not getattr(self.window, 'toOld', False):
+            self.window.say(text, warning=level in WARNINGS)
 
     # ---- the docks and dialogs of the old pages
 
@@ -347,8 +436,7 @@ class ClassicPage(QWidget):
         if not self.borrowed or key not in DOCKS or dock is None or key in self.docks:
             return
         host = getattr(old, 'paneHost', None) or old
-        state = hidden_state(dock)
-        self.docks[key] = (dock, host.dockWidgetArea(dock), dock.isFloating(), host.tabifiedDockWidgets(dock), state)
+        self.docks[key] = (dock, host.dockWidgetArea(dock), dock.isFloating(), host.tabifiedDockWidgets(dock))
         others = [d for d, *_r in self.docks.values() if d is not dock]
         self.window.addDockWidget(Qt.RightDockWidgetArea, dock)
         if others:
@@ -357,33 +445,51 @@ class ClassicPage(QWidget):
         dock.raise_()
 
     def docks_back(self):
+        """The docks back in the old window's area they came from, as visible as they are now (one closed in the
+        layout stays closed)."""
         old = self.old()
         host = getattr(old, 'paneHost', None) or old
-        for key, (dock, area, floating, tabbed, state) in list(self.docks.items()):
+        docks, self.docks = self.docks, {}
+        for key, (dock, area, floating, tabbed) in list(docks.items()):
             try:
+                state = hidden_state(dock)
                 host.addDockWidget(area, dock)
                 dock.setFloating(floating)
                 near = [d for d in tabbed if host.dockWidgetArea(d) == area and d is not dock]
                 if near:
                     host.tabifyDockWidget(near[0], dock)
-                restore_hidden(dock, state if not floating else (dock.isHidden(), state[1]))
+                restore_hidden(dock, state)
             except RuntimeError:          # a dock already gone with its window
                 pass
-        self.docks = {}
 
     def gid_menu_used(self, index):
-        """The GID menu's Form Factor opens its dialog over the hidden old window: put it over the layout."""
+        """The GID menu's Form Factor opens its dialog as a window of the hidden old window: made the layout's (so
+        that it stays over the layout) and put over its centre; the old window's again at give back."""
         old = self.old()
         if old.ui.gidComboBox.itemText(index) != 'Form Factor':
             return
         d = getattr(old, 'uipdformfac', None)
         if d is None or not d.isVisible():
             return
+        if d.parentWidget() is not self.window:
+            self.dialogs.append((d, d.parentWidget(), d.windowFlags()))
+            d.setParent(self.window, d.windowFlags())
+            d.show()
         g = d.frameGeometry()
         g.moveCenter(self.window.frameGeometry().center())
         d.move(g.topLeft())
         d.raise_()
         d.activateWindow()
+
+    def dialogs_back(self):
+        """Each Form Factor dialog made the layout's the old window's again, as visible as it is."""
+        dialogs, self.dialogs = self.dialogs, []
+        for d, parent, flags in dialogs:
+            if sip.isdeleted(d) or parent is None or sip.isdeleted(parent):
+                continue
+            shown = d.isVisible()
+            d.setParent(parent, flags)
+            d.setVisible(shown)
 
     # ---- the sub-tabs follow the old code, and it them
 
@@ -466,10 +572,13 @@ class ClassicPage(QWidget):
         lc.band.show()
 
     def old_range_changed(self, text):
-        """The old range box changed (typed, or set by the old code): the band follows."""
+        """The old range box changed (typed, or set by the old code): the band follows. A range wider than the map
+        shows on the band as the part on the map, and the box keeps it as typed (the old cut takes the box's text).
+        Not while the direction changes (the old code writes the new direction's range before the band's axis
+        follows it)."""
         from views.linecut import parse_range
         lc = self.lineCut
-        if lc is None or self._from_band or self.band_axis() is None:
+        if lc is None or self._from_band or self.band_axis() is None or lc.cut.axis != self.band_axis():
             return
         r = parse_range(text)
         if r is None:
@@ -491,19 +600,28 @@ class ClassicPage(QWidget):
             self._from_band = False
 
     def map_drawn(self):
-        """The old map drawn again: the band clamped to it, the Result box follows."""
-        if self.lineCut is not None:
-            self._from_old = True
-            try:
-                self.lineCut.refresh()
-            finally:
-                self._from_old = False
+        """The old map drawn again: the band clamped to it, or none for a pixel cut or a map not in Q; the Result
+        box follows."""
+        self.follow_direction()
         self.follow_map()
 
     def follow_map(self):
+        """Save result on while the old map is the map of the old window's selection."""
+        self.saveMapButton.setEnabled(bool(self.borrowed and self.map_current()))
+
+    def map_scans(self):
+        """The scans of the old window's GID map, as its Save to workbook names them (its ``gidLevels``)."""
         old = self.old()
-        has = old is not None and self.borrowed and getattr(old, 'pilGIDData', None) is not None
-        self.saveMapButton.setEnabled(bool(has))
+        return sorted({int(n) for lv in (getattr(old, 'gidLevels', None) or []) for n in lv[1]})
+
+    def map_current(self):
+        """True when the old window holds a GID map made of the scans it has selected (a map is kept when the
+        selection changes; it is then another series' map)."""
+        old = self.old()
+        if old is None or getattr(old, 'pilGIDData', None) is None:
+            return False
+        scans = self.map_scans()
+        return bool(scans) and scans == sorted(int(n) for n in (getattr(old, 'selectedScanNums', None) or []))
 
     def save_map(self):
         """The old Save to workbook of the GID map."""
@@ -513,19 +631,25 @@ class ClassicPage(QWidget):
 
     EXPORT_WHAT = 'the classic GID map and cuts'
 
+    EXPORT_TICKED = False         # File › Export… lists them unticked: an export from another GID page writes none
+
     def export_parts(self):
-        """[(part, what)] of the classic write-outs the old window has now, for its SPEC file and the layout's: the
-        map's files (Export GID), the map as on screen (Save image…), the cuts (the cuts' Export)."""
+        """[(part, what)] of the classic write-outs the old window has now, for its SPEC file and the layout's, once
+        this page has borrowed in the layout's life: the map's files (Export GID) and the map as on screen (Save
+        image…) while it is the map of the selection, the cuts (the cuts' Export) while they are of the frames
+        selected (a frame's cuts; the old code checks them) or of that map."""
         from mainwindow import same_file
         old = self.old()
-        if old is None or not same_file(getattr(old, 'specFileName', None), getattr(self.window, 'spec_path', None)):
+        if old is None or not self.borrowedOnce or not same_file(getattr(old, 'specFileName', None),
+                                                                 getattr(self.window, 'spec_path', None)):
             return []
         out = []
-        if not old.gidExportProblem():
+        current = self.map_current()
+        if current and not old.gidExportProblem():
             out.append(('map', 'the classic GID map'))
             if old.pilGidShown():
                 out.append(('image', 'the classic GID map as an image'))
-        if not old.cutExportProblem():
+        if not old.cutExportProblem() and (isinstance(old.cutData, dict) or current):
             out.append(('cuts', 'the classic cuts'))
         return out
 
@@ -536,8 +660,10 @@ class ClassicPage(QWidget):
         return self.EXPORT_WHAT
 
     def export_series(self):
+        """The map's own scans while it is offered (the map of the selection), else the scans selected."""
         old = self.old()
-        scans = sorted(int(n) for n in (getattr(old, 'selectedScanNums', None) or []))
+        scans = (self.map_scans() if self.map_current() else
+                 sorted(int(n) for n in (getattr(old, 'selectedScanNums', None) or [])))
         return series_label(scans) if scans else ''
 
     def export_state(self):
@@ -551,8 +677,9 @@ class ClassicPage(QWidget):
         os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
         if part == 'map':
             return old.saveGIDDataTo(stem + '_classic')
-        if part == 'cuts':
-            return old.saveCutDataTo(stem + '_classic_cut.txt')
+        if part == 'cuts':                # the frames' cuts (no map shown): the stem, each frame's labels, '_cut.txt'
+            frames = getattr(old, 'pilGIDshow', 0) == 0 and getattr(old, 'pilGISAXSshow', 0) == 0
+            return old.saveCutDataTo(stem + ('_classic_' if frames else '_classic_cut.txt'))
         if part == 'image':
             from views import gid_result
             path = stem + '_classic_map.png'

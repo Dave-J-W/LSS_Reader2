@@ -142,14 +142,15 @@ class Borrow:
         return True
 
     def give_back(self):
-        """The widget back in its place, as visible as before the take; False when it is not borrowed."""
+        """The widget back in its place, as visible as before the take; False when it is not borrowed. One that
+        fails (ValueError) stays borrowed, so that a later call may give it back."""
         if not self.taken:
             return False
         w, ph = self.widget, self.placeholder
-        self.placeholder = None
         lay = holding_layout(ph)
         if lay is None or not replace_in(lay, ph, w):     # not expected: the place is the old window's own
             raise ValueError('the place of %s is gone' % (w.objectName() or w))
+        self.placeholder = None
         ph.setParent(None)
         ph.deleteLater()
         restore_hidden(w, self.state)

@@ -53,8 +53,9 @@ def saved_text(row):
 
 class ExportDialog(QDialog):
     """``on_show``: [dict(key=(experiment, stage), exp=experiment, text='on show: …')], the runs on show that a page
-    can write; ``rows``: ``lss_core.export.exportable(wb)``; ``shown``: the experiment on show (its runs on show start
-    ticked); ``formats``: the saved-result formats ticked last time; ``folder``: where the files go; ``figures``:
+    can write (``ticked=False``: one that starts unticked all the same, #884); ``rows``:
+    ``lss_core.export.exportable(wb)``; ``shown``: the experiment on show (its runs on show start ticked); ``formats``:
+    the saved-result formats ticked last time; ``folder``: where the files go; ``figures``:
     (the page on show's name, how many figures it has); ``workbook``: the workbook's path ('' or missing: no copy)."""
 
     def __init__(self, on_show=(), rows=(), shown='', formats=None, folder='', figures=('', 0), workbook='',
@@ -157,7 +158,7 @@ class ExportDialog(QDialog):
                 it = QTreeWidgetItem(top, [s['text']])
                 it.setData(0, ROLE, ('show', tuple(s['key'])))
                 it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
-                it.setCheckState(0, Qt.Checked if e == shown else Qt.Unchecked)
+                it.setCheckState(0, Qt.Checked if e == shown and s.get('ticked', True) else Qt.Unchecked)
             for r in saved[e]:
                 kind = str(r.get('kind') or '')
                 it = QTreeWidgetItem(top, [saved_text(r)])

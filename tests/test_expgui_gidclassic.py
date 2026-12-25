@@ -104,7 +104,7 @@ def _looks(page):
 
 def _seen(old, qapp):
     """Both old pages shown in the old window in turn, as its user would look at them (a page not shown since is
-    laid out when it is: its toolbar's overflow button, say)."""
+    laid out when it is: its toolbar's overflow button, say). Before the first look only: it changes the old tab."""
     for tab in (old.ui.cutAreaTab, old.ui.pilatusTab):
         old.ui.PlotWidget.setCurrentWidget(tab)
         for _ in range(3):
@@ -120,7 +120,7 @@ def test_the_tab_comes_after_reduce_with_its_name_tooltip_and_sub_tabs(qapp, rec
     assert [s[0] for s in L.stages_of('reflectivity')] == ['raw', 'patching', 'reduce', 'dynamics', 'compare']
     tip = L.CLASSIC_TIP
     assert len(tip) <= 150 and tip.count('. ') == 0 and tip.endswith('.') and 'GID › Reduce & fit' in tip
-    assert 'select' in tip                         # main man's ruling 3: opening it selects the series there too
+    assert 'select this series there, kept after a switch' in tip      # main man's ruling 3, in its words
     w = ExperimentWindow(None, None, 'experiment', str(tmp_path / 'out'))
     w.timer.stop()
     try:
@@ -135,6 +135,10 @@ def test_the_tab_comes_after_reduce_with_its_name_tooltip_and_sub_tabs(qapp, rec
         assert [tabs.tabText(i) for i in range(tabs.count())] == ['Map', 'Cuts']
         assert [tabs.widget(i).objectName() for i in range(tabs.count())] == ['gidClassicMapTab', 'gidClassicCutsTab']
         assert w.page_name(('gid', 'classic')) == 'GID › Map & cuts (classic)'
+        from expgui import gidclassic as G         # where Save result writes, in one sentence each
+        for text in (G.SAVE_MAP_TIP, G.SAVE_CUTS_TIP):
+            assert len(text) <= 150 and text.count('. ') == 0 and 'workbook beside the SPEC file' in text
+        assert page.saveMapButton.toolTip().startswith(G.SAVE_MAP_TIP)
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -243,6 +247,8 @@ def test_given_back_the_old_pages_look_exactly_as_before(old, qapp, recorder, tm
     _settle(qapp)
     built.hide()
     _seen(old, qapp)
+    old.ui.PlotWidget.setCurrentWidget(old.ui.specPlotTab)    # the old GUI left on another tab than the two
+    qapp.processEvents()
     pages = (old.ui.pilatusTab, old.ui.cutAreaTab)
     before = [_looks(p) for p in pages]
     assert len(before[0]) > 40 and len(before[1]) > 10
@@ -256,11 +262,12 @@ def test_given_back_the_old_pages_look_exactly_as_before(old, qapp, recorder, tm
         page.tabs.setCurrentIndex(0)
         qapp.processEvents()
         _taken(page, lay, old)
+        assert old.ui.PlotWidget.currentWidget() is old.ui.pilatusTab           # the old tab follows the sub-tab
         lay.oldGuiAction.trigger()
         qapp.processEvents()
         _given_back(page, old)
-        _seen(old, qapp)
-        after = [_looks(p) for p in pages]
+        assert old.ui.PlotWidget.currentWidget() is old.ui.specPlotTab          # and is put back
+        after = [_looks(p) for p in pages]                     # looked at as they are, the old tab unchanged
         assert [sorted(set(b) ^ set(a)) for b, a in zip(before, after)] == [[], []]
         assert after == before
         old.experimentLayoutsAction.trigger()
@@ -363,7 +370,24 @@ def test_the_band_and_the_old_range_box_stay_in_step_both_ways(old, qapp, record
     assert panel.band() == pytest.approx((1.3, 1.5))
     old.ui.pilCutDirComboBox.setCurrentIndex(2)                # a pixel cut: no band
     assert panel.band() is None and not lc.widget.isEnabled()
+    old.gidPatchPushButton.click()                             # nor after the map is drawn again
+    qapp.processEvents()
+    assert panel.band() is None and not lc.widget.isEnabled()
     old.ui.pilCutDirComboBox.setCurrentIndex(0)
+    assert panel.band() is not None
+    axes = old.ui.pilAxesComboBox
+    axes.setCurrentIndex(axes.findText('Angles'))              # the map in angles: no band of Qz numbers on it
+    qapp.processEvents()
+    assert panel.band() is None
+    drawn = []
+    old.gidMapDrawn.connect(lambda: drawn.append(1))
+    log_int = old.ui.pilLogIntCheckBox
+    log_int.setChecked(not log_int.isChecked())                # redrawn: still none
+    qapp.processEvents()
+    assert drawn and panel.band() is None and not lc.widget.isEnabled()
+    log_int.setChecked(not log_int.isChecked())
+    axes.setCurrentIndex(axes.findText('Q'))
+    qapp.processEvents()
     box.setText('0.1:0.4')
     old.gidPatchPushButton.click()                             # the map drawn again: the band stays on it
     qapp.processEvents()
@@ -395,19 +419,28 @@ def test_the_worksheet_and_fit_options_dock_in_the_layout_and_form_factor_opens_
     qapp.processEvents()
     fit = old.docks['cutfit']
     assert fit.parent() is lay and lay.dockWidgetArea(fit) == Qt.RightDockWidgetArea
+    fit.close()                                                # closed in the layout: closed in the old GUI after
+    qapp.processEvents()
+    lay.showNormal()                                           # the layout small, away from the old window
+    lay.setGeometry(420, 260, 760, 520)
+    old.setGeometry(0, 0, 1400, 1000)
+    qapp.processEvents()
     combo = old.ui.gidComboBox
     k = combo.findText('Form Factor')
     combo.setCurrentIndex(k)
     combo.activated.emit(k)
     qapp.processEvents()
     d = old.uipdformfac
-    assert d.isVisible() and lay.frameGeometry().contains(d.frameGeometry().center())
-    d.close()
+    assert d.isVisible() and d.parentWidget() is lay           # the layout's window, kept over it
+    centre, want = d.frameGeometry().center(), lay.frameGeometry().center()
+    assert abs(centre.x() - want.x()) <= 1 and abs(centre.y() - want.y()) <= 1
     lay.oldGuiAction.trigger()                                 # the docks go back with the pages
     qapp.processEvents()
     for dk in (dock, fit):
         assert dk.parent() is old.paneHost and old.paneHost.dockWidgetArea(dk) == Qt.RightDockWidgetArea
-    assert dock.isVisible()
+    assert dock.isVisible() and fit.isHidden()
+    assert d.parentWidget() is old and d.isVisible()           # Form Factor the old window's again, still open
+    d.close()
     assert recorder.exceptions == []
     old.experimentLayoutsAction.trigger()
     lay.timer.stop()
@@ -418,17 +451,25 @@ def test_the_worksheet_and_fit_options_dock_in_the_layout_and_form_factor_opens_
 def test_file_export_offers_the_classic_map_and_cuts_once_made_and_writes_them(old, qapp, recorder, tmp_path):
     from lss_core.gid import GIDParams
     old.gidParams = GIDParams(pinhole=False)
-    lay = _on_nx(old, qapp, tmp_path)
-    page = _classic(lay, qapp)
+    lay = _on_nx(old, qapp, tmp_path, scans=[11, 12])
+
+    def offers():
+        return [o for o in lay.export_offers() if o['key'][:2] == ('gid', 'classic')]
 
     def offered():
-        return {tuple(o['key']): o['text'] for o in lay.export_offers() if o['key'][:2] == ('gid', 'classic')}
+        return {tuple(o['key']): o['text'] for o in offers()}
+    old.gidPatchPushButton.click()                             # a map made in the hidden old window, not borrowed:
+    qapp.processEvents()
+    assert old.pilGIDData is not None and offered() == {}      # not offered before the classic page has borrowed
+    old.pilGIDData = None
+    page = _classic(lay, qapp)
     assert offered() == {}                                     # nothing made yet
     old.gidPatchPushButton.click()
     qapp.processEvents()
     got = offered()
     assert set(got) == {('gid', 'classic', 'map'), ('gid', 'classic', 'image')}
     assert got[('gid', 'classic', 'map')] == 'on show: the classic GID map (S# 11–12)'
+    assert all(o['ticked'] is False for o in offers())         # listed unticked (gui man's ruling on H1)
     old.ui.pilCutDirComboBox.setCurrentIndex(0)
     old.ui.pilIntRangeLineEdit.setText('0.1:0.4')
     old.ui.pilLineAreaPushButton.click()
@@ -532,6 +573,248 @@ def test_a_patch_running_in_the_background_lands_in_the_old_window_after_the_pag
         old.experimentLayoutsAction.trigger()
         lay.timer.stop()
         lay.close()
+
+
+# ---- the review of #884: messages, a stale map, the other paths that give back, a busy old window
+
+@needs_nx
+def test_the_old_windows_messages_are_said_in_the_layout_while_borrowed(old, qapp, recorder, tmp_path):
+    """H2: the old code tells the user through its own, hidden, status bar and Messages (MainWindow.notify); while the
+    pages are borrowed each message is said in the layout's Messages too, a warning as a warning."""
+    from lss_core.gid import GIDParams
+    old.gidParams = GIDParams(pinhole=False)
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    old.gidPatchPushButton.click()
+    qapp.processEvents()
+    old.ui.pilCutDirComboBox.setCurrentIndex(0)                # Q H Cut, a Qz band off the detector
+    old.ui.pilIntRangeLineEdit.setText('5:6')
+    n = len(old.messages)
+    old.ui.pilLineAreaPushButton.click()
+    qapp.processEvents()
+    told = [text for _stamp, _title, text in old.messages[n:]]
+    assert told                                                # the old code said why it cut nothing
+    said = [(text, warn) for _t, text, warn in lay.panes.messages]
+    assert all((text, True) in said for text in told)          # and the layout said it, as a warning
+    m = len(lay.panes.messages)
+    lay.say_compress('Compressed nothing: a check.', 'info')   # the layout's own line to the old window: said once
+    assert [text for _t, text, _w in lay.panes.messages[m:]] == ['Compressed nothing: a check.']
+    lay.oldGuiAction.trigger()                                 # given back: no longer
+    qapp.processEvents()
+    m = len(lay.panes.messages)
+    old.notify('Only in the old GUI now.')
+    assert len(lay.panes.messages) == m
+    assert recorder.exceptions == []
+    old.experimentLayoutsAction.trigger()
+    lay.timer.stop()
+    lay.close()
+
+
+@needs_nx
+def test_a_series_change_selects_it_and_the_map_of_the_other_series_is_no_longer_offered(old, qapp, recorder,
+                                                                                          tmp_path):
+    """H1 and M5: the series on show changed while the page is on show: the old window selects it (bring_in), and the
+    map it holds, of the other series, is neither offered by File › Export… nor saved by Save result."""
+    from lss_core.gid import GIDParams
+    old.gidParams = GIDParams(pinhole=False)
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    old.gidPatchPushButton.click()
+    qapp.processEvents()
+
+    def offered():
+        return {tuple(o['key'])[2]: o['text'] for o in lay.export_offers() if o['key'][:2] == ('gid', 'classic')}
+    assert set(offered()) == {'map', 'image'} and page.saveMapButton.isEnabled()
+    lay.models['gid'].select([11])                             # another series on show
+    _settle(qapp, 30)
+    assert page.borrowed and sorted(old.selectedScanNums) == [11]
+    assert old.pilGIDData is not None and page.map_scans() == [11, 12]              # the map kept is 11-12's
+    assert offered() == {} and not page.saveMapButton.isEnabled()
+    lay.models['gid'].select([11, 12])                         # its series again: its map again
+    _settle(qapp, 30)
+    assert sorted(old.selectedScanNums) == [11, 12]           # the frames on show (a new selection shows them):
+    assert offered() == {'map': 'on show: the classic GID map (S# 11–12)'}        # the map, not its image
+    assert page.saveMapButton.isEnabled()
+    assert recorder.exceptions == []
+    lay.close()
+
+
+def test_the_export_dialog_leaves_an_offer_unticked_when_it_asks(qapp):
+    """H1: the classic write-outs are listed unticked (``ticked=False``), so that an export from GID › Reduce & fit
+    writes none unasked; the other runs on show of the experiment on show start ticked as before."""
+    from PyQt5.QtCore import Qt
+    from expgui.exportdialog import ExportDialog
+    d = ExportDialog(on_show=[dict(key=('gid', 'reduce'), exp='gid', text='on show: the GID map (S# 11–12)'),
+                              dict(key=('gid', 'classic', 'map'), exp='gid', text='on show: the classic GID map',
+                                   ticked=False)], shown='gid')
+    try:
+        top = d.groups['gid']
+        states = {top.child(i).text(0): top.child(i).checkState(0) for i in range(top.childCount())}
+        assert states == {'on show: the GID map (S# 11–12)': Qt.Checked, 'on show: the classic GID map': Qt.Unchecked}
+    finally:
+        d.deleteLater()
+
+
+@needs_nx
+def test_the_old_window_shown_another_way_gets_its_pages_and_the_switch_back_takes_them(old, qapp, recorder,
+                                                                                       tmp_path):
+    """M5 and L7: the old window shown not through View › Switch (its showEvent's net) gets its pages back while the
+    layout stays up; hidden again by the switch to the layout, the classic page on show takes them again."""
+    from expgui import gidclassic
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    _taken(page, lay, old)
+    old.show()
+    qapp.processEvents()
+    _given_back(page, old)
+    assert lay.isVisible() and page.notice.text() == gidclassic.OLD_ON_SHOW
+    lay2 = old.switchToLayout(keep=False)
+    assert lay2 is lay
+    lay.timer.stop()
+    _settle(qapp, 30)
+    _taken(page, lay, old)
+    assert recorder.exceptions == []
+    lay.close()
+
+
+@needs_nx
+def test_a_dropped_layout_and_an_old_window_closed_first_give_the_pages_back(old, qapp, recorder, tmp_path):
+    """M5: MainWindow.dropExperimentLayouts (a layout failing or let go) and closing the old window first both give
+    the pages back before the layout goes, and the old pages stay whole."""
+    from PyQt5 import sip
+    from PyQt5.QtCore import QCoreApplication, QEvent
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    _taken(page, lay, old)
+    bodies = page.bodies
+    old.dropExperimentLayouts()
+    _given_back(page, old)
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert sip.isdeleted(lay) and not any(sip.isdeleted(b) for b in bodies)
+    lay = old.switchToLayout(keep=False)                       # a new layout, borrowing again
+    lay.timer.stop()
+    _settle(qapp, 30)
+    page = _classic(lay, qapp)
+    _taken(page, lay, old)
+    old.close()                                                # the old window closed first: the layout closes first
+    qapp.processEvents()
+    _given_back(page, old)
+    lay.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    assert not any(sip.isdeleted(b) for b in page.bodies) and old.ui.pilatusTab.isAncestorOf(old.gidPatchPushButton)
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_an_old_window_without_the_file_opens_it_and_selects_the_series(old, qapp, recorder, tmp_path):
+    """M5: bring_in's other branch: the old window on no file, the layout opening NX itself: the classic page opens
+    NX in the old window (MainWindow.openSpecFileNamed) and selects the series on show there."""
+    from mainwindow import same_file
+    old.show()
+    qapp.processEvents()
+    lay = old.switchToLayout(keep=False)
+    lay.timer.stop()
+    _settle(qapp)
+    assert not getattr(old, 'specFileName', None)
+    assert lay.open_spec(NX)
+    old.directory = str(tmp_path)
+    _settle(qapp)
+    page = _classic(lay, qapp)
+    _settle(qapp, 30)
+    _taken(page, lay, old)
+    assert same_file(old.specFileName, NX) and sorted(old.selectedScanNums) == sorted(lay.models['gid'].scans)
+    assert recorder.exceptions == []
+    lay.close()
+
+
+@needs_nx
+def test_a_busy_old_window_is_not_reselected_and_a_movie_pauses_when_the_page_is_left(old, qapp, recorder,
+                                                                                       tmp_path):
+    """L8: while the old window waits for a task or its GID patch, a series change selects nothing there; it is
+    selected once the wait ends. L5: leaving the page pauses a movie playing on the borrowed Map."""
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    _taken(page, lay, old)
+    old.gidWaiting = True
+    lay.models['gid'].select([11])
+    _settle(qapp, 2)
+    assert sorted(old.selectedScanNums) == [11, 12]            # not under the job
+    old.gidWaiting = False
+    end = time.time() + 10
+    while sorted(old.selectedScanNums) != [11] and time.time() < end:
+        qapp.processEvents()
+        time.sleep(0.02)
+    assert sorted(old.selectedScanNums) == [11]
+    old.pilMovieTimer.start(100000)                            # as if a movie played
+    lay.goto('gid', 'reduce')
+    qapp.processEvents()
+    assert not old.pilMovieTimer.isActive() and page.borrowed  # paused; nothing else changes
+    assert recorder.exceptions == []
+    lay.close()
+
+
+@needs_nx
+def test_the_frames_cuts_are_exported_under_the_stem_and_their_labels(old, qapp, recorder, tmp_path):
+    """L2: cuts of frames (no map shown; one file per frame, the stem and the frame's labels) get a '_classic_'
+    between the two."""
+    lay = _on_nx(old, qapp, tmp_path)
+    page = _classic(lay, qapp)
+    sweep._select_images(old, qapp, [0, 1])
+    old.ui.pilCutDirComboBox.setCurrentIndex(2)                # Pix H Cut
+    old.ui.pilIntRangeLineEdit.setText('100:120')
+    old.ui.pilLineAreaPushButton.click()
+    qapp.processEvents()
+    assert isinstance(old.cutData, dict) and len(old.cutData) == 2
+    keys = [tuple(o['key']) for o in lay.export_offers() if o['key'][:2] == ('gid', 'classic')]
+    assert keys == [('gid', 'classic', 'cuts')]
+    paths = lay.export_run(dict(folder=str(tmp_path / 'exported'), on_show=keys))
+    names = sorted(os.path.basename(p) for p in paths)
+    assert len(names) == 2 and all(n.startswith('20260923_S_11_12_classic_') and n.endswith('_cut.txt')
+                                   for n in names)
+    assert not any(n.startswith('20260923_S_11_12_classic_cut') for n in names)
+    assert page.borrowed and recorder.exceptions == []
+    lay.close()
+
+
+@needs_nx
+def test_a_take_that_fails_gives_back_what_it_took_and_a_later_one_works(old, qapp, recorder, tmp_path,
+                                                                        monkeypatch):
+    """M2: an error part-way through the take (here the band made last) puts back the pages already taken and says
+    so in one line; the next take borrows them. A Borrow whose give back fails stays taken, for another try."""
+    from expgui import gidclassic
+    from expgui.borrow import Borrow
+    lay = _on_nx(old, qapp, tmp_path)
+
+    def broken():
+        raise RuntimeError('a test')
+    made = gidclassic.ClassicPage.make_line_cut
+    monkeypatch.setattr(gidclassic.ClassicPage, 'make_line_cut', lambda self: broken())
+    page = _classic(lay, qapp)
+    assert not page.borrowed and page.borrows == [] and page.links == []
+    assert page.notice.text() == 'The old GUI\'s pages could not be taken: a test'
+    _given_back(page, old)
+    assert all(w.isVisibleTo(old.ui.pilatusTab) for w in (old.ui.pilRefPushButton, old.ui.pilSaveImagePushButton))
+    monkeypatch.setattr(gidclassic.ClassicPage, 'make_line_cut', made)     # (not undo: the recorder's stay)
+    lay.goto('gid', 'raw')
+    page = _classic(lay, qapp)
+    _settle(qapp, 5)
+    _taken(page, lay, old)
+    lent = page.borrows[0]
+    real = gidclassic.Borrow.give_back
+
+    def once(self):
+        if self is lent and not once.failed:
+            once.failed = True
+            raise ValueError('a test')
+        return real(self)
+    once.failed = False
+    monkeypatch.setattr(Borrow, 'give_back', once)
+    page.give_back()
+    assert page.borrowed and page.borrows == [lent] and lent.taken     # left borrowed, the rest back
+    assert page.give_back() is True and not page.borrowed
+    _given_back(page, old)
+    assert recorder.exceptions == []
+    lay.close()
 
 
 # ---- the borrow helper

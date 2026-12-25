@@ -39,8 +39,8 @@ STAGES = [   # (id, name, what it is for)
 # Reflectivity's Patching (the owner, 2026-12-23, #882: "Proposed, patching first"): Reduce & fit's joins, split off.
 # GID's Map & cuts (classic) (#884, the owner, 2026-12-23: "a tab in gid just for the old style gid map and line cuts";
 # on mockups m884a-b, Map and Cuts sub-tabs, after Reduce & fit): the old GUI's own pages, borrowed (expgui/gidclassic).
-CLASSIC_TIP = ('The old GUI\'s own map and cuts, which select this series there too; GID › Reduce & fit shows the '
-               'same map from the layout\'s own patch.')
+CLASSIC_TIP = ('The old GUI\'s own map and cuts, which select this series there, kept after a switch; GID › Reduce & '
+               'fit shows the same map from the layout\'s patch.')
 EXTRA_STAGES = {
     'reflectivity': [('patching', 'Patching', 'Join the scans into one curve and check each join: the joins table, '
                                               'their factors against the foils, a join\'s close-up and its dialog',

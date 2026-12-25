@@ -628,9 +628,10 @@ class ExperimentWindow(QMainWindow):
         for key, page in self.export_pages():
             parts = getattr(page, 'export_parts', None)
             if callable(parts):                    # a page with several write-outs (#884): one line each, keyed
-                try:                               # (experiment, stage, part)
-                    out += [dict(key=key + (part,), exp=key[0], text='on show: %s (%s)' % (what, page.export_series()))
-                            for part, what in parts()]
+                try:                               # (experiment, stage, part); unticked when the page says so
+                    ticked = getattr(page, 'EXPORT_TICKED', True)
+                    out += [dict(key=key + (part,), exp=key[0], text='on show: %s (%s)' % (what, page.export_series()),
+                                 ticked=ticked) for part, what in parts()]
                 except Exception:                  # noqa: BLE001 (a page that cannot say is not offered)
                     log.exception('Export: %s could not say its write-outs', key)
                 continue
@@ -910,10 +911,13 @@ class ExperimentWindow(QMainWindow):
         self.compressMessage = text
         notify = getattr(self.oldWindow, 'notify', None)
         if callable(notify):
+            self.toOld = True                      # not said back here by GID › Map & cuts (classic) (#884)
             try:
                 notify(text, title=framecopy.LABEL, level=level)
             except RuntimeError:                   # the main window already deleted: this status bar only
                 pass
+            finally:
+                self.toOld = False
         lines = text.split('\n')
         self.say(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0],
                  warning=level == 'warning')
@@ -1045,6 +1049,14 @@ class ExperimentWindow(QMainWindow):
                     give()
                 except Exception:                  # noqa: BLE001 (the others go back all the same)
                     log.exception('%s could not give back what it borrowed', key)
+
+    def take_old_later(self):
+        """#884: the old window hidden again for this one (MainWindow.switchToLayout): a page on show that borrows
+        from it (GID › Map & cuts (classic)) takes its pages again, after the events in hand."""
+        for page in list(getattr(self, 'pages', {}).values()):
+            later = getattr(page, 'take_later', None)
+            if callable(later) and page.isVisible():
+                later()
 
     def switch_to_old_gui(self):
         """View › Switch to the old GUI (the flip, 2026-12-24). Opened from the old window: that window keeps the

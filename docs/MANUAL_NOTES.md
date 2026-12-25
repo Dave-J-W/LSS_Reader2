@@ -3591,8 +3591,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - While borrowed: Reflectivity, Ref Patch, the GISAXS menu, Burn Test and GIOXS are hidden; Save image… and the cuts'
   Export are taken off the page and Export GID is greyed (File › Export… offers the classic map's files, the map as an
   image and the cuts once the old GUI has them: `MainWindow.saveGIDDataTo`, `saveCutDataTo`); the worksheet and the
-  cut-fit options dock on the layout's right; Form Factor opens over the layout; the old code's switch to its cuts
-  page (`MainWindow.showCutsPage`) shows the Cuts sub-tab.
-- Caveat: the classic saves go to the old GUI's workbook (beside its SPEC file, as always), which GID › Compare does
-  not read when the layout's output folder differs. Opened with no old GUI (the layout alone), with the old GUI on
-  show, no file or no GID series on show, the page says so in one line and borrows nothing.
+  cut-fit options dock on the layout's right; Form Factor opens as the layout's window, over its centre; the old
+  code's switch to its cuts page (`MainWindow.showCutsPage`) shows the Cuts sub-tab; the old window's messages
+  (`MainWindow.notify`, its `notified` signal) are said in the layout's Messages too, warnings as warnings.
+- The review's fixes (2026-12-24): File › Export… lists the classic write-outs unticked, and only once the page has
+  borrowed in the layout's life; the map and its image only while the map is of the old selection (its own scans,
+  `gidLevels`, as Save to workbook names them; a series change keeps the other series' map), and Save result is on
+  under the same test. A frame's cuts are written as `<stem>_classic_<frame labels>_cut.txt`. Given back, the old
+  window's tab is the one it showed before the take, Form Factor is the old window's again, and a dock closed in the
+  layout stays closed. A take that fails part-way gives back what it took and says so in one line. While the old
+  window waits for its GID patch or a task, a series change is selected there once the wait ends. Leaving the page
+  pauses a movie playing on the borrowed Map. The band shows only along a Q cut of a map in Q, after a redraw too.
+- Caveat: the classic saves go to the old GUI's workbook (beside its SPEC file, as always); GID › Compare does not
+  list classic saves. A range in the old box wider than the map shows on the band as its part on the map, and the box
+  keeps the text typed (the old cut reads the box). The Form Factor dialog's stacking over the layout is still to be
+  checked on a real Windows screen (offscreen tests cannot show it). Opened with no old GUI (the layout alone), with
+  the old GUI on show, no file or no GID series on show, the page says so in one line and borrows nothing.
