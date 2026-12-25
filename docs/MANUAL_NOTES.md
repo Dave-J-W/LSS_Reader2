@@ -3613,8 +3613,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   fitted model, its peaks and background, goes below zero in the fit's window, Fit lines says so: how many of the
   window's channels, how deep in the sum's counts, and where. The fallback's note says it, or, where the line passed,
   the line test's notes. `_flu.txt`'s header carries it, the Messages pane gives a warning, and the Experiment
-  layout's Fit check shows a short note in the upper left of panel (a) ("model < 0: 12 ch, −650 counts"). Words only:
-  no number moves.
+  layout's Fit check shows a short note on a line above panel (a)'s title, at its right end ("model < 0: 12 ch,
+  −650 counts"; outside the frame, so it covers no data or label). Words only: no number moves.
 - How: `fluorescence.sum_dips` (`DIP_BELOW`, the model in the sum's counts by k = median(sigma^2 / y)), `dip_words`
   and `dip_note`; `elements._line_test` records `sum_dips`, `engine_result` gives it, `fitlines.Outcome.sum_dips`
   keeps it, and `fitlines.check_fits(sum_dips=)` sets `st['sum_note']`, which `mcacheck._panel_sum` draws.
