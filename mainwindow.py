@@ -283,6 +283,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     cutsPageShown=pyqtSignal()      # showCutsPage: the Line/Area Cuts page put in front
     dockShown=pyqtSignal(str)       # dockWindow: a dock shown, by its key ('worksheet', 'cutfit', ...)
     gidMapDrawn=pyqtSignal()        # pilGIDPlot: the GID map drawn on its page
+    notified=pyqtSignal(str,str)    # notify: (text, level) of every message, said in the layout while it borrows
 
     def __init__ (self, parent = None, ngui = True):
         """``ngui`` False: the ngui prototype does not open with the window, whatever its preference (a start in the
@@ -2941,6 +2942,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             lay.open_spec(str(path))
         self.hiddenForLayout=True
         self.hide()
+        later=getattr(lay,'take_old_later',None)
+        if later is not None:                 # #884: a classic GID page on show takes this window's pages again
+            later()
         ngui=getattr(self,'nguiWindow',None)
         if ngui is not None:
             ngui.hide()
@@ -5349,6 +5353,10 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             else:
                 self.ui.statusBar.showMessage(text.split('\n')[0],8000)
         except RuntimeError:   # window already being destroyed
+            pass
+        try:
+            self.notified.emit(text,level)    # #884: the layout's classic GID page says it while this window is hidden
+        except RuntimeError:
             pass
 
     FLASH_MS=333          # #301: the dot on 333 ms, off 333 ms, twice: 1.5 Hz
@@ -8873,16 +8881,20 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.pilShowPage(label)
         label.setText('')
         shown=None
-        while not job.done:
-            k,n=job.levels_done
-            msg=('GID Patch: patching in the background (started when the scans were selected)\n%s%s'
-                 % (job.stage,'' if not n else '  ·  %d of %d levels' % (k,n)))
-            if msg!=shown:
-                shown=msg
-                label.setText(msg)
-                self.ui.statusBar.showMessage(msg.replace('\n',': '))
-            QApplication.processEvents()
-            job.wait(0.05)
+        self.gidWaiting=True              # #884: the layout's classic GID page selects nothing meanwhile
+        try:
+            while not job.done:
+                k,n=job.levels_done
+                msg=('GID Patch: patching in the background (started when the scans were selected)\n%s%s'
+                     % (job.stage,'' if not n else '  ·  %d of %d levels' % (k,n)))
+                if msg!=shown:
+                    shown=msg
+                    label.setText(msg)
+                    self.ui.statusBar.showMessage(msg.replace('\n',': '))
+                QApplication.processEvents()
+                job.wait(0.05)
+        finally:
+            self.gidWaiting=False
         self.ui.statusBar.clearMessage()
 
     # what a GID patch overwrites of the map held (the patch, the map, its regridding and profiles, its labels and
