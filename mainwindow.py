@@ -277,6 +277,13 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     """MainWindow inherits QMainWindow, the burn test's methods from burntabs.BurnTabs and the Reflectivity tab's from
     reftab.RefTab (#525)"""
 
+    # #884: the Experiment layout's GID › Map & cuts (classic) borrows the Pilatus and Line/Area Cuts pages while it is
+    # on show (expgui/gidclassic.py); these say what the old code did, so that the layout follows it. The old GUI
+    # itself connects nothing to them.
+    cutsPageShown=pyqtSignal()      # showCutsPage: the Line/Area Cuts page put in front
+    dockShown=pyqtSignal(str)       # dockWindow: a dock shown, by its key ('worksheet', 'cutfit', ...)
+    gidMapDrawn=pyqtSignal()        # pilGIDPlot: the GID map drawn on its page
+
     def __init__ (self, parent = None, ngui = True):
         """``ngui`` False: the ngui prototype does not open with the window, whatever its preference (a start in the
         Experiment layout, LSS_Reader.create_app)."""
@@ -2951,6 +2958,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         path=getattr(lay,'spec_path',None)
         if path and os.path.exists(str(path)) and not same_file(getattr(self,'specFileName',None),path):
             self.openSpecFileNamed(str(path))
+        self.giveBackBorrowed()               # #884: the pages the layout borrowed, back before this window shows
         self.hiddenForLayout=False
         self.showMaximized()
         self.raise_()
@@ -2958,6 +2966,18 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         if self.prefs.get('ngui',False):
             self.setNgui(True)
         return self
+
+    def giveBackBorrowed(self):
+        """#884: the pages the Experiment layout's GID › Map & cuts (classic) borrowed from this window, given back to
+        their places (ExperimentWindow.give_back_old); nothing when none is borrowed. Before this window shows: its
+        switch, and showEvent for any other path."""
+        lay=getattr(self,'experimentLayoutsWindow',None)
+        give=getattr(lay,'give_back_old',None)
+        if give is not None:
+            try:
+                give()
+            except RuntimeError:              # its C++ side gone
+                pass
 
     def layoutOnShow(self):
         """The Experiment layout when it is the window on show (this one hidden, it visible), else None."""
@@ -5046,6 +5066,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                 host.resizeDocks([dock],[460],Qt.Vertical)
             else:
                 host.resizeDocks([dock],[520],Qt.Horizontal)
+        self.dockShown.emit(key)     # #884: the layout's classic GID tab shows the worksheet and fit options itself
         return dock
 
     def initMessagePane(self):
@@ -9191,25 +9212,45 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.command=(('GID Patch Relax' if getattr(self,'pilGIDRelax',0) else 'GID Patch')+', scans=['
                       +listText(np.sort(self.selectedScanNums))+'], sli=['+self.ui.pilHSlitLineEdit.text()+'], /'
                       +self.ui.pilAxesComboBox.currentText())
+        self.gidMapDrawn.emit()      # #884: the layout's line-cut band follows the map
 
-    def saveGIDData(self):
+    GID_EXPORT_TAGS=('_qxy_gid.txt','_qz_gid.txt','_q2d_gid.txt','_dth_gid.txt','_beta_gid.txt','_agnle2d_gid.txt')
+
+    def gidExportProblem(self):
+        """Why Export GID cannot write the map now ('' when it can)."""
         axes=str(self.ui.pilAxesComboBox.currentText())
         if axes not in ('Angles','Q') or getattr(self,'pilGIDData',None) is None:
-            self.messageBox('Make a GID map first, with the axes in Angles or Q, then save it.')
+            return 'Make a GID map first, with the axes in Angles or Q, then save it.'
+        return ''
+
+    def saveGIDData(self):
+        problem=self.gidExportProblem()
+        if problem:
+            self.messageBox(problem)
             return
-        self.saveFileName=str(QFileDialog.getSaveFileName(
+        name=str(QFileDialog.getSaveFileName(
             caption='Export the GID map (the name gets _qxy_gid.txt, _qz_gid.txt, _q2d_gid.txt, or the angle files)',
             directory=self.directory)[0])
-        if self.saveFileName=='':   # dialog cancelled: write nothing
+        if name=='':   # dialog cancelled: write nothing
             return
-        self.saveFileName=self.exportStem(self.saveFileName,('_qxy_gid.txt','_qz_gid.txt','_q2d_gid.txt','_dth_gid.txt',
-                                                             '_beta_gid.txt','_agnle2d_gid.txt'))
+        self.saveGIDDataTo(name)
+
+    def saveGIDDataTo(self,name):
+        """Export GID's writing, its file name given (#884: the old button asks for it, the Experiment layout's
+        File › Export… gives it): the map's files named from ``name``, said, and the script's line. Returns the paths
+        written; ValueError when there is no map to write (gidExportProblem)."""
+        problem=self.gidExportProblem()
+        if problem:
+            raise ValueError(problem)
+        axes=str(self.ui.pilAxesComboBox.currentText())
+        self.saveFileName=self.exportStem(name,self.GID_EXPORT_TAGS)
         prod=self.gidProducts(axes)
-        tags=('_qxy_gid.txt','_qz_gid.txt','_q2d_gid.txt','_dth_gid.txt','_beta_gid.txt','_agnle2d_gid.txt')
-        existed=self.existingFiles([self.saveFileName+t for t in tags])
+        existed=self.existingFiles([self.saveFileName+t for t in self.GID_EXPORT_TAGS])
         note=gidmod.seam_note(getattr(self,'gidJoinInfo',None)) if self.gidEffectiveParams().pinhole else ''
-        self.exportNotice(gidmod.save(self.saveFileName,prod,note=note),existed)
+        paths=gidmod.save(self.saveFileName,prod,note=note)
+        self.exportNotice(paths,existed)
         self.scriptLine(self.gidScript(self.saveFileName,axes))
+        return [p for p in paths if os.path.exists(p)]
 
     def gidScriptSettings(self):
         """The patch's settings and the names a script must give: those that
@@ -11558,6 +11599,7 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     BACKGROUND_ROWS=4      # the background list's height when the window opens (the owner, 2026-11-30, #295)
 
     def showEvent(self,event):
+        self.giveBackBorrowed()         # #884: any path that shows this window gets its borrowed pages back first
         super().showEvent(event)
         if not getattr(self,'leftPanelSized',False):
             self.leftPanelSized=True
@@ -15490,10 +15532,16 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.mcaFitSetupPinned=put
         return tuple(out)
 
+    def showCutsPage(self):
+        """The Line/Area Cuts page in front, as a cut drawn puts it (#884: while the Experiment layout borrows the
+        page, its GID › Map & cuts (classic) shows its Cuts sub-tab instead, on cutsPageShown)."""
+        self.ui.PlotWidget.setCurrentWidget(self.ui.cutAreaTab)
+        self.cutsPageShown.emit()
+
     def updateCutPlotData(self):
         if self.det!='Pilatus':   # no cut plotted: display options do nothing
             return
-        self.ui.PlotWidget.setCurrentWidget(self.ui.cutAreaTab) 
+        self.showCutsPage()
         self.cutLogX=self.ui.cutLogXCheckBox.checkState()
         self.cutLogY=self.ui.cutLogYCheckBox.checkState()
         self.cutGrid=self.ui.cutGridCheckBox.checkState()
@@ -15538,20 +15586,38 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             V.legend(self.ui.cutPlotMplWidget.canvas.ax,loc=self.ui.cutLegendLocComboBox.currentIndex()+1)
         self.ui.cutPlotMplWidget.canvas.draw()
         
-    def saveCutData(self):
-        if self.det!='Pilatus' or len(self.cutData)==0:
-            self.messageBox('There is no cut to save yet, please make a cut first!')
-            return
+    def cutExportProblem(self):
+        """Why the cuts' Export cannot write them now ('' when it can)."""
+        cut=getattr(self,'cutData',None)         # a dict of cuts, or one cut's array (a GID or GISAXS map's)
+        if self.det!='Pilatus' or cut is None or len(cut)==0:
+            return 'There is no cut to save yet, please make a cut first!'
         if isinstance(self.cutData,dict):   # per-frame or summed cuts: they must match the present selection
             summed=self.ui.gixSumCheckBox.checkState()!=0
             frames=self.selectedPilFramesNums
             if (summed and -1 not in self.cutData) or (not summed and any(i not in self.cutData for i in frames)) or (not summed and len(frames)==0):
-                self.messageBox('The frame selection or the "Sum" option changed after the cut was made. Please make the cut again before saving.')
-                return
-        self.saveFileName=QFileDialog.getSaveFileName(caption='Export cuts (the name gets <frame>_cut.txt or _sumcut.txt)',
-                                                      directory=self.directory)[0]
-        if self.saveFileName=='':   # dialog cancelled
+                return ('The frame selection or the "Sum" option changed after the cut was made. Please make the cut '
+                        'again before saving.')
+        return ''
+
+    def saveCutData(self):
+        problem=self.cutExportProblem()
+        if problem:
+            self.messageBox(problem)
             return
+        name=QFileDialog.getSaveFileName(caption='Export cuts (the name gets <frame>_cut.txt or _sumcut.txt)',
+                                         directory=self.directory)[0]
+        if name=='':   # dialog cancelled
+            return
+        self.saveCutDataTo(name)
+
+    def saveCutDataTo(self,name):
+        """The cuts' Export, its file name given (#884: the old button asks for it, the Experiment layout's
+        File › Export… gives it): written, said, and the script's line. Returns the paths written; ValueError when
+        there is no cut to write (cutExportProblem)."""
+        problem=self.cutExportProblem()
+        if problem:
+            raise ValueError(problem)
+        self.saveFileName=str(name)
         typed=self.saveFileName              # a cut on a GID or GISAXS map is written to this name as it is
         self.saveFileName=self.exportStem(self.saveFileName,('_sumcut.txt','_cut.txt'))
         if self.det=='Pilatus':
@@ -15566,11 +15632,14 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
                     np.savetxt(self.fname,self.cutData[i],fmt='%.4f\t%.4e\t%.4e')
                 self.exportNotice([n for n,_ in names],existed)
                 self.scriptLine(self.cutScript(self.saveFileName))
+                return [n for n,_ in names]
             else:
                 self.fname=typed
                 existed=self.existingFiles([typed])
                 np.savetxt(self.fname,self.cutData,fmt='%.4f\t%.4e\t%.4e')
                 self.exportNotice([typed],existed)
+                return [typed]
+        return []
         
             
             
