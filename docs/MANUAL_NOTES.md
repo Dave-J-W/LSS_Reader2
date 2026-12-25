@@ -3645,20 +3645,25 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 ## Experiment layout: Reflectivity › Reduce & fit as a strip (2026-12-25, #882)
 - What it does: the owner's choice of 2026-12-25 on mockup m882rf: "Strip above, always show point details (show
   first point by default), make the 'compare' (simple plot) the default". Reduce & fit's settings (ROI · Slit px,
-  BG offset, BG dir, Qc, Qoff | ÷ by, Errors, low-Qz slit, ROI bad pixels ×10 | Reduce as settings change, Reduce,
-  Save, with the status line under them) leave the left column for a slim strip above the atlas, as Patching's
-  are; the atlas takes the width. The point's frame beside the atlas shows the series' first point as soon as it is
-  reduced, and keeps the point picked when the same series is reduced again (a setting changed, Patching's Apply).
-  The default moved: the atlas's View box opens on Comparison (clutter off); Detail (atlas) is one choice away. In
-  Detail each track lane's name is inside the lane at its top left, before the lane's own tag ("Monitor · Monc"),
-  and the atlas's left margin is a fixed 72 px whatever the width.
+  BG offset, BG dir, Qc, Qoff; ÷ by, Errors, low-Qz slit, ROI bad pixels ×10; Reduce as settings change, Reduce,
+  Save, the three groups a gap apart, with the status line under them) leave the left column for a slim strip
+  above the atlas, as Patching's are; the atlas takes the width. The point's frame beside the atlas shows the
+  series' first point as soon as it is reduced, and keeps the point picked (the same scan and frame, or the nearest
+  Qz of its scan) when the same series is reduced again (a setting changed, Patching's Apply, a drop). The default
+  moved: the atlas's View box opens on Comparison (clutter off); Detail (atlas) is one choice away. In Detail each
+  track lane's name is inside the lane at its top left, with the lane's own tag after it ("Monitor" "· Monc"), and
+  the atlas's left margin is a fixed 72 px whatever the width.
 - How: `ReducePage.__init__` and `_settings_box` (`expgui/refl.py`; the strip `reflReduceStrip`, wrapped by
   `flowrow.wrap_row`; the Result controls are `ResultBox(..., strip=True)`); `AtlasWidget.set_atlas`,
-  `series_key` and `DEFAULT_VIEW` (`expgui/atlas.py`); `atlasplot._name_lane` and `atlasplot.hold_left`, which
+  `series_key`, `point_of`, `find_point` and `DEFAULT_VIEW` (`expgui/atlas.py`); `atlasplot._name_lane` (the name
+  and the tag two short texts, the tag anchored to the name) and `atlasplot.hold_left`, which
   `AtlasWidget` calls after each draw and on each resize (`LEFT_PX`). The short labels' tooltips start with the old
   names (Background offset, Background direction, Normalise, low-Qz slit (height 5 at 0.02 < Qz < 0.03), ROI
   bad-pixel pass (factor 10)); every objectName and Addendum key stays. `tests/test_expgui_refl_strip.py`.
 - Caveat: "the same series" is the same SPEC file and scans; another series, or the same scans of another file,
-  opens on the first point. With no atlas (reducing a new series, or an error) the point's frame clears. Three lane
-  tags were shortened so that "name · tag" stays a short label ("mm S1 — S2 -- ▼ moved", "Sample_X — Tilt ⋯
-  right", "photons, running sum"). On a window narrower than about 2400 px the strip wraps onto two or three lines.
+  opens on the first point, as does a kept point whose scan is gone. With no atlas, or an atlas with no points, the
+  point's frame clears and says why (reducing, not reduced, no points). The strip wraps: measured offscreen in the
+  layout window (its pages' 9 pt font) it takes 3 lines at a page width of 1000 px (110 px tall), 2 at 1400 and at
+  1800 (83 px), 1 at 2400 (56 px); the page alone at the default 12 pt font takes 4, 4, 3 and 2 (150, 150, 121 and
+  90 px). The toolbar's Configure subplots is undone at the next draw or resize, since the left margin is held at
+  72 px.

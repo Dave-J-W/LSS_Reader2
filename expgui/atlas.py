@@ -97,8 +97,8 @@ DEFAULT_VIEW = 'comparison'              # the View box's preset on opening (a k
 NO_POINT = 'The first point\'s frame shows here once the series is reduced.'
 NO_FRAME_FAILED = 'No frame: the series was not reduced.'
 NO_FRAME_EMPTY = 'No frame: the series has no points.'
-ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
-             'its dialog.')
+ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame; in Detail, a '
+             'join opens it on Patching.')
 LAYERS = (('joins', 'Joins', 'The overlaps as bands coloured by their worst flag; click one for its dialog'),
           ('fits', 'Fits on ROI counts', 'The joint fit\'s curve at each join, and the edge\'s fits in the inset'),
           ('inset', 'Edge inset', 'The points near Qc with the edge fit, Qc, the Qoff proposals and σ_Q'),
