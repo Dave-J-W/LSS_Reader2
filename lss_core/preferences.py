@@ -171,6 +171,9 @@ DEFAULTS = {
     # Experiment layout: the Data dock shows the series routed by experiment instead of the old GUI's scan list (the
     # owner, 2026-12-23: the old sequential list is preferred for now, the series selector an option beside it)
     'expgui_series_selector': False,
+    # the window a start opens (the flip, the owner 2026-12-23; 2026-12-24): 'layout', the Experiment layout, or
+    # 'old', the old GUI; any other value is 'layout' (LSS_Reader.start_window; --old-gui overrides it once)
+    'start_window': 'layout',
 }
 
 # Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.

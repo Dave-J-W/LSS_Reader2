@@ -279,9 +279,34 @@ class Page(QWidget):
 class ExperimentWindow(QMainWindow):
     """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
-    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None):
+    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None, old_window=None,
+                 mock=None):
+        """``mock``: with no ``spec_path``, the mock session (True) or no file at all (False); by default the mock
+        session only for the prototype on its own, never for the reader's window (opened from the old window): a
+        fresh start shows no file (the flip, 2026-12-24).
+        ``old_window``: the old window it is opened from (MainWindow.showExperimentLayouts), kept as ``oldWindow``
+        and never its Qt parent (the fix round of the flip, 2026-12-24: a child of the hidden old window made Qt count
+        no visible window, so closing the Addendum or any parentless dialog ended the program). A ``parent`` that is
+        an old window (``prefs.is_old_window``) is taken as ``old_window``, as callers before the fix passed it."""
+        from . import prefs as layout_prefs
+        if old_window is None and layout_prefs.is_old_window(parent):
+            old_window, parent = parent, None
         super().__init__(parent)
+        self.oldWindow = old_window                # before anything below reads it (the Timeline, the preferences)
+        self.startsMock = (old_window is None) if mock is None else bool(mock)
         self.setObjectName('ExperimentLayoutWindow')
+        try:
+            self._build(spec_path, out_dir)
+        except Exception:                          # a half-built window: its work stopped, then deleted (the caller
+            try:                                   # shows the old GUI instead, LSS_Reader.show_start)
+                self.stop_work(timers=True)
+            except Exception:                      # noqa: BLE001 (what was made goes all the same)
+                log.info('the half-built layout\'s work not stopped', exc_info=True)
+            self.deleteLater()
+            raise
+
+    def _build(self, spec_path, out_dir):
+        """The window's parts, the models, menus, docks and pages; then ``spec_path`` opened, or the mock session."""
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
@@ -316,7 +341,7 @@ class ExperimentWindow(QMainWindow):
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         # the owner, 2026-12-23 ("Embed the Timeline"): opened from the main window, the Session page's first panel
         # is that window's Timeline, live (MainWindow.timelineFollower); opened alone, the illustration stays
-        follower = getattr(parent, 'timelineFollower', None)
+        follower = getattr(self.oldWindow, 'timelineFollower', None)
         self.sessionTimeline = follower() if callable(follower) else None
         if self.sessionTimeline is not None:
             self.pages[('session', '')].live['timeline'] = self.sessionTimeline
@@ -402,6 +427,14 @@ class ExperimentWindow(QMainWindow):
                         'exp.session.data-dock-action')
         self.viewMenu.addAction(self.dockAction)
         self.build_panes()
+        self.viewMenu.addSeparator()
+        og = self.oldGuiAction = QAction('Switch to the old GUI', self)     # the flip (2026-12-24)
+        og.setObjectName('expOldGuiAction')
+        addendumtip.tip(og, 'Shows the old GUI on this file instead of the layout, and starts in it next time.',
+                        'exp.old-gui')
+        og.triggered.connect(self.switch_to_old_gui)
+        self.viewMenu.addAction(og)
+        self.oldGui = None                         # the old window built by the switch when opened alone
         self.seriesSelectorBox.setChecked(series_selector_shown())
         self.show_selector(self.seriesSelectorBox.isChecked())
         self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
@@ -419,8 +452,10 @@ class ExperimentWindow(QMainWindow):
         self.build_tabs()
         if spec_path:
             self.open_spec(spec_path, out_dir)
-        else:
+        elif self.startsMock:
             self.load_session(MOCK_SESSION, 'mock session')
+        else:                                      # the reader's window with no file: empty, Mock session a click away
+            self.load_session([], 'no file open')
 
     # ---- a real file (#399) ----
 
@@ -861,11 +896,11 @@ class ExperimentWindow(QMainWindow):
         self.say_compress(framecopy.summary_text(src, dst, s), 'warning' if s.kept or s.stopped else 'info')
 
     def say_compress(self, text, level='warning'):
-        """``text`` to the main window's Messages when this window has one for a parent, and its first line to
+        """``text`` to the main window's Messages when this window was opened from one, and its first line to
         this status bar (the whole in its tooltip)."""
         import framecopy
         self.compressMessage = text
-        notify = getattr(self.parent(), 'notify', None)
+        notify = getattr(self.oldWindow, 'notify', None)
         if callable(notify):
             try:
                 notify(text, title=framecopy.LABEL, level=level)
@@ -955,10 +990,25 @@ class ExperimentWindow(QMainWindow):
 
     def closeEvent(self, ev):
         """Closing stops every experiment's run in flight first (a Fit lines process is ended at once): its result
-        would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
-        for model in self.models.values():
+        would be dropped with its model anyway (M1 of part 2's Task 5 review). The flip (2026-12-24): the old window
+        hidden for this one (its ``hiddenForLayout``) closes after it, so its own closeEvent runs (background tasks,
+        splitter sizes, the reader lock) and the program ends; unless that window is closing this one."""
+        self.closedSinceShown = True               # the old window's closeEvent then does not close this one again
+        self.stop_work()
+        super().closeEvent(ev)
+        owner = self.oldWindow
+        if (owner is not None and getattr(owner, 'hiddenForLayout', False) and not owner.isVisible()
+                and not getattr(owner, 'closingNow', False)):
+            owner.close()
+
+    def stop_work(self, timers=False):
+        """What closing stops (closeEvent; a layout that failed while built or shown, MainWindow.dropExperimentLayouts
+        and __init__): every experiment's run, Fluorescence's Compare presets, the frame copy (said); with ``timers``
+        (the window is let go, not closed: a closed one may be shown again and goes on), the window's timers too.
+        Safe on a half-built window."""
+        for model in getattr(self, 'models', {}).values():
             model.stop()
-        for page in self.pages.values():           # Fluorescence's Compare presets (#636 §4): ended at once
+        for page in getattr(self, 'pages', {}).values():     # Fluorescence's Compare presets (#636 §4): ended at once
             stop = getattr(page, 'stop_compare', None)
             if stop is not None:
                 stop()
@@ -969,7 +1019,41 @@ class ExperimentWindow(QMainWindow):
             self.compressTask = None
             self.say_compress('Compressing %s to %s was stopped by closing the Experiment layout window, after the '
                               'files under way; run it again on the same folders to carry on.' % self.compressFolders)
-        super().closeEvent(ev)
+        for name in ('timer', 'arrivalTimer') if timers else ():
+            timer = getattr(self, name, None)
+            if timer is not None:
+                timer.stop()
+
+    def switch_to_old_gui(self):
+        """View › Switch to the old GUI (the flip, 2026-12-24). Opened from the old window: that window keeps the
+        choice for the next start and is shown maximized on this SPEC file (MainWindow.switchToOldGui), and this one
+        hides. Opened alone: the choice kept (``prefs.keep``), an old window built as the program builds it
+        (mainwindow.make_window, in this application) and shown maximized on this file, and this one closed; one
+        that cannot be built is said here, the choice put back. Returns the old window, or None."""
+        from lss_core import preferences as prefs_store
+        from . import prefs as layout_prefs
+        owner = layout_prefs.old_window(self)
+        if owner is not None and callable(getattr(owner, 'switchToOldGui', None)):
+            owner.switchToOldGui()
+            self.hide()
+            return owner
+        before = prefs_store.load().get('start_window')
+        layout_prefs.keep(self, 'start_window', 'old')       # before the window reads the file
+        try:
+            import mainwindow
+            w = mainwindow.make_window()
+        except Exception as e:                     # noqa: BLE001 (said; the layout stays)
+            log.exception('the old GUI could not be built')
+            layout_prefs.keep(self, 'start_window', before)
+            self.say('The old GUI could not be built (%s: %s), so the layout stays.' % (type(e).__name__, e),
+                     warning=True)
+            return None
+        self.oldGui = w
+        if self.spec_path and os.path.exists(self.spec_path):
+            w.openSpecFileNamed(self.spec_path)
+        w.showMaximized()
+        self.close()
+        return w
 
     def job_busy(self, text):
         """A job started (or a Stop is taken): its text in the status bar, remembered to clear when the job ends."""
@@ -1493,6 +1577,7 @@ class ExperimentWindow(QMainWindow):
         """Shown: the Data dock widened to its lines once the window has its size (``widen_dock``; a dock
         resized before the window is shown keeps its first width)."""
         super().showEvent(event)
+        self.closedSinceShown = False              # closing it again runs its closeEvent again
         if not getattr(self, '_dock_widened', False):  # the first show only: a width dragged since stays
             self._dock_widened = True
             QTimer.singleShot(0, self.widen_dock)
@@ -1581,6 +1666,20 @@ def open_window(parent=None, spec_path=None):
     return w
 
 
+def start_alone(app, spec=None, hierarchy='experiment', out=None, maximized=False, mock=True):
+    """The layout on its own in the application ``app`` (``python -m expgui``; the program's start when the old
+    window cannot be built, LSS_Reader.start_layout_alone): F1's Addendum, the worker processes as the program starts
+    them, the window built on ``spec`` and shown (``maximized``); with no ``spec``, the mock session when ``mock``
+    (the prototype), else no file (the program's start). Returns the window."""
+    from views import addendumf1
+    addendumf1.install(app)
+    from . import prefs
+    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
+    w = ExperimentWindow(None, spec, hierarchy, out, mock=mock)
+    w.showMaximized() if maximized else w.show()
+    return w
+
+
 def main(argv=None):
     import sys
     from PyQt5.QtWidgets import QApplication
@@ -1597,12 +1696,7 @@ def main(argv=None):
     a = p.parse_args(argv[1:])
     os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
     app = QApplication.instance() or QApplication(argv[:1])
-    from views import addendumf1
-    addendumf1.install(app)
-    from . import prefs
-    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
-    w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
-    w.show()
+    w = start_alone(app, a.spec, a.hierarchy, a.out)       # noqa: F841 (kept alive while the program runs)
     try:
         return app.exec_()
     finally:

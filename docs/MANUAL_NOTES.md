@@ -3542,3 +3542,35 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   (`ExperimentWindow.show_documentation`, `show_about`, `show_error_contributions`).
 - Caveat: Error contributions shows its NX examples in the layout; the loaded file's own result is the old window's
   only (the layout's own errors are in its Errors pane).
+
+## The flip: the Experiment layout opens by default (2026-12-24)
+- What it does: the owner's decision of 2026-12-23, once the parts named were hosted. The reader opens in the
+  Experiment layout, maximized; the old main window is "the old GUI", which gets fixes only. It is reachable three
+  ways: Preferences › Layout › Starts in (Experiment layout or The old GUI), the layout's View › Switch to the old
+  GUI (and back with the old GUI's View › Switch to the Experiment layout; either switch keeps the choice for the
+  next start), and `--old-gui` on the command line (that start only, nothing stored). A switch opens the SPEC file
+  of the window left when the other has none or another. Closing the window on show ends the program, and both
+  windows' closing work runs once. A start never comes up blank: a layout that cannot be built or shown starts the
+  old GUI with a notice; an old window that cannot be built starts the layout alone with a notice.
+- How: `LSS_Reader.start` (`start_window`, `create_app(argv, ngui=)`, `show_start`, `start_layout_alone`);
+  `mainwindow.make_window` builds the old window as the program does (title, icon, error handler);
+  `MainWindow.switchToLayout` and `switchToOldGui`, `layoutOnShow` (what the error handler and start-up say goes to
+  the layout's Messages while the old window is hidden), `hiddenForLayout` and `closingNow` (its closeEvent closes
+  its layout first); `ExperimentWindow.switch_to_old_gui` and `closedSinceShown` (its closeEvent closes the old
+  window hidden for it); `expgui.window.start_alone` (shared with `python -m expgui`). The preference is
+  `start_window` ('layout' by default; any other value is 'layout').
+- Fix round (same day): the layout has no Qt parent; it keeps the old window as `oldWindow` (`expgui.prefs.
+  old_window`, the scan list's Whole series, the Timeline, the frame copy's messages and the close cascade read it).
+  As the old window's child, the layout was not counted by Qt while the old window was hidden, so closing the
+  Addendum or any dialog without a visible parent ended the program; a window of its own also has its own taskbar
+  button. `--self-test` builds the layout as a start does and fails when the old GUI had to start instead. With the
+  old window failing, the layout alone also says the missing packages and a missing log file; with both failing, a
+  box names the session log and the program exits with 1. A layout that fails while built or shown has its runs and
+  timers stopped before it is deleted (`ExperimentWindow.stop_work`).
+- Caveat: the old window is still built at every start, hidden, because the layout leans on it (the shared
+  preferences, its hooks, the PILATUS3 reading): a start takes as long as before plus the layout. The layout takes no
+  reader lock and writes its own workbook, in its output folder, so carrying a SPEC file across a switch meets no
+  lock.
+- A fresh start opens the layout with no file (no mock session; the Mock session button loads it); the prototype on
+  its own (`python -m expgui` with no file) still opens the mock session. The old window's View menu sits before
+  Tools and Help, as in the layout.

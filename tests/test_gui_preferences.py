@@ -109,7 +109,8 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'burn_estimator_2026_11_28': False,                   # the burn options' mark (#143), kept
                       'gid_background_patch': True,                         # GID patches in the background (06_gid.md)
                       'export_legacy': False,                               # Export's "+ legacy" (#372), kept
-                      'expgui_series_selector': False}                      # the Data dock shows the old scan list
+                      'expgui_series_selector': False,                      # the Data dock shows the old scan list
+                      'start_window': 'layout'}                             # the Experiment layout opens (the flip)
     assert preferences.load() == stored
     assert recorder.exceptions == []
 

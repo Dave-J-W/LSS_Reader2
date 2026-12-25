@@ -504,12 +504,12 @@ def recorder(qapp, monkeypatch):
     import mainwindow
     real_notify = mainwindow.MainWindow.notify
 
-    def notify(self, text, title='Warning', level='warning'):
+    def notify(self, text, title='Warning', level='warning', show=None):
         if title != 'Error':            # 'Error' = an exception, see .failures
             rec.messages.append(str(text))
         else:
             rec.failures.append(str(text))
-        return real_notify(self, text, title, level)
+        return real_notify(self, text, title, level, show)       # show: reportFailure passes it (MainWindow.notify)
 
     monkeypatch.setattr(mainwindow.MainWindow, 'notify', notify)
     monkeypatch.setattr(QtWidgets.QMessageBox, 'exec_', box_exec)

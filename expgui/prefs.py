@@ -7,7 +7,8 @@ reads its value from. A change is kept, saved and acted on here, never through `
 hooks are the old window's. Each row of the dialog is in one of three buckets in the layout:
 
 - the layout follows it already (its badges, GISAXS raw counts, the ORSO header of File › Export…, the monitor rule,
-  the worker processes): ``ACTS`` and the badges make a change show at once where that is cheap;
+  the worker processes; Starts in, read at the next start): ``ACTS`` and the badges make a change show at once where
+  that is cheap;
 - wired here, in ``NOTES`` (the tooltip says when the layout takes it): the patch method and the between-scan step
   when a file opens; the foil prior, the low-background count and saturated points at the next reduction
   (``expgui.refl.ReflModel``); Save every reduction automatically at once (each model's ``auto_save``). At their
@@ -28,9 +29,10 @@ AT_ONCE = '; the layout takes it at once'
 
 # the rows the layout follows already (bucket A): State badges (ExperimentWindow.update_badges), GISAXS raw counts
 # (GISAXSModel.follow_preference), the ORSO header (File › Export…), the monitor rule (ExperimentModel.
-# follow_monitor_doubt) and the worker processes (lss_core.procpool, which the layout's reductions use)
+# follow_monitor_doubt), the worker processes (lss_core.procpool, which the layout's reductions use) and Starts in
+# (read at the start, LSS_Reader.start_window: nothing acts at once)
 FOLLOWED = ('state_badges', 'gisaxs_raw_counts', 'orso_owner_name', 'orso_owner_affiliation', 'monitor_doubt',
-            'worker_processes')
+            'worker_processes', 'start_window')
 
 # the rows the layout shows greyed: key -> the clause its tooltip gains
 GREYED = {
@@ -122,13 +124,17 @@ def _auto_save(window, value):
 ACTS = {'gisaxs_raw_counts': _gisaxs_raw, 'worker_processes': _worker_processes, 'auto_save': _auto_save}
 
 
+def is_old_window(w):
+    """Whether ``w`` is an old window (MainWindow, or a test's stand-in): a callable ``setPreference`` and a dict
+    ``prefs``."""
+    return w is not None and callable(getattr(w, 'setPreference', None)) and isinstance(getattr(w, 'prefs', None), dict)
+
+
 def old_window(window):
-    """The old window the layout was opened from (MainWindow.showExperimentLayouts makes it the parent), or None:
-    a parent with a callable ``setPreference`` and a dict ``prefs``."""
-    p = window.parent()
-    if p is not None and callable(getattr(p, 'setPreference', None)) and isinstance(getattr(p, 'prefs', None), dict):
-        return p
-    return None
+    """The old window the layout was opened from (``window.oldWindow``, which MainWindow.showExperimentLayouts gives
+    it; never its Qt parent since the fix round of the flip), or None."""
+    p = getattr(window, 'oldWindow', None)
+    return p if is_old_window(p) else None
 
 
 def keep(window, key, value):

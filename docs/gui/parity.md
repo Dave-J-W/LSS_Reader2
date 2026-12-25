@@ -517,7 +517,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `actionGiveUpWriteAccess` | Give up the workbook's write access | Menu bar > File | gap | write-access — no giving up of the workbook write access |
 | `actionAskWriteAccess` | Ask for the workbook's write access | Menu bar > File; the yellow light's right-click menu | gap | write-access — no asking for the workbook write access |
 | `actionFitResiduals` | Residuals above fits | Menu bar > View | gap | plot-options — no switch for residual panels above fits |
-| `actionExperimentLayouts` | Experiment layouts (prototype)... | Menu bar > View | old GUI only | opens the layout from the old window |
+| `actionExperimentLayouts` | Switch to the Experiment layout | Menu bar > View | old GUI only | switches from the old GUI to the layout, the default window since the flip; the layout's View › Switch to the old GUI goes back |
 
 ## panes
 
