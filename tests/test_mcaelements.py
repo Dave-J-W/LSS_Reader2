@@ -140,6 +140,39 @@ def test_single_element_file(tmp_path):
     assert np.array_equal(es.sum(), _combined(p, None)) and es.sum().dtype == _combined(p, None).dtype
 
 
+def _with_ctime(path, times):
+    """The file's ``#@CTIME`` lines replaced in turn by ``#@CTIME <times[k]>`` (a string each)."""
+    with open(path) as fh:
+        lines = fh.read().split('\n')
+    k = iter(times)
+    with open(path, 'w') as fh:
+        fh.write('\n'.join('#@CTIME ' + next(k) if ln.startswith('#@CTIME ') else ln for ln in lines))
+
+
+def test_real_and_live_times_are_kept_beside_the_preset(tmp_path):
+    """#890: a single-element processor writes #@CTIME as preset, real, live, the live time falling as the rate
+    rises; ElementSpectra keeps real and live beside ctime, which stays the preset (its readers, the pile-up's rates
+    and rate(), unchanged). A line with fewer numbers leaves the missing ones NaN. The seven-element files' equal
+    numbers read back equal."""
+    p = str(tmp_path / 's_1_mca')
+    me.write_mca_elements(p, nchan=1, channel_lines=False)
+    _with_ctime(p, ['10 10.0002 9.92278', '10 10.0001 7.5', '15'])
+    es = E.read(p)
+    assert np.array_equal(es.ctime[:, 0], [10.0, 10.0, 15.0])
+    assert np.array_equal(es.real[:, 0][:2], [10.0002, 10.0001]) and np.isnan(es.real[2, 0])
+    assert np.array_equal(es.live[:, 0][:2], [9.92278, 7.5]) and np.isnan(es.live[2, 0])
+    assert np.array_equal(es.rate(), es.counts.sum(axis=2) / es.ctime)            # rate() still per preset second
+    from lss_core import pileup
+    assert np.array_equal(pileup.element_rates(es), es.counts.sum(axis=2) / es.ctime)
+    p7, _ = _file(tmp_path, name='b_1_mca')
+    es7 = E.read(p7)
+    assert np.array_equal(es7.real, es7.ctime) and np.array_equal(es7.live, es7.ctime)
+    # an element absent at a point has no times
+    p8, _ = _file(tmp_path, name='c_1_mca', missing=((1, 3),))
+    es8 = E.read(p8)
+    assert np.isnan(es8.real[1, 2]) and np.isnan(es8.live[1, 2]) and np.isfinite(es8.real[0, 2])
+
+
 def test_is_multi_element(tmp_path):
     p, _ = _file(tmp_path)
     assert E.is_multi_element(p) is True
