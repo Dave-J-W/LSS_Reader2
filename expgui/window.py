@@ -279,8 +279,12 @@ class Page(QWidget):
 class ExperimentWindow(QMainWindow):
     """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
-    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None, old_window=None):
-        """``old_window``: the old window it is opened from (MainWindow.showExperimentLayouts), kept as ``oldWindow``
+    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None, old_window=None,
+                 mock=None):
+        """``mock``: with no ``spec_path``, the mock session (True) or no file at all (False); by default the mock
+        session only for the prototype on its own, never for the reader's window (opened from the old window): a
+        fresh start shows no file (the flip, 2026-12-24).
+        ``old_window``: the old window it is opened from (MainWindow.showExperimentLayouts), kept as ``oldWindow``
         and never its Qt parent (the fix round of the flip, 2026-12-24: a child of the hidden old window made Qt count
         no visible window, so closing the Addendum or any parentless dialog ended the program). A ``parent`` that is
         an old window (``prefs.is_old_window``) is taken as ``old_window``, as callers before the fix passed it."""
@@ -289,6 +293,7 @@ class ExperimentWindow(QMainWindow):
             old_window, parent = parent, None
         super().__init__(parent)
         self.oldWindow = old_window                # before anything below reads it (the Timeline, the preferences)
+        self.startsMock = (old_window is None) if mock is None else bool(mock)
         self.setObjectName('ExperimentLayoutWindow')
         try:
             self._build(spec_path, out_dir)
@@ -447,8 +452,10 @@ class ExperimentWindow(QMainWindow):
         self.build_tabs()
         if spec_path:
             self.open_spec(spec_path, out_dir)
-        else:
+        elif self.startsMock:
             self.load_session(MOCK_SESSION, 'mock session')
+        else:                                      # the reader's window with no file: empty, Mock session a click away
+            self.load_session([], 'no file open')
 
     # ---- a real file (#399) ----
 
@@ -1659,15 +1666,16 @@ def open_window(parent=None, spec_path=None):
     return w
 
 
-def start_alone(app, spec=None, hierarchy='experiment', out=None, maximized=False):
+def start_alone(app, spec=None, hierarchy='experiment', out=None, maximized=False, mock=True):
     """The layout on its own in the application ``app`` (``python -m expgui``; the program's start when the old
     window cannot be built, LSS_Reader.start_layout_alone): F1's Addendum, the worker processes as the program starts
-    them, the window built on ``spec`` and shown (``maximized``). Returns the window."""
+    them, the window built on ``spec`` and shown (``maximized``); with no ``spec``, the mock session when ``mock``
+    (the prototype), else no file (the program's start). Returns the window."""
     from views import addendumf1
     addendumf1.install(app)
     from . import prefs
     prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
-    w = ExperimentWindow(None, spec, hierarchy, out)
+    w = ExperimentWindow(None, spec, hierarchy, out, mock=mock)
     w.showMaximized() if maximized else w.show()
     return w
 

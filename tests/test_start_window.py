@@ -69,6 +69,31 @@ def test_a_layout_start_shows_the_layout_maximized_and_hides_the_old_window(old,
     assert recorder.exceptions == []
 
 
+def test_a_fresh_layout_start_shows_no_file_and_no_mock_session(old, qapp, recorder):
+    """The reader's window opens with no file (main man, 2026-12-24, on the flip's shots: a fresh start showed the
+    mock session); Mock session stays a click away, and the prototype on its own still opens it."""
+    from expgui.window import ExperimentWindow
+    lay = LSS_Reader.show_start(old, 'layout')
+    qapp.processEvents()
+    assert lay.session == [] and lay.windowTitle().endswith('no file open')
+    assert lay.mockButton.isEnabled()
+    proto = ExperimentWindow(None, None)
+    try:
+        assert proto.session                                            # the prototype alone: the mock session
+    finally:
+        proto.timer.stop()
+        proto.close()
+        proto.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_the_old_windows_view_menu_comes_before_help(old, qapp, recorder):
+    """View, Tools, Help at the end, as in the layout (main man on the flip's shots: View sat after Help)."""
+    titles = [a.text().replace('&', '') for a in old.menuBar().actions()]
+    assert titles[-3:] == ['View', 'Tools', 'Help']
+    assert recorder.exceptions == []
+
+
 def test_an_old_start_shows_the_old_window_maximized_as_before(old, qapp, recorder):
     shown = LSS_Reader.show_start(old, 'old')
     qapp.processEvents()
@@ -266,7 +291,10 @@ def test_a_layout_closed_from_the_old_gui_opens_again_and_works(old, qapp, recor
     assert spies == ['layout'] and old.isVisible()
     old.experimentLayoutsAction.trigger()
     qapp.processEvents()
-    assert lay.isVisible() and not old.isVisible() and lay.session      # the mock session still there
+    assert lay.isVisible() and not old.isVisible() and lay.session == []   # the reader's window: no file
+    lay.mockButton.click()                                               # and it still works: a session loads
+    qapp.processEvents()
+    assert lay.session
     lay.close()
     qapp.processEvents()
     assert spies == ['layout', 'layout', 'old']

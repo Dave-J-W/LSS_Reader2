@@ -3571,3 +3571,6 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   preferences, its hooks, the PILATUS3 reading): a start takes as long as before plus the layout. The layout takes no
   reader lock and writes its own workbook, in its output folder, so carrying a SPEC file across a switch meets no
   lock.
+- A fresh start opens the layout with no file (no mock session; the Mock session button loads it); the prototype on
+  its own (`python -m expgui` with no file) still opens the mock session. The old window's View menu sits before
+  Tools and Help, as in the layout.

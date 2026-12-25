@@ -5157,7 +5157,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.paneHost.addDockWidget(Qt.BottomDockWidgetArea,self.errorDock)
         self.paneHost.tabifyDockWidget(self.messageDock,self.errorDock)
         self.errorDock.hide()
-        view=self.ui.menuBar.addMenu('View')
+        view=QMenu('View',self.ui.menuBar)    # before Help, as in the Experiment layout (the flip, 2026-12-24)
+        self.ui.menuBar.insertMenu(self.ui.menuHelp.menuAction(),view)
         view.setObjectName('menuView')
         shown=set(self.prefs.get('panes_shown',[]) or [])
         for dock in (self.messageDock,self.scriptDock,self.errorDock):

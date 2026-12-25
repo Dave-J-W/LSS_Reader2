@@ -362,7 +362,7 @@ def start_layout_alone(app, notice):
     application), maximized, with ``notice`` and what start-up says (startup_notices, as create_app would have said
     them) in its Messages, and the process-wide error handler reporting there."""
     from expgui import window as layout_window
-    lay = layout_window.start_alone(app, maximized=True)
+    lay = layout_window.start_alone(app, maximized=True, mock=False)   # the reader's start: no file, no mock
     lay.setWindowIcon(QIcon(resource('logo.png')))
     reader_log.install_excepthook(report=lambda text: lay.say(text, warning=True))
     lay.say(notice, warning=True)
