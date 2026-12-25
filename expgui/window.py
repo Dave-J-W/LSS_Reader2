@@ -354,7 +354,7 @@ class ExperimentWindow(QMainWindow):
             model.reduced.connect(self.result_made)
             model.reduced.connect(lambda e=exp: self.model_reduced(e))
             if hasattr(model, 'noted'):             # #864: Reflectivity's Qoff set by itself, its run's median
-                model.noted.connect(lambda text: self.say(text))
+                model.noted.connect(self.note)
         self.follow_auto_save()
         self.build_menus()
         self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
@@ -1345,6 +1345,15 @@ class ExperimentWindow(QMainWindow):
         if visible and not self._panes_sized:
             self._panes_sized = True
             QTimer.singleShot(0, lambda: self.resizeDocks([self.panes], [PANES_HEIGHT], Qt.Vertical))
+
+    def note(self, text):
+        """``text`` in the Messages pane only: a routine line (#864: a Qoff set by itself, the run's median) leaves the
+        status bar's line as it is, which may say something that matters more (a page that cannot open). Before the
+        panes exist it waits, as ``say``'s lines do."""
+        if getattr(self, 'panes', None) is None:
+            self.__dict__.setdefault('_early_messages', []).append((text, False))
+            return
+        self.panes.add_message(text, False)
 
     def say(self, text, warning=False, timeout=0):
         """``text`` in the status bar and in Messages; a warning opens the Messages pane and lights the status bar's
