@@ -274,32 +274,33 @@ def test_the_grids_starts_are_linear_optima_over_the_terms(monkeypatch):
 
 @pytest.mark.parametrize('terms', [('slope',), ('constant', 'curvature'), ('slope', 'cubic'), ('curvature',),
                                    ('constant', 'slope', 'cubic')])
-def test_a_set_of_terms_starts_from_the_edges_line_on_its_constant_and_slope(monkeypatch, terms):
-    """White-box: the first fit starts from the constant and the slope among the terms fitted to the window's three
-    edge channels a side, the other terms at 0, and the height above that background at the seed's channel."""
+def test_a_set_of_terms_starts_from_the_weighted_linear_fit_of_the_seeds_shape(monkeypatch, terms):
+    """White-box (#762, a deliberate change): the first fit starts at the seed's centre and width with the height and
+    every term the weighted linear least squares of that shape, as each grid start has them, the height floored at
+    1e-6 of the largest count. Before #762 the constant and the slope came from the window's three edge channels a
+    side, the other terms at 0, and the height was the count at the seed less that line: about 0 for a weak line under
+    a curved background, which left the centre's first step to the rounding of the derivatives."""
     calls = _spy(monkeypatch)
     y = _line(5e3) + _bg([100, 30, 40])
     peaks.fit(E, y, np.sqrt(y), _opts(terms=terms))
     f, x, yy, p0, sg = calls[0]
     powers = sorted(peaks.TERMS[t] for t in terms)
     u = (x - 0.5 * (x.min() + x.max())) / (0.5 * (x.max() - x.min()))
-    edge = np.r_[0:3, len(x) - 3:len(x)]
-    low = [p for p in powers if p <= 1]
-    lin = np.linalg.lstsq(np.column_stack([u[edge] ** p for p in low]), yy[edge], rcond=None)[0] if low else []
-    want = [float(lin[low.index(p)]) if p in low else 0.0 for p in powers]
-    assert p0[3:] == pytest.approx(want, rel=1e-9, abs=1e-9)
-    dense = np.zeros(4)
-    dense[powers] = want
-    k = int(np.argmin(np.abs(x - LINE)))
-    assert p0[0] == pytest.approx(yy[k] - np.polyval(dense[::-1], u[k]), rel=1e-9)
+    shape = np.exp(-0.5 * ((x - p0[1]) / (p0[2] / (2 * math.sqrt(2 * math.log(2))))) ** 2)
+    a = np.column_stack([shape] + [u ** k for k in powers])
+    w = np.sqrt(yy)
+    coef = np.linalg.lstsq(a / w[:, None], yy / w, rcond=None)[0]
+    assert p0[3:] == pytest.approx(coef[1:], rel=1e-9, abs=1e-9)
+    assert p0[0] == pytest.approx(max(coef[0], 1e-6 * np.abs(yy).max()), rel=1e-9)
 
 
 # The default path's numbers pinned to the parent's (xrf-fitbench 9248319, before FitOptions.terms), as float.hex,
-# made on Windows with numpy 2.5.5, scipy 1.18.1 and one BLAS thread, and equal bit for bit there. The test above
-# that compares the default path with a whole order runs both in the same code, so a change to both passes it. A
-# one-ulp change moves these numbers by 6e-9 to 1.3e-7, so a tolerance would be brittle across BLAS kernels and
-# still miss some: elsewhere they are held to 1e-6 (gross changes only). Remake them from the parent's worktree on a
-# numpy or scipy upgrade.
+# made on Windows with numpy 2.5.5, scipy 1.18.1 and one BLAS thread. The test above that compares the default path
+# with a whole order runs both in the same code, so a change to both passes it. A one-ulp change moves these numbers
+# by 6e-9 to 1.3e-7, so a tolerance would be brittle across BLAS kernels and still miss some: they are held to 1e-6
+# everywhere (gross changes only), and to the bit here against PINNED_762. #762 (every start from the weighted linear
+# fit of its shape, the exact Jacobian) moved them by at most 1.45e-7, measured: a deliberate change, its numbers
+# made the same way. Remake PINNED_762 on a numpy or scipy upgrade, or with a change that moves the peak fits.
 GOLDEN_HERE = sys.platform == 'win32' and np.__version__ == '2.5.5' and scipy.__version__ == '1.18.1'
 PARENT_9248319 = {
     ('fit', 'linear'): (['0x1.765778a6ef9bep+11'], ['0x1.76275f0d7b653p+2'],
@@ -316,6 +317,23 @@ PARENT_9248319 = {
                               ['0x1.2d581cd8fa58ap+2', '0x1.2d38f9826f8bbp+2', '0x1.2dbfa6dce91dap+2',
                                '0x1.2d71e8ce68440p+2'],
                               ['0x1.48da52881b674p+8', '0x1.24c49e5acb7dcp+5', '0x1.7277ee4ceaff0p+6']),
+}
+
+PINNED_762 = {
+    ('fit', 'linear'): (['0x1.765778a71f462p+11'], ['0x1.76276018a24a3p+2'],
+                        ['0x1.4f3a1387f13d2p+7', '-0x1.50554dee9775cp+4']),
+    ('fit', 'quadratic'): (['0x1.774e8276d17bap+11'], ['0x1.87ea5fbb9ff91p+2'],
+                           ['0x1.2a4b3e5fb06fbp+7', '-0x1.53d32246cf63ep+4', '0x1.dc7cd283660b5p+4']),
+    ('series', 'linear'): (['0x1.f2ab8a6fb9993p+11', '0x1.f1d46d72756d7p+11', '0x1.f3396e04d5347p+11',
+                            '0x1.f39bccc24c2cfp+11'],
+                           ['0x1.21bb7b228c8f2p+2', '0x1.2187ec2ef859cp+2', '0x1.21f921ae7e876p+2',
+                            '0x1.21f0de86021aep+2'],
+                           ['0x1.83f423f9a12a6p+8', '0x1.2106419c221a2p+5']),
+    ('series', 'quadratic'): (['0x1.f3890594c5fa9p+11', '0x1.f28f57ca79c5dp+11', '0x1.f3e38dfad17ddp+11',
+                               '0x1.f49190c310345p+11'],
+                              ['0x1.2d581cd90f51ap+2', '0x1.2d38f98284ffbp+2', '0x1.2dbfa6dcfeb75p+2',
+                               '0x1.2d71e8ce7d1b1p+2'],
+                              ['0x1.48da523449435p+8', '0x1.24c49ea432aa5p+5', '0x1.7277f0875b062p+6']),
 }
 
 
@@ -335,12 +353,11 @@ def test_the_default_path_keeps_the_parents_numbers():
         else:
             ref, each = peaks.fit_series(E, ys, ss, o)
             got = ([f.peaks[0].area for f in each], [f.peaks[0].area_err for f in each], ref.background)
-        for g, want in zip(got, cols):
-            w = np.array([float.fromhex(v) for v in want])
+        for g, want, mine in zip(got, cols, PINNED_762[(kind, name)]):
+            np.testing.assert_allclose(g, [float.fromhex(v) for v in want], rtol=1e-6)
             if GOLDEN_HERE:
-                assert np.array_equal(np.asarray(g, float), w), (kind, name, [float(v).hex() for v in g])
-            else:
-                np.testing.assert_allclose(g, w, rtol=1e-6)
+                assert np.array_equal(np.asarray(g, float), [float.fromhex(v) for v in mine]), \
+                    (kind, name, [float(v).hex() for v in g])
 
 
 def test_options_text_leaves_terms_out_while_unset():
