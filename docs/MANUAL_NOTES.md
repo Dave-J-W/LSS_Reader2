@@ -3641,3 +3641,19 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   fitted: the line found is the two together, as before. Where the element asked for is there too, the fallback
   with the other element's lines finds it but can overstate it (synthetic: real Fe beside Eu found at 7.6 sigma
   but 59 % high, 106 against 67; the refusal alone 171).
+
+## Fit lines: a sum's model below zero is said (2026-12-24, #762's follow-up)
+- What it does: main man's order of 2026-12-24 after card s127 (8), where the sum's fitted model went below zero on 40
+  of the 728 census lines on main and on 33 with #762 ("an unreported negative model isn't honest"). Where the sum's
+  fitted model, its peaks and background, goes below zero in the fit's window, Fit lines says so: how many of the
+  window's channels, how deep in the sum's counts, and where. The fallback's note says it, or, where the line passed,
+  the line test's notes. `_flu.txt`'s header carries it, the Messages pane gives a warning, and the Experiment
+  layout's Fit check shows a short note on a line above panel (a)'s title, at its right end ("model < 0: 12 ch,
+  −650 counts"; outside the frame, so it covers no data or label). Words only: no number moves.
+- How: `fluorescence.sum_dips` (`DIP_BELOW`, the model in the sum's counts by k = median(sigma^2 / y)), `dip_words`
+  and `dip_note`; `elements._line_test` records `sum_dips`, `engine_result` gives it, `fitlines.Outcome.sum_dips`
+  keeps it, and `fitlines.check_fits(sum_dips=)` sets `st['sum_note']`, which `mcacheck._panel_sum` draws.
+  `tests/test_sum_model_dips.py` (synthetic spectra: a Range between two strong lines' flanks on a low background).
+- Caveat: the model read leaves an escape template's term out, and the words say so where one is fitted. The old
+  GUI's Fit check shows no note (its call passes none); its Messages pane and the header do. The fix itself, fitting
+  the flanks or holding the background non-negative, waits on the owner (TO-CONSIDER (f) on #762).

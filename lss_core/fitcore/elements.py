@@ -2683,6 +2683,7 @@ def _line_test(spectra, total, opt, measured=None):
     used = bool(each) and j is not None and not refused
     asked = centre is not None and bool(o1.x_range)
     fl_each = None                                               # Fit lines' own fits of the spectra, where it has them
+    sum_fit = None                                               # the sum's fit, where it is one (sum_dips)
     kind, words, fl_refused, fl_no_number = '', '', '', False
     changes = {}
     if opt.width == 'detector' and width_at is None:            # no line asked for, no energy: Fit lines fits the
@@ -2706,6 +2707,7 @@ def _line_test(spectra, total, opt, measured=None):
                   len(ref.peaks) - 1)
         r_w, o_w, j_w, e_w = ref, o, j, width_at
         fl_each = each
+        sum_fit = ref
     else:
         def stop(words):                                         # Fit lines' record where it gives no number
             r = ref if ref is None or (not refused and words == why) else replace(ref, ok=False, message=words)
@@ -2761,6 +2763,7 @@ def _line_test(spectra, total, opt, measured=None):
         else:
             ref_fb, _each_fb, _j_fb, o_fb, words, e_used, kind = got
             fl_each = _each_fb
+            sum_fit = ref_fb
         hs = _Shape.of(ref_fb, 0, kind)
         fw_e = detector_fwhm(e_used, level, rate_mcps=rate_w)
         changes = dict(centre='held', width='fixed', fixed_fwhm_kev=fw_e)
@@ -2830,13 +2833,16 @@ def _line_test(spectra, total, opt, measured=None):
             notes.append("the fallback's line keeps the core %r (fallback_core 'preset')%s" % (
                 opt.core, "; its eta fitted on the series' sum at the fallback's centre and width"
                 if opt.core == 'pseudo-voigt' else ''))
+    dips = _fl.sum_dips(sum_fit, x, fdata)                       # #762's follow-up: the sum's model below zero is
+    if dips and not fallen:                                      # said (the fallback's words say it already)
+        notes.append('line test: ' + _fl.dip_words(dips, templates is not None))
     rec = dict(refused=fl_refused, fallback=words, fallback_kind=kind, fit_lines_refuses=fl_no_number,
                unchecked=unchecked, fallen=fallen, ref=r_w, options=o_w, width_at=e_w, j=j_w,
                fl_each=fl_each if _is_rung0(opt if fam_plan is not None else replace(opt, family_lines='none'))
                else None,
                delta_chi2=delta, limits=limits, width_err=width_err, width_err_each=width_err_each,
                noise=dict(kev=float(noise), source=source, measured=measured), edge_lines=list(edges), notes=notes,
-               escape=escape, escape_notes=esc_notes)
+               escape=escape, escape_notes=esc_notes, sum_dips=dips)
     if law is not None:                                          # with rates only: the record as before without
         rec['law'] = law
     rec['law_rates'] = lr                                        # for the engine (not in the result's record)
