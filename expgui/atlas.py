@@ -3,8 +3,10 @@ docs/superpowers/specs/2026-12-04-reflectivity-atlas-design.md): Reflectivity �
 
 - ``AtlasWidget``: the atlas (``atlasplot.draw`` of the model's ``lss_core.atlas.Atlas``) with its controls (preset,
   R or R/R_F, the error display, the layers), and the ROI close-up beside it (``roipanel.RoiPanel``, the Pilatus
-  tab's panel): a click on a point shows its frame there, as Ref Patch sums it, with the point's numbers and error
-  parts. A click on a join's band opens Reflectivity › Patching at that join (``joinRequested``).
+  tab's panel), always on show: a series arrives with its first point's frame there (the owner, 2026-12-25, m882rf:
+  "always show point details (show first point by default)"), a click on a point shows that one's, as Ref Patch
+  sums it, with the point's numbers and error parts. A click on a join's band opens Reflectivity › Patching at that
+  join (``joinRequested``).
 - The helpers of Reflectivity › Patching's join on show (#882; the owner, 2026-12-23: "Replace" the join dialog):
   ``join_rows`` (the overlap's points of both scans with their residuals and whether the joint fit used them, the
   joint fit's points either side shown, not edited: the owner, 2026-12-04), ``scale_options`` (the scale on scan b
@@ -89,6 +91,7 @@ def drop_effect(before, after, j, drops):
     return ' '.join(said)
 
 MUTED = '#6b7280'
+NO_POINT = 'The first point\'s frame shows here once the series is reduced.'   # the side with no atlas on show
 ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
              'its dialog.')
 LAYERS = (('joins', 'Joins', 'The overlaps as bands coloured by their worst flag; click one for its dialog'),
@@ -275,26 +278,48 @@ class AtlasWidget(QWidget):
             w.setWordWrap(True)
             w.setMaximumHeight(80)
             v.addWidget(w)
-        self.pointLabel = QLabel('Click a point of the atlas.')
+        self.pointLabel = QLabel(NO_POINT)
         self.pointLabel.setObjectName('reflAtlasPointLabel')
         self.pointLabel.setWordWrap(True)
         self.pointLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.pointLabel.setMaximumHeight(140)
-        self.pointLabel.setToolTip('The point clicked: its scan and frame, Qz, R and its error, the sums of its '
-                                   'boxes and the error\'s parts (as Help › Error contributions)')
+        self.pointLabel.setToolTip('The point on show (the first, or the one clicked): its scan and frame, Qz, R and '
+                                   'its error, its boxes\' sums and the error\'s parts')
         v.addWidget(self.pointLabel)
         self.roi = RoiPanel(self.roiImage, self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog,
                             wide=False)
         self.roi.numbers_key, self.roi.cues_key = 'exp.ref.roi-sums', 'exp.ref.roi-checks'
-        self.roi.clear('Click a point of the atlas: its frame shows here')
+        self.roi.clear(NO_POINT)
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))
-        self.selected = None
+        self.selected = None             # the point on show (an index of the atlas on show), kept through a message
+        self.shownSeries = None          # what that point is of (``series_key``)
         return side
 
     # ---- drawing and picking
+    def series_key(self):
+        """Which series the atlas on show is of: the model's SPEC file and scans (None without a model). A new
+        reduction of the same key (a setting changed, Patching's Apply) is the same series."""
+        m = self.model
+        if m is None:
+            return None
+        return (getattr(m, 'spec', None), tuple(getattr(m, 'scans', ()) or ()))
+
     def set_atlas(self, atlas):
+        """Draw ``atlas`` and show a point's frame beside it: the first point of a series new here (the owner,
+        2026-12-25, m882rf), the point on show before when the same series was reduced again and that index is still
+        in it (shown again from the new atlas). A display only: nothing is reduced, saved or marked changed."""
+        key = self.series_key()
+        same = key is not None and key == self.shownSeries
+        keep = self.selected if same else None
         self.atlas = atlas
+        self.shownSeries = key
         self.draw()
+        if atlas is None:
+            return
+        n = len(atlas.qz)
+        self.selected = None
+        if n:
+            self.show_point(keep if keep is not None and 0 <= keep < n else 0)
 
     def draw(self):
         if self.atlas is None:
@@ -316,9 +341,13 @@ class AtlasWidget(QWidget):
         self.canvas.draw_idle()
 
     def show_message(self, text):
+        """No atlas, ``text`` in its place; the point's frame clears (the point on show is remembered, so that the
+        same series reduced again shows it again)."""
         self.message = text
         self.atlas = None
         self.draw()
+        self.pointLabel.setText(NO_POINT)
+        self.roi.clear(NO_POINT)
 
     def picked(self, event):
         hit = self.picks.at(event)
