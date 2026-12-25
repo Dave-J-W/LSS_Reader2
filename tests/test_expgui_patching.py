@@ -48,8 +48,11 @@ def test_patching_is_reflectivitys_second_tab(qapp, recorder, tmp_path):
         sub = w.findChild(QTabWidget, 'expSubTabs_reflectivity')
         assert [sub.tabText(i).replace('&&', '&') for i in range(sub.count())] == TABS
         assert isinstance(w.pages[('reflectivity', 'patching')], R.PatchingPage)
-        gid = w.findChild(QTabWidget, 'expSubTabs_gid')                   # the others keep their four
-        assert gid.count() == len(L.STAGE_IDS) and ('gid', 'patching') not in w.pages
+        gid = w.findChild(QTabWidget, 'expSubTabs_gid')                   # GID has its own fifth (#884), no Patching
+        assert gid.count() == len(L.STAGE_IDS) + 1 and ('gid', 'patching') not in w.pages
+        assert [s[0] for s in L.stages_of('gid')] == ['raw', 'reduce', 'classic', 'dynamics', 'compare']
+        for exp in ('fluorescence', 'gixos', 'gisaxs', 'alignment'):     # the others keep their four
+            assert w.findChild(QTabWidget, 'expSubTabs_%s' % exp).count() == len(L.STAGE_IDS)
         w.goto('reflectivity', 'patching')
         assert w.cell_shown() == ('reflectivity', 'patching') and sub.currentIndex() == 1
         w.goto('gid', 'reduce')

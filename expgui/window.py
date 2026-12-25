@@ -626,6 +626,15 @@ class ExperimentWindow(QMainWindow):
         says so: ' (reducing)', ' (settings changed since)'."""
         out = []
         for key, page in self.export_pages():
+            parts = getattr(page, 'export_parts', None)
+            if callable(parts):                    # a page with several write-outs (#884): one line each, keyed
+                try:                               # (experiment, stage, part); unticked when the page says so
+                    ticked = page.export_ticked() if callable(getattr(page, 'export_ticked', None)) else True
+                    out += [dict(key=key + (part,), exp=key[0], text='on show: %s (%s)' % (what, page.export_series()),
+                                 ticked=ticked) for part, what in parts()]
+                except Exception:                  # noqa: BLE001 (a page that cannot say is not offered)
+                    log.exception('Export: %s could not say its write-outs', key)
+                continue
             try:
                 if not page.has_export():
                     continue
@@ -740,11 +749,11 @@ class ExperimentWindow(QMainWindow):
             key = tuple(key)
             what = '%s, the run on show' % self.page_name(key)
             try:
-                page = self.pages[key]
+                page = self.pages[key[:2]]                 # (experiment, stage), and a part of its write-outs (#884)
                 stem = os.path.join(folder, '%s_%s' % (spec_part, export.slug(page.export_series()) or 'run'))
                 ensure()
                 before = present()
-                paths = list(page.export_to(stem) or [])
+                paths = list(page.export_to(stem, *key[2:]) or [])
             except Exception as e:                 # noqa: BLE001 (said)
                 lines.append(('Export: %s was not written: %s' % (what, e), True))
                 continue
@@ -902,10 +911,13 @@ class ExperimentWindow(QMainWindow):
         self.compressMessage = text
         notify = getattr(self.oldWindow, 'notify', None)
         if callable(notify):
+            self.toOld = True                      # not said back here by GID › Map & cuts (classic) (#884)
             try:
                 notify(text, title=framecopy.LABEL, level=level)
             except RuntimeError:                   # the main window already deleted: this status bar only
                 pass
+            finally:
+                self.toOld = False
         lines = text.split('\n')
         self.say(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0],
                  warning=level == 'warning')
@@ -1005,7 +1017,9 @@ class ExperimentWindow(QMainWindow):
         """What closing stops (closeEvent; a layout that failed while built or shown, MainWindow.dropExperimentLayouts
         and __init__): every experiment's run, Fluorescence's Compare presets, the frame copy (said); with ``timers``
         (the window is let go, not closed: a closed one may be shown again and goes on), the window's timers too.
-        Safe on a half-built window."""
+        Safe on a half-built window. First the old window's pages that GID › Map & cuts (classic) borrowed go back
+        (#884), before the old window closes or this one goes."""
+        self.give_back_old()
         for model in getattr(self, 'models', {}).values():
             model.stop()
         for page in getattr(self, 'pages', {}).values():     # Fluorescence's Compare presets (#636 §4): ended at once
@@ -1023,6 +1037,26 @@ class ExperimentWindow(QMainWindow):
             timer = getattr(self, name, None)
             if timer is not None:
                 timer.stop()
+
+    def give_back_old(self):
+        """#884: what the pages borrowed from the old window (GID › Map & cuts (classic), ``expgui.gidclassic``) given
+        back to its places; before that window shows (MainWindow.giveBackBorrowed) and when this one closes. Safe on
+        a half-built window; a page that fails is said in the log, the others go on."""
+        for key, page in list(getattr(self, 'pages', {}).items()):
+            give = getattr(page, 'give_back', None)
+            if callable(give):
+                try:
+                    give()
+                except Exception:                  # noqa: BLE001 (the others go back all the same)
+                    log.exception('%s could not give back what it borrowed', key)
+
+    def take_old_later(self):
+        """#884: the old window hidden again for this one (MainWindow.switchToLayout): a page on show that borrows
+        from it (GID › Map & cuts (classic)) takes its pages again, after the events in hand."""
+        for page in list(getattr(self, 'pages', {}).values()):
+            later = getattr(page, 'take_later', None)
+            if callable(later) and page.isVisible():
+                later()
 
     def switch_to_old_gui(self):
         """View › Switch to the old GUI (the flip, 2026-12-24). Opened from the old window: that window keeps the

@@ -1382,5 +1382,8 @@ class ComparePage(base.ComparePage):
         self.canK.draw_idle()
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
+from expgui.gidclassic import ClassicPage        # noqa: E402 (#884: Map & cuts (classic), the old GUI's pages)
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'classic': ClassicPage, 'dynamics': DynamicsPage,
+         'compare': ComparePage}
 Model = GIDModel                      # expgui/window.py's registry asks every experiment module for Model and PAGES
