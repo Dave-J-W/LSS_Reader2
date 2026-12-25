@@ -3575,6 +3575,41 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   its own (`python -m expgui` with no file) still opens the mock session. The old window's View menu sits before
   Tools and Help, as in the layout.
 
+## Experiment layout: GID › Map & cuts (classic) (2026-12-24, #884)
+- What it does: the owner, 2026-12-23: "a tab in gid just for the old style gid map and line cuts". GID's tab after
+  Reduce & fit, with Map and Cuts sub-tabs (mockup m884a2). Map holds the old GUI's Pilatus page whole (the top row,
+  the GID map with its colour bar and profiles, the movie row, GID Patch, Worksheet…, the GID menu, the cut direction
+  and range, Line/Area Cuts); Cuts holds its Line/Area Cuts page whole (the plot, Fit peaks, Fit options…). The old
+  methods drive them as in the old GUI. Each sub-tab has a left column: the GID series on show, whether the page is
+  taken, Map's line cut (the shared band and range of #679, kept in step with the old range box) and Save result (the
+  map's Save to workbook; on Cuts the old page's own Save).
+- How: `expgui/gidclassic.py` (`ClassicPage`) and `expgui/borrow.py` (`Borrow`, `wrap_page`). Shown with the old
+  window hidden behind the layout and a GID series on show, the page brings the old window to the layout's file and
+  that series with every frame (its scan box and Select All, as a user would), then borrows the two pages; GID Patch
+  makes the map, as in the old GUI. `MainWindow.switchToOldGui` (and its showEvent) and the layout's close give them
+  back to their places, as visible as before. The old GUI's selection stays on the series: its map is kept.
+- While borrowed: Reflectivity, Ref Patch, the GISAXS menu, Burn Test and GIOXS are hidden; Save image… and the cuts'
+  Export are taken off the page and Export GID is greyed (File › Export… offers the classic map's files, the map as an
+  image and the cuts once the old GUI has them: `MainWindow.saveGIDDataTo`, `saveCutDataTo`); the worksheet and the
+  cut-fit options dock on the layout's right; Form Factor opens as the layout's window, over its centre; the old
+  code's switch to its cuts page (`MainWindow.showCutsPage`) shows the Cuts sub-tab; the old window's messages
+  (`MainWindow.notify`, its `notified` signal) are said in the layout's Messages too, warnings as warnings.
+- The review's fixes (2026-12-24): File › Export… lists the classic write-outs only once the page has borrowed in
+  the layout's life, ticked when the dialog opens on this page and unticked from any other (gui man's ruling, after
+  the re-review); the cuts only while they were drawn here of the scans selected (they are remembered with those
+  scans when drawn); the map and its image only while the map is of the old selection (its own scans,
+  `gidLevels`, as Save to workbook names them; a series change keeps the other series' map), and Save result is on
+  under the same test. A frame's cuts are written as `<stem>_classic_<frame labels>_cut.txt`. Given back, the old
+  window's tab is the one it showed before the take, Form Factor is the old window's again, and a dock closed in the
+  layout stays closed. A take that fails part-way gives back what it took and says so in one line. While the old
+  window waits for its GID patch or a task, a series change is selected there once the wait ends. Leaving the page
+  pauses a movie playing on the borrowed Map. The band shows only along a Q cut of a map in Q, after a redraw too.
+- Caveat: the classic saves go to the old GUI's workbook (beside its SPEC file, as always); GID › Compare does not
+  list classic saves. A range in the old box wider than the map shows on the band as its part on the map, and the box
+  keeps the text typed (the old cut reads the box). The Form Factor dialog's stacking over the layout is still to be
+  checked on a real Windows screen (offscreen tests cannot show it). Opened with no old GUI (the layout alone), with
+  the old GUI on show, no file or no GID series on show, the page says so in one line and borrows nothing.
+
 ## Fit lines: another element's line is not the line asked for (2026-12-24, #762)
 - What it does: the owner's choice of 2026-12-24 on #762 ("Fix the line test, then ship"). Fit lines' sum test
   (and every per-element and series fit, one engine) refuses the line found in the sum when another element's line

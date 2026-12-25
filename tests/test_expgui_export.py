@@ -139,7 +139,7 @@ def test_no_layout_page_writes_out_but_the_old_window_keeps_its_buttons(qapp, re
         pages = [p for p in w.pages.values() if hasattr(p, 'export_to')]
         assert sorted(type(p).__module__ + '.' + type(p).__name__ for p in pages) == sorted(
             ['expgui.%s.ReducePage' % m for m in ('refl', 'gid', 'fluo', 'gixos', 'gisaxs', 'align')] +
-            ['expgui.gid.DynamicsPage'])
+            ['expgui.gid.DynamicsPage', 'expgui.gidclassic.ClassicPage'])       # #884: the classic map and cuts
         assert not any(p.has_export() for p in pages)                                     # nothing on show yet
     finally:
         w.close()
