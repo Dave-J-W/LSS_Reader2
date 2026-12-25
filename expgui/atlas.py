@@ -91,6 +91,7 @@ def drop_effect(before, after, j, drops):
     return ' '.join(said)
 
 MUTED = '#6b7280'
+DEFAULT_VIEW = 'comparison'              # the View box's preset on opening (a key of atlasplot.PRESETS)
 NO_POINT = 'The first point\'s frame shows here once the series is reduced.'   # the side with no atlas on show
 ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
              'its dialog.')
@@ -112,7 +113,9 @@ class AtlasWidget(QWidget):
         self.model = model
         self.atlas = None
         self.picks = P.Picks()
-        self.style = P.DETAIL
+        # the View box opens on Comparison (the owner, 2026-12-25, m882rf: "make the 'compare' (simple plot) the
+        # default"); Detail is one choice away
+        self.style = P.PRESETS[DEFAULT_VIEW]
         self.setObjectName('reflAtlasWidget')
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
@@ -157,8 +160,9 @@ class AtlasWidget(QWidget):
         self.presetCombo.setObjectName('reflAtlasPresetComboBox')
         self.presetCombo.addItem('Detail (atlas)', 'detail')
         self.presetCombo.addItem('Comparison (clutter off)', 'comparison')
-        addendumtip.tip(self.presetCombo, 'Two sets of defaults: Detail shows every layer, Comparison turns the '
-                                          'clutter off.', 'exp.ref.atlas-view')
+        self.presetCombo.setCurrentIndex(self.presetCombo.findData(DEFAULT_VIEW))
+        addendumtip.tip(self.presetCombo, 'Two sets of defaults: Detail shows every layer, Comparison (the default) '
+                                          'turns the clutter off.', 'exp.ref.atlas-view')
         row.addWidget(QLabel('View'))
         row.addWidget(self.presetCombo)
         self.rrfCheck = QCheckBox('R/R_F')
