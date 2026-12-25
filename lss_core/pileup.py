@@ -592,13 +592,14 @@ class RateNote:
     point_rates: np.ndarray = field(default=None, repr=False)   # (P,) each point's rate per element, NaN unknown
     loss: float = math.nan   # 1 − e^(−τ r) at the busiest point: the loss the correction takes out there
     spread: float = math.nan  # its change from the quietest to the busiest point, with τ
+    single_element: bool = False   # a single-element detector's scan: no pile-up correction is made for it yet
 
 
 def _loss(tau, r):
     return -np.expm1(-tau * r)
 
 
-def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
+def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True, single_element=False):
     """The window's note for a scan whose rate per detector element reaches ``threshold_cps`` at some point, or
     None (#656). The note changes no number: it says how low a line reads uncorrected, and points at Fit lines'
     pile-up correction (#421), on by default for the seven-element Xspress3X's files.
@@ -609,7 +610,10 @@ def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
     1 − e^(−τ r) is given at the busiest point with τ = ``TAU_XSPRESS3X_S`` ± ``SIGMA_TAU_XSPRESS3X_S`` (the figure
     the correction uses), and its change from the quietest point to the busiest, which bends a trend over the scan.
     ``same_detector`` False: the scan was not taken on the detector τ was measured on, and the words say it may
-    differ and is corrected there only with a τ typed."""
+    differ and is corrected there only with a τ typed. ``single_element`` True (one element in every file): the
+    words say plainly that no pile-up correction is made for such a scan yet (#890: its loss beyond the processor's
+    own dead time is measured for one borrowed set-up only, card s129), and give the size as the seven-element
+    detector's; the numbers are the same."""
     r = np.asarray(rates_cps, float)
     if r.ndim == 1:
         r = r[:, None]
@@ -628,19 +632,32 @@ def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
     n_above, n_pts = int(np.sum(point[has] >= threshold_cps)), int(has.sum())
     pct = lambda v: '%.0f' % (100 * v)
     pm = lambda a, b: '%.0f' % max(100 * (b - a) / 2, 1)
-    text = 'Pile-up: up to %.2f Mcps per element in this scan: a line reads %s ± %s %% low' % (
-        top / 1e6, pct(loss), pm(low, high))
-    if n_pts == 1:
-        text += ' uncorrected.'
-    elif s_high < NOTE_STEADY:
-        text += ' uncorrected, about equally at every point (a steady rate), so its trend keeps its shape.'
+    if single_element:
+        text = ('Pile-up: up to %.2f Mcps per element in this scan, and no pile-up correction is made for a '
+                "single-element detector's scans yet: its loss per event is not measured for these set-ups and may "
+                "differ. At the seven-element Xspress3X's, a line would read %s ± %s %% low"
+                % (top / 1e6, pct(loss), pm(low, high)))
+        if n_pts == 1:
+            text += '.'
+        elif s_high < NOTE_STEADY:
+            text += ', about equally at every point.'
+        else:
+            text += ' at the busiest point, the loss varying by %s %% along the scan.' % pct(spread)
     else:
-        text += ' there uncorrected, and the loss varies by %s %% along the scan, which bends its trend.' % pct(spread)
+        text = 'Pile-up: up to %.2f Mcps per element in this scan: a line reads %s ± %s %% low' % (
+            top / 1e6, pct(loss), pm(low, high))
+        if n_pts == 1:
+            text += ' uncorrected.'
+        elif s_high < NOTE_STEADY:
+            text += ' uncorrected, about equally at every point (a steady rate), so its trend keeps its shape.'
+        else:
+            text += (' there uncorrected, and the loss varies by %s %% along the scan, which bends its trend.'
+                     % pct(spread))
     if top > NOTE_RATE_MEASURED_CPS:
         text += ' This rate is beyond those the loss was measured at.'
-    if same_detector:
+    if same_detector and not single_element:
         text += ' Fit options\' pile-up correction (on by default for this detector) takes it out.'
-    else:
+    elif not single_element:
         text += (' The loss was measured on another detector: here it may differ, and Fit options\' pile-up '
                  'correction needs a τ typed.')
     tip = [
@@ -662,13 +679,18 @@ def high_rate_note(rates_cps, threshold_cps=NOTE_RATE_CPS, same_detector=True):
         "The note changes no number. The correction is Fit options' pile-up check box (issue #421): on by default "
         "for the seven-element Xspress3X's files, it multiplies each element's line by exp(tau r) and keeps the "
         "factor's error, from tau's, apart in _flu_pileup.txt."]
-    if not same_detector:
+    if single_element:
+        tip.append("Caveat: this is a single-element detector's file. Its processor's own dead time is corrected "
+                   '(real / live); the pile-up loss beyond it is not corrected by default, in either window. That '
+                   'loss has been measured on one borrowed single-element set-up only (issue #890), so the size '
+                   "above is the seven-element Xspress3X's, not this detector's.")
+    elif not same_detector:
         tip.append("Caveat: this file is not from the seven-element detector (one element, or no #@DCT lines). "
                    "Another processor's pulse-pair time differs, and its counts may not carry the dead-time "
                    'factor, so the rate here may read low too. Its files are corrected only with a tau typed in '
                    'Fit options, until a busy scan of that detector is measured.')
     return RateNote(top, low, high, quiet, s_low, s_high, n_above, n_pts, bool(same_detector), text,
-                    '\n\n'.join(tip), point, loss=loss, spread=spread)
+                    '\n\n'.join(tip), point, loss=loss, spread=spread, single_element=bool(single_element))
 
 
 def _chosen(es, elements):
@@ -720,7 +742,8 @@ def note_for_spectra(spectra, elements=None, threshold_cps=NOTE_RATE_CPS):
     if not many:
         return None
     rates = np.concatenate([_row_means(element_rates(es, elements)) for es in many])
-    return high_rate_note(rates, threshold_cps, all(_same_detector(es, elements) for es in many))
+    return high_rate_note(rates, threshold_cps, all(_same_detector(es, elements) for es in many),
+                          single_element=all(len(es.elements) == 1 for es in many))
 
 
 def note_for_points(ents, elements=None, threshold_cps=NOTE_RATE_CPS):
@@ -736,7 +759,8 @@ def note_for_points(ents, elements=None, threshold_cps=NOTE_RATE_CPS):
             files[id(es)] = (es, _row_means(element_rates(es, elements)))
     rates = np.array([files[id(es)][1][p] for es, p in ents])
     same = all(_same_detector(es, elements) for es, _ in files.values())
-    return high_rate_note(rates, threshold_cps, same)
+    return high_rate_note(rates, threshold_cps, same,
+                          single_element=all(len(es.elements) == 1 for es, _ in files.values()))
 
 
 def _row_means(r):

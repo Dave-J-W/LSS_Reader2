@@ -3690,3 +3690,21 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - Caveat: the model read leaves an escape template's term out, and the words say so where one is fitted. The old
   GUI's Fit check shows no note (its call passes none); its Messages pane and the header do. The fix itself, fitting
   the flanks or holding the background non-negative, waits on the owner (TO-CONSIDER (f) on #762).
+
+## MCA: the high-rate note says a single-element scan gets no pile-up correction yet (2026-12-25, #890)
+
+#890 is the task "pile-up tau for the single-element detectors". Main man ruled on 2026-12-25 that #656's high-rate
+note should say plainly that a busy single-element scan gets no pile-up correction yet (card s125 found busy
+single-element scans in five of six beamtimes; card s129 measured the loss for one borrowed set-up only).
+
+- **What it does:** where every listed file has one detector element and the scan's rate reaches the note's 0.1 Mcps,
+  the note now says that no pile-up correction is made for a single-element detector's scans yet, that its loss per
+  event is not measured for these set-ups and may differ, and gives the loss a line would have at the seven-element
+  Xspress3X's. It no longer tells such a scan that Fit options' correction needs a tau typed. Its tooltip's caveat
+  says the processor's own dead time is corrected (real / live) and the pile-up beyond it is not, by default, in
+  either window. Words only: every number the note gives is the same.
+- **How:** `pileup.high_rate_note(single_element=)`, set by `note_for_spectra` and `note_for_points` where every file
+  has one element; `RateNote.single_element`. `tests/test_pileup_note.py`.
+- **Caveat:** the old GUI's Fit lines reads no per-element rates from a single-element file, so even a typed tau
+  leaves it uncorrected there (NO_RATES); the Experiment layout's does read them. That difference, and which tau a
+  single-element set-up should get, wait on the owner (#890).

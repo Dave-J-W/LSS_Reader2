@@ -103,3 +103,37 @@ def test_rates_and_the_note_from_the_element_spectra():
     both = pileup.note_for_spectra([es, es], threshold_cps=1.5e5)
     assert both.n_points == 6 and both.n_above == 4
     assert pileup.note_for_spectra([]) is None and pileup.note_for_points([]) is None
+
+def test_a_single_element_scan_is_said_to_get_no_correction_yet():
+    """#890 (main man's ruling of 2026-12-25 on card s125's questions): a busy single-element scan's note says plainly
+    that no pile-up correction is made for it yet, and gives the size as the seven-element detector's. Words only:
+    every number is the one the note gives without the flag. Card s129 measured one borrowed set-up's loss only."""
+    r = _rates([1e5, 2e5, 3e5, 2.5e5], n_el=1)
+    plain = pileup.high_rate_note(r, same_detector=False)
+    one = pileup.high_rate_note(r, same_detector=False, single_element=True)
+    assert one.single_element and not plain.single_element
+    for k in ('rate_cps', 'low', 'high', 'quiet_cps', 'spread_low', 'spread_high', 'n_above', 'n_points', 'loss',
+              'spread'):
+        assert getattr(one, k) == getattr(plain, k)
+    assert "no pile-up correction is made for a single-element detector's scans yet" in one.text
+    size = '%.0f ± %.0f %% low' % (100 * one.loss, max(100 * (one.high - one.low) / 2, 1))    # one element: 0.24 Mcps
+    assert "At the seven-element Xspress3X's, a line would read %s at the busiest point" % size in one.text
+    assert 'τ typed' not in one.text and 'on by default' not in one.text and 'may differ' in one.text
+    assert 'not corrected by default, in either window' in one.tooltip and '#890' in one.tooltip
+    assert 'one element, or no #@DCT lines' not in one.tooltip
+    # a steady scan and a single point end the sentence as the other words do
+    assert pileup.high_rate_note(_rates([3e5, 3e5], n_el=1), single_element=True).text.endswith('every point.')
+    assert pileup.high_rate_note(_rates([3e5], n_el=1), single_element=True).text.endswith('% low.')
+
+
+def test_the_callers_tell_a_single_element_file():
+    P, C = 3, 100
+    counts = np.ones((P, 1, C)) * np.array([1e3, 2e3, 4e3])[:, None, None]
+    es1 = SimpleNamespace(elements=(1,), counts=counts, ctime=np.ones((P, 1)), present=np.ones((P, 1), bool),
+                          dtc=np.full((P, 1), ''))
+    assert pileup.note_for_spectra(es1).single_element and pileup.note_for_spectra([es1, es1]).single_element
+    assert pileup.note_for_points([(es1, 1), (es1, 2)]).single_element
+    es7 = SimpleNamespace(elements=tuple(range(1, 8)), counts=np.repeat(counts, 7, axis=1), ctime=np.ones((P, 7)),
+                          present=np.ones((P, 7), bool), dtc=np.full((P, 7), ''))
+    assert not pileup.note_for_spectra(es7).single_element                     # another detector, not one element
+    assert not pileup.note_for_spectra([es1, es7]).single_element              # a seven-element file among them
