@@ -3574,3 +3574,25 @@ escan its own series) a click reads one escan's file, not every escan of the fil
 - A fresh start opens the layout with no file (no mock session; the Mock session button loads it); the prototype on
   its own (`python -m expgui` with no file) still opens the mock session. The old window's View menu sits before
   Tools and Help, as in the layout.
+
+## Experiment layout: GID › Map & cuts (classic) (2026-12-24, #884)
+- What it does: the owner, 2026-12-23: "a tab in gid just for the old style gid map and line cuts". GID's tab after
+  Reduce & fit, with Map and Cuts sub-tabs (mockup m884a2). Map holds the old GUI's Pilatus page whole (the top row,
+  the GID map with its colour bar and profiles, the movie row, GID Patch, Worksheet…, the GID menu, the cut direction
+  and range, Line/Area Cuts); Cuts holds its Line/Area Cuts page whole (the plot, Fit peaks, Fit options…). The old
+  methods drive them as in the old GUI. Each sub-tab has a left column: the GID series on show, whether the page is
+  taken, Map's line cut (the shared band and range of #679, kept in step with the old range box) and Save result (the
+  map's Save to workbook; on Cuts the old page's own Save).
+- How: `expgui/gidclassic.py` (`ClassicPage`) and `expgui/borrow.py` (`Borrow`, `wrap_page`). Shown with the old
+  window hidden behind the layout and a GID series on show, the page brings the old window to the layout's file and
+  that series with every frame (its scan box and Select All, as a user would), then borrows the two pages; GID Patch
+  makes the map, as in the old GUI. `MainWindow.switchToOldGui` (and its showEvent) and the layout's close give them
+  back to their places, as visible as before. The old GUI's selection stays on the series: its map is kept.
+- While borrowed: Reflectivity, Ref Patch, the GISAXS menu, Burn Test and GIOXS are hidden; Save image… and the cuts'
+  Export are taken off the page and Export GID is greyed (File › Export… offers the classic map's files, the map as an
+  image and the cuts once the old GUI has them: `MainWindow.saveGIDDataTo`, `saveCutDataTo`); the worksheet and the
+  cut-fit options dock on the layout's right; Form Factor opens over the layout; the old code's switch to its cuts
+  page (`MainWindow.showCutsPage`) shows the Cuts sub-tab.
+- Caveat: the classic saves go to the old GUI's workbook (beside its SPEC file, as always), which GID › Compare does
+  not read when the layout's output folder differs. Opened with no old GUI (the layout alone), with the old GUI on
+  show, no file or no GID series on show, the page says so in one line and borrows nothing.

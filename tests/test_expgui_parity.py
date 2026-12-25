@@ -14,6 +14,7 @@ import sys
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
 STATUSES = ('hosted', 'gap', 'export', 'old')
 
 
@@ -57,10 +58,20 @@ def test_rows_are_well_formed():
 @pytest.fixture
 def layout(window, tmp_path, qapp):
     """The Experiment layout opened from a main window, as the View menu opens it (the Session page then hosts the
-    main window's Timeline, live)."""
-    from expgui.window import ExperimentWindow
-    w = ExperimentWindow(window, str(tmp_path))
-    w.show()
+    main window's Timeline, live). On the public NX file with the main window hidden behind it, as a start shows it,
+    and GID › Map & cuts (classic) shown once, so that the main window's pages it borrows (#884) are in the layout:
+    their controls are found there, and their write-outs must not be."""
+    if not os.path.exists(NX):
+        pytest.skip('NX_school sample data not present')
+    window.prefs['gid_background_patch'] = False         # no background GID patch of the 45 frames (20 to 50 s)
+    window.openSpecFileNamed(NX)
+    window.directory = str(tmp_path)                       # never beside the sample data
+    w = window.switchToLayout(keep=False)
+    w.timer.stop()
+    w.goto('gid', 'classic')
+    for _ in range(5):
+        qapp.processEvents()
+    assert w.pages[('gid', 'classic')].borrowed
     w.goto('session', '')      # the Timeline is moved into the Session page when that page is shown
     qapp.processEvents()
     yield w
