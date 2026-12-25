@@ -15549,7 +15549,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.ui.cutPlotMplWidget.canvas.ax.set_yscale('linear')
         self.ui.cutPlotMplWidget.canvas.ax.set_ylabel('Intensity (counts / %s)' % self.pilPer())   # #433
         self.ui.cutPlotMplWidget.canvas.ax.grid(visible=False)
-        title='File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums))
+        # the SPEC file's name, not its whole path (a long, private path on the figure; #884)
+        title='File: '+os.path.basename(str(self.specFileName))+' S# '+listText(np.sort(self.selectedScanNums))
         if self.det=='Pilatus':
             currentcutindex=self.ui.pilCutDirComboBox.currentIndex()
             cutrange=str(self.ui.pilIntRangeLineEdit.text())
