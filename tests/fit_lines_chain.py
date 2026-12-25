@@ -14,6 +14,16 @@ from lss_core.fitcore import fluorescence as _fl
 from lss_core.fitcore._deps import ensure
 
 
+def _median_beam(beam_kev):
+    """The one beam energy the engine's line test takes (``elements._run_beam``): the value, or the median of the
+    finite ones; None where there is none."""
+    if beam_kev is None:
+        return None
+    b = np.asarray(beam_kev, float).ravel()
+    b = b[np.isfinite(b)]
+    return None if not len(b) else float(np.median(b))
+
+
 def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, noise_kev=0.12,
                               strip_escapes=True, credible=True, limits_when_refused=True, progress=None,
                               fallback=True, noise_set=None, family=None, beam_kev=None, width_from_run=True,
@@ -82,15 +92,27 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
                                      template_scale=scale, progress=sp, on_fit=on_fit)
     j = peaks.line_index(ref, o.centres) if each else None
     refused, limits, why_fallback, found_at, fallback_kind, delta_chi2 = '', [], '', None, '', None
+    match, named, options_plain, why_plain = None, [], options, ''     # card s127 (7): the fallback without them
     if credible and each and j is not None:
         refused = _fl.credible_line(ref, j, centre, law_level, rate_mcps=law_rate)
-        if not refused and not o.fwhm and centre is not None and options.x_range:
+        # #762 (the owner's choice of 2026-12-24, card s126): another element's line or the scatter, refused with no
+        # found_at; the engine's line test calls the same function on the same sum, beam and family
+        match = None if refused else _fl.other_element_match(ref, j, centre, data, _median_beam(beam_kev), law_level,
+                                                             family or target, rate_mcps=law_rate)
+        other = match['words'] if match else ''
+        if other:                                     # the owner's choice of 2026-12-24: the fallback fits that
+            refused = why_plain = other               # element's lines beside the asked one ("Fit the other line too")
+            options_plain = options
+            options, named = _fl.other_lines_options(options, match, law_level, law_rate)
+            refused += _fl.other_lines_words(match, named)
+        elif not refused and not o.fwhm and centre is not None and options.x_range:
             fw = _fl.detector_fwhm(centre, law_level, rate_mcps=law_rate)
             delta_chi2 = _fl.line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
             if not delta_chi2 > _fl.LINE_DELTA_CHI2:  # the owner's rule (#441, #446)
                 refused = _fl.line_test_refusal(ref, j, fw, delta_chi2, centre)
         if refused:                                   # the sum's shape is not the element's line (#259)
-            found_at = float(ref.peaks[j].centre)     # kept for the fallback where the fit at the asked energy fails
+            if not other:                             # kept for the fallback where the fit at the asked energy fails
+                found_at = float(ref.peaks[j].centre)
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
     asked = centre is not None and bool(options.x_range)
     if asked and not each and not _fl._in_box(centre, box, noise_kev):
@@ -105,6 +127,15 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
             got = _fl._fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, sp,
                                  found_at=found_at, noise_set=noise_set, measured=noise_measured, on_fit=on_fit,
                                  **law)
+            if named:                                 # card s127 (7): the named lines only where they lower the BIC
+                got0 = _fl._fallback_fits(x, fdata, templates, options_plain, centre, noise_kev, poisson, why_plain,
+                                          sp, found_at=found_at, noise_set=noise_set, measured=noise_measured,
+                                          on_fit=on_fit, **law)
+                keep, more = _fl.other_lines_kept(None if isinstance(got, str) else got[0],
+                                                  None if isinstance(got0, str) else got0[0], match, named)
+                if not keep:
+                    got, options = _fl.plain_fallback(got, got0, why_plain, more), options_plain
+                    why = why_plain + more
         limit_weight = 5
         if isinstance(got, str):                      # no fallback number either: say why
             refused = '%s; %s' % (why, got)

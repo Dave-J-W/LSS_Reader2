@@ -38,7 +38,7 @@ def _pulls(both, truth):
     return np.array([(r.peaks[j].area - truth * step / xs.SCALE) / r.peaks[j].area_err for r in both['each']])
 
 
-@pytest.mark.parametrize('rep', [13, 14])
+@pytest.mark.parametrize('rep', [31])
 def test_a_degenerate_sum_is_not_used(rep, monkeypatch):
     """#259: the degenerate sum's shape is not used. Without the fallback (``fallback=False``) the number is the
     unchecked fit's, the sum's line as found, said so (#739 step 9b, a deliberate change: before, no number); by
@@ -46,9 +46,12 @@ def test_a_degenerate_sum_is_not_used(rep, monkeypatch):
     words, ``refused`` empty, and the limits beside.
     Since the sum's fit starts from a grid (#441, xrf-fitbench's sum-fit rule) it no longer stops on these
     degenerate lines (test_the_grid_finds_no_degenerate_line), so the check is tested on the sum's single start
-    of before the grid (``START_WIDTHS`` empty), where the defect reproduces on reps 13 and 14 (lines 0.19 and
-    0.17 x the detector's width, median pulls -5.7 and -5.8). Rep 15 no longer does with the sum's tighter
-    tolerance (0.99 x): a deliberate change of this expectation."""
+    of before the grid (``START_WIDTHS`` empty). There the defect reproduced on reps 13 and 14 (lines 0.19 and
+    0.17 x the detector's width, median pulls -5.7 and -5.8); rep 15 stopped with the sum's tighter tolerance.
+    Since #762 every start, the single one too, takes its heights from the weighted linear fit of its shape, and the
+    single start stops on a degenerate line far less often: on reps 0 to 40 in 1 against 6 before (13, 14, 20, 23,
+    25, 29), and on none of reps 41 to 90. Rep 31 is the one left (0.09 x the detector's width, median pull -13): a
+    deliberate change of this expectation, the check tested where the defect still reproduces."""
     monkeypatch.setattr(peaks, 'START_WIDTHS', ())
     data, o, truth = _series(WEAK, rep)
     old = fluo.fit_line_series(data, o, strip_escapes=False, credible=False)
