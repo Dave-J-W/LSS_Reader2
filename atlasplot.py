@@ -14,8 +14,8 @@ Layers, each set by the ``Style`` (two presets, ``DETAIL`` and ``COMPARE``; any 
 - the joins' fits (``fits``): the joint fit's curve over the points it used; with the inset, the Qoff fits;
 - the tracks under the curve (``TRACKS``): the errors (σ/R in %, stacked by the parts' shares of the variance: where
   the error comes from along the curve, which bars on a log axis cannot show when σ is 0.1 % of R), absorber, slits,
-  spot, background, monitor, ROI offset, dose; each lane's name is inside it at its top left, before its own tag
-  ("name · tag", m882rf), so that ``hold_left`` can give the figure a narrow fixed left margin;
+  spot, background, monitor, ROI offset, dose; each lane's name is inside it at its top left, its own tag chained
+  after it ("· tag", m882rf), so that ``hold_left`` can give the figure a narrow fixed left margin;
 - the edge inset: the points near Qc, the edge fit's curve, Qc and the Qoff proposals with σ_Q;
 - the ratio panel (comparison): each dataset over the first, with the propagated 1σ band.
 """
@@ -423,19 +423,29 @@ def _lane_label(ax, text):
     return ax.text(0.01, 0.85, text, transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top', gid=LANE_LABEL)
 
 
+TAG_GAP_PT = 3                          # between a lane's name and its tag, in points
+
+
 def _name_lane(ax, name):
-    """The track's ``name`` inside its lane, at the top left, joined to the lane's own tag where it has one ("name ·
-    tag"), in place of a y label outside the lane (the owner, 2026-12-25, m882rf). A short label, not a title: the
-    lane labels keep the short-title rule (``expgui.base.TITLE_MAX``)."""
-    tags = [t for t in ax.texts if t.get_gid() == LANE_LABEL]
-    if tags:
-        lab = tags[0]
-        lab.set_text('%s · %s' % (name, lab.get_text()))
-    else:
-        lab = _lane_label(ax, name)
+    """The track's ``name`` inside its lane at the top left, in place of a y label outside the lane (the owner,
+    2026-12-25, m882rf), and the lane's own tag, where it has one, chained right after it as "· tag". Two
+    ``LANE_LABEL`` texts, each a short label under the short-title rule (``expgui.base.TITLE_MAX``): the tag is
+    anchored to the name text (``xycoords=name``), so it is placed at render time and follows the name through
+    ``hold_left`` and every resize. Returns (name, tag), tag None where the lane has none."""
+    own = [t for t in ax.texts if t.get_gid() == LANE_LABEL]
+    words = [t.get_text() for t in own]
+    for t in own:
+        t.remove()
+    lab = _lane_label(ax, name)
     lab.set_fontsize(LANE_FONT)
     lab.set_color(LANE_INK)
-    return lab
+    tag = None
+    anchor = lab
+    for w in words:
+        tag = ax.annotate('· ' + w, xy=(1, 0.5), xycoords=anchor, xytext=(TAG_GAP_PT, 0), textcoords='offset points',
+                          ha='left', va='center', fontsize=LANE_FONT, color=LANE_INK, gid=LANE_LABEL)
+        anchor = tag
+    return lab, tag
 
 
 def hold_left(fig, px):
@@ -510,7 +520,7 @@ def _track_slits(ax, at):
         _no_data(ax, 'slit positions')
         return
     ax.set_yscale('log')
-    _lane_label(ax, 'mm S1 —  S2 --  ▼ moved')
+    _lane_label(ax, 'gap (mm) S1 —  S2 --  ▼ moved')
 
 
 def _track_spot(ax, at):
@@ -524,7 +534,7 @@ def _track_spot(ax, at):
             if t is not None:
                 tw.hlines(t, q0, q1, colors='#555555', lw=0.8, linestyles=':')
         tw.tick_params(labelsize=5.5)
-    _lane_label(ax, 'Sample_X —  Tilt ⋯ right')
+    _lane_label(ax, 'Sample_X —  Tilt ⋯ (right)')
 
 
 def _per_point(ax, at, values, log=False, fmt='%.3g'):
@@ -575,7 +585,7 @@ def _track_dose(ax, at):
         _no_data(ax, 'dose')
         return
     ax.set_yscale('log')
-    _lane_label(ax, 'photons, running sum')
+    _lane_label(ax, 'dose, photons (running sum)')
 
 
 def _track_errors(ax, at):

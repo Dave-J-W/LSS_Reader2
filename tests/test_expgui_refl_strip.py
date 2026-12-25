@@ -127,14 +127,23 @@ def test_in_detail_each_lanes_name_is_inside_the_lane(page, recorder):
     lanes = [ax for ax in fig.axes[1:] if ax.get_subplotspec() is not None]
     assert all(ax.get_ylabel() == '' for ax in lanes)                      # no y label outside a lane
     texts = [t for ax in lanes for t in ax.texts if t.get_gid() == P.LANE_LABEL]
+    w.canvas.draw()
+    r = w.canvas.get_renderer()
     for _key, name in P.TRACKS:
-        mine = [t for t in texts if t.get_text() == name or t.get_text().startswith(name + ' · ')]
+        mine = [t for t in texts if t.get_text() == name]
         assert len(mine) == 1, (name, [t.get_text() for t in texts])
         t = mine[0]
         x, y = t.get_position()
         assert t.get_transform() == t.axes.transAxes and x < 0.1 and 0.5 < y <= 1        # inside, top left
-        assert t.get_fontsize() == pytest.approx(6.5) and t.get_color() == '#374151'
-        assert base.title_problem(t.get_text()) == '', t.get_text()                     # a short label
+        box = t.get_window_extent(r)
+        inside = t.axes.get_window_extent(r)
+        assert inside.x0 <= box.x0 and box.x1 <= inside.x1 and inside.y0 <= box.y0 and box.y1 <= inside.y1
+        tags = [u for u in t.axes.texts if u.get_gid() == P.LANE_LABEL and u is not t]
+        for u in tags:                                                  # its tag after it, never over it
+            assert u.get_text().startswith('· ') and u.get_window_extent(r).x0 >= box.x1, u.get_text()
+        for u in [t] + tags:
+            assert u.get_fontsize() == pytest.approx(6.5) and u.get_color() == '#374151'
+            assert base.title_problem(u.get_text()) == '', u.get_text()                 # each a short label
     assert fig.axes[0].get_ylabel() == 'R'                                 # the main plot keeps its label
     assert recorder.exceptions == []
 
