@@ -93,7 +93,10 @@ def drop_effect(before, after, j, drops):
 MUTED = '#6b7280'
 LEFT_PX = 72                             # the atlas's left margin, px: the main plot's R or R/R_F and its ticks
 DEFAULT_VIEW = 'comparison'              # the View box's preset on opening (a key of atlasplot.PRESETS)
-NO_POINT = 'The first point\'s frame shows here once the series is reduced.'   # the side with no atlas on show
+# the point's frame with no point on show: reducing or before any result; after a failed reduction; no points
+NO_POINT = 'The first point\'s frame shows here once the series is reduced.'
+NO_FRAME_FAILED = 'No frame: the series was not reduced.'
+NO_FRAME_EMPTY = 'No frame: the series has no points.'
 ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
              'its dialog.')
 LAYERS = (('joins', 'Joins', 'The overlaps as bands coloured by their worst flag; click one for its dialog'),
@@ -297,7 +300,8 @@ class AtlasWidget(QWidget):
         self.roi.numbers_key, self.roi.cues_key = 'exp.ref.roi-sums', 'exp.ref.roi-checks'
         self.roi.clear(NO_POINT)
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))
-        self.selected = None             # the point on show (an index of the atlas on show), kept through a message
+        self.selected = None             # the point on show (an index of the atlas on show)
+        self.keptPoint = None            # that point itself (``point_of``), kept through a message
         self.shownSeries = None          # what that point is of (``series_key``)
         return side
 
@@ -310,22 +314,46 @@ class AtlasWidget(QWidget):
             return None
         return (getattr(m, 'spec', None), tuple(getattr(m, 'scans', ()) or ()))
 
+    def point_of(self, i):
+        """Point ``i`` of the atlas on show as itself, not its index: (its first (scan, frame), its scan, its Qz)."""
+        a = self.atlas
+        return (tuple(a.frames[i][0]) if a.frames[i] else None, int(a.scan[i]), float(a.qz[i]))
+
+    @staticmethod
+    def find_point(atlas, kept):
+        """The index of the point ``kept`` (``point_of``) in ``atlas``: the point of the same (scan, frame), or
+        failing that the nearest Qz of the same scan; None when that scan is gone."""
+        frame, scan, qz = kept
+        if frame is not None:
+            for want in (lambda fr: tuple(fr[0]) == frame, lambda fr: frame in [tuple(f) for f in fr]):
+                k = next((k for k, fr in enumerate(atlas.frames) if fr and want(fr)), None)
+                if k is not None:
+                    return k
+        same = np.nonzero(np.asarray(atlas.scan) == scan)[0]
+        if not len(same):
+            return None
+        return int(same[np.argmin(np.abs(np.asarray(atlas.qz, float)[same] - qz))])
+
     def set_atlas(self, atlas):
         """Draw ``atlas`` and show a point's frame beside it: the first point of a series new here (the owner,
-        2026-12-25, m882rf), the point on show before when the same series was reduced again and that index is still
-        in it (shown again from the new atlas). A display only: nothing is reduced, saved or marked changed."""
+        2026-12-25, m882rf); when the same series was reduced again, the point on show before, found by its scan and
+        frame (or the nearest Qz of its scan, ``find_point``) and shown from the new atlas, else the first. A display
+        only: nothing is reduced, saved or marked changed."""
         key = self.series_key()
         same = key is not None and key == self.shownSeries
-        keep = self.selected if same else None
+        kept = self.keptPoint if same else None
         self.atlas = atlas
         self.shownSeries = key
         self.draw()
         if atlas is None:
             return
-        n = len(atlas.qz)
         self.selected = None
-        if n:
-            self.show_point(keep if keep is not None and 0 <= keep < n else 0)
+        if not len(atlas.qz):                          # nothing to show: the side clears, as on a message
+            self.keptPoint = None
+            self._clear_side(NO_FRAME_EMPTY)
+            return
+        k = self.find_point(atlas, kept) if kept is not None else None
+        self.show_point(k if k is not None else 0)
 
     def draw(self):
         if self.atlas is None:
@@ -353,14 +381,17 @@ class AtlasWidget(QWidget):
         if self.atlas is not None:
             P.hold_left(self.fig, LEFT_PX)
 
-    def show_message(self, text):
-        """No atlas, ``text`` in its place; the point's frame clears (the point on show is remembered, so that the
-        same series reduced again shows it again)."""
+    def show_message(self, text, side=NO_POINT):
+        """No atlas, ``text`` in its place; the point's frame clears and says ``side`` (the point on show is
+        remembered, so that the same series reduced again shows it again)."""
         self.message = text
         self.atlas = None
         self.draw()
-        self.pointLabel.setText(NO_POINT)
-        self.roi.clear(NO_POINT)
+        self._clear_side(side)
+
+    def _clear_side(self, text):
+        self.pointLabel.setText(text)
+        self.roi.clear(text)
 
     def picked(self, event):
         hit = self.picks.at(event)
@@ -377,6 +408,7 @@ class AtlasWidget(QWidget):
         if a is None or not (0 <= i < len(a.qz)):
             return
         self.selected = i
+        self.keptPoint = self.point_of(i)
         frames = a.frames[i]
         lines = ['<b>Qz %.5f</b> · R %.4g ± %.2g (%.2f %%)' % (a.qz[i], a.r[i], a.sigma[i],
                                                              100 * a.sigma[i] / a.r[i] if a.r[i] else float('nan'))]

@@ -1280,12 +1280,15 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         """The atlas (#449) of the result on show, or why there is none."""
         m, r = self.model, self.model.result
         w = self.atlasWidget
+        from expgui.atlas import NO_FRAME_FAILED, NO_POINT
         if r is None:
+            failed = m.error is not None and not m.running
             w.show_message('Reducing…' if m.running else ('No result: %s' % m.error if m.error else
-                                                          'Choose a series: it is reduced at once'))
+                                                          'Choose a series: it is reduced at once'),
+                           NO_FRAME_FAILED if failed else NO_POINT)
             return
         if isinstance(m.atlas, Exception) or m.atlas is None:
-            w.show_message('The atlas could not be made: %s' % m.atlas)
+            w.show_message('The atlas could not be made: %s' % m.atlas, NO_FRAME_FAILED)
             return
         if w.atlas is not m.atlas:
             w.set_atlas(m.atlas)

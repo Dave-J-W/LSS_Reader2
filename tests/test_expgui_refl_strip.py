@@ -235,3 +235,75 @@ def test_a_click_on_a_point_picks_it_after_the_margin_moved(page, qapp, recorder
     qapp.processEvents()
     assert w.selected == i and ('Qz %.5f' % a.qz[i]) in w.pointLabel.text()
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_drop_keeps_the_point_picked_by_its_scan_and_frame(page, qapp, recorder):
+    """gui man's M1 ruling: the point picked is kept as itself (its scan and frame), not its index. A drop at join 1
+    takes a row out of the curve below it, so the same frame of S# 9 has another index after the reduction."""
+    m, w = page.model, page.atlasWidget
+    a = m.atlas
+    nine = [k for k in range(len(a.qz)) if a.frames[k] and a.frames[k][0][0] == 9]
+    i = nine[len(nine) // 2]
+    frame = tuple(a.frames[i][0])
+    w.show_point(i)
+    n = len(a.qz)
+    R.apply_join(m, 0, [-2], None, False)                 # S# 6's last but one point out: one row fewer
+    _settle(qapp, m)
+    assert m.error is None and w.atlas is m.atlas and len(m.atlas.qz) == n - 1
+    k = w.selected
+    assert k == i - 1 and tuple(m.atlas.frames[k][0]) == frame
+    assert 'S# %d point %d' % frame in w.pointLabel.text() and w.roi.view['title'].startswith('S# %d point %d' % frame)
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_same_scans_of_another_spec_file_open_on_point_0(page, monkeypatch, recorder):
+    m, w = page.model, page.atlasWidget
+    w.show_point(10)
+    key = w.series_key()
+    monkeypatch.setattr(m, 'spec', str(m.spec) + '-another')     # the same scan numbers, another SPEC file
+    assert w.series_key() != key and w.series_key()[1] == key[1]
+    w.set_atlas(m.atlas)
+    assert w.selected == 0
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_point_not_in_the_new_atlas_falls_back_to_point_0(page, recorder):
+    from lss_core import atlas as A
+    w = page.atlasWidget
+    w.show_point(10)
+    q = np.linspace(0.02, 0.3, 40)
+    w.set_atlas(A.from_curve(q, np.exp(-30 * q), 0.02 * np.exp(-30 * q)))   # the same series, no scan 6 in it
+    assert w.selected == 0
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_message_clears_the_side_and_the_point_comes_back(page, monkeypatch, recorder):
+    from expgui import atlas as EA
+    from lss_core import atlas as A
+    m, w = page.model, page.atlasWidget
+    atlas = m.atlas
+    w.show_point(10)
+    w.show_message('Reducing…')
+    assert w.atlas is None and w.roi.view is None and w.pointLabel.text() == EA.NO_POINT
+    w.set_atlas(atlas)                                     # the same series again: the point kept
+    assert w.selected == 10 and w.roi.view is not None
+    monkeypatch.setattr(m, 'result', None)                 # a failed reduction says so
+    monkeypatch.setattr(m, 'error', ValueError('no frames'))
+    page.draw_curves()
+    assert w.roi.view is None and w.pointLabel.text() == EA.NO_FRAME_FAILED
+    w.set_atlas(A.from_curve([], [], []))                  # an atlas with no points clears it too
+    assert w.selected is None and w.roi.view is None and w.pointLabel.text() == EA.NO_FRAME_EMPTY
+    assert recorder.exceptions == []
+
+
+def test_the_roi_head_carries_the_old_columns_subtitle(qapp):
+    from PyQt5.QtWidgets import QLabel
+    page = R.ReducePage(R.ReflModel())
+    head = next(lab for lab in page.strip.findChildren(QLabel) if lab.text() == '<b>ROI</b>')
+    assert head.toolTip() == ('Configure the reduction and see it made at once; Experiment.reflectivity, the code of '
+                              'the reader\'s Ref Patch and of scripts')
+    page.deleteLater()
