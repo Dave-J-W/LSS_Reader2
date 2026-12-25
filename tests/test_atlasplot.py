@@ -48,8 +48,10 @@ def test_the_detail_preset(nx):
     assert {'J1', 'J2', 'J3'} <= set(_texts(fig))
     assert any(t.startswith('Qoff edge') for ax in fig.axes for c in ax.child_axes for t in
                [x.get_text() for x in c.texts] for t in t.split('\n'))
-    labels = [ax.get_ylabel() for ax in fig.axes[1:] if ax.get_ylabel()]     # not the spot track's tilt axis
-    assert labels == [lab for _, lab in P.TRACKS]
+    # each lane's name inside it, before its own tag, no y label outside (the owner's m882rf choice, 2026-12-25)
+    assert [ax.get_ylabel() for ax in fig.axes[1:] if ax.get_ylabel()] == []
+    names = [t.get_text().split(' · ')[0] for ax in fig.axes[1:] for t in ax.texts if t.get_gid() == P.LANE_LABEL]
+    assert names == [lab for _, lab in P.TRACKS]
     shared = [line for line, (d, idx) in picks.points.items() if line.get_fillstyle() == 'left']
     assert sum(len(picks.points[line][1]) for line in shared) == 9      # the points two scans share: half and half
 
@@ -73,7 +75,7 @@ def test_a_curve_alone_draws_no_data_tracks():
     P.draw(fig, a, P.DETAIL)
     texts = _texts(fig)
     assert any(t.startswith('no ') for t in texts)
-    assert 'σ/R %, total' in texts                                  # no parts known: the total alone
+    assert 'Errors · σ/R %, total' in texts                         # no parts known: the total alone
     fig.canvas.draw()
 
 

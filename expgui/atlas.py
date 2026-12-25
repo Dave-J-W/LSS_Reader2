@@ -91,6 +91,7 @@ def drop_effect(before, after, j, drops):
     return ' '.join(said)
 
 MUTED = '#6b7280'
+LEFT_PX = 72                             # the atlas's left margin, px: the main plot's R or R/R_F and its ticks
 DEFAULT_VIEW = 'comparison'              # the View box's preset on opening (a key of atlasplot.PRESETS)
 NO_POINT = 'The first point\'s frame shows here once the series is reduced.'   # the side with no atlas on show
 ATLAS_TIP = ('The reflectivity atlas: everything that goes into the curve; click a point for its frame, a join for '
@@ -151,6 +152,7 @@ class AtlasWidget(QWidget):
         split.setStretchFactor(1, 1)
         split.setSizes([3000, 1100])
         self.canvas.mpl_connect('pick_event', self.picked)
+        self.canvas.mpl_connect('resize_event', lambda _e: self.hold_left())
         self.draw()
 
     # ---- the controls
@@ -342,7 +344,14 @@ class AtlasWidget(QWidget):
                 notes.insert(0, 'Inspect: possible damage at %s' % ', '.join(
                     'J%d (%s)' % (j.join + 1, '; '.join(j.damage_why)) for j in damage))
             self.noteLabel.setText(' · '.join(notes))
+            self.hold_left()
         self.canvas.draw_idle()
+
+    def hold_left(self):
+        """The atlas's left margin at ``LEFT_PX`` whatever the width (m882rf); the picks are artists, so a click
+        finds its point after the move."""
+        if self.atlas is not None:
+            P.hold_left(self.fig, LEFT_PX)
 
     def show_message(self, text):
         """No atlas, ``text`` in its place; the point's frame clears (the point on show is remembered, so that the

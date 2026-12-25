@@ -150,7 +150,7 @@ def draw(fig, atlases, style=DETAIL):
         k += 1
     for t in tracks:
         _TRACK_DRAW[t](axes[k], first)
-        axes[k].set_ylabel(dict(TRACKS)[t], fontsize=7, rotation=0, ha='right', va='center')
+        _name_lane(axes[k], dict(TRACKS)[t])
         axes[k].tick_params(labelsize=6)
         if style.joins:
             for j in first.joins:
@@ -415,8 +415,43 @@ def _flat_note(ax, values, fmt='%g'):
 LANE_LABEL = 'lane-label'   # a lane label's gid; short: "No long sentence titles anywhere on a figure"
 
 
+LANE_FONT, LANE_INK = 6.5, '#374151'    # a lane's name with its tag, inside the lane at its top left (m882rf)
+
+
 def _lane_label(ax, text):
-    ax.text(0.01, 0.85, text, transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top', gid=LANE_LABEL)
+    return ax.text(0.01, 0.85, text, transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top', gid=LANE_LABEL)
+
+
+def _name_lane(ax, name):
+    """The track's ``name`` inside its lane, at the top left, joined to the lane's own tag where it has one ("name ·
+    tag"), in place of a y label outside the lane (the owner, 2026-12-25, m882rf). A short label, not a title: the
+    lane labels keep the short-title rule (``expgui.base.TITLE_MAX``)."""
+    tags = [t for t in ax.texts if t.get_gid() == LANE_LABEL]
+    if tags:
+        lab = tags[0]
+        lab.set_text('%s · %s' % (name, lab.get_text()))
+    else:
+        lab = _lane_label(ax, name)
+    lab.set_fontsize(LANE_FONT)
+    lab.set_color(LANE_INK)
+    return lab
+
+
+def hold_left(fig, px):
+    """Every gridspec axes of ``fig`` with its left edge ``px`` (logical) pixels from the figure's, whatever the
+    width (the owner's m882rf: the atlas's lanes carry their names inside, so a fixed margin for the main plot's R or
+    R/R_F label and ticks will do). ``GridSpec.update`` does nothing in a figure made without pyplot, so each axes is
+    moved itself; an inset (no subplotspec) moves with its parent. Clamped to half the figure on a tiny canvas."""
+    w = fig.bbox.width
+    if w <= 0:
+        return
+    ratio = getattr(fig.canvas, 'device_pixel_ratio', 1) or 1
+    x0 = min(px * ratio / w, 0.5)
+    for ax in fig.axes:
+        if ax.get_subplotspec() is None:
+            continue
+        pos = ax.get_position(original=True)
+        ax.set_position([x0, pos.y0, max(pos.x1 - x0, 0.05), pos.height])
 
 
 def _no_data(ax, what):
@@ -474,7 +509,7 @@ def _track_slits(ax, at):
         _no_data(ax, 'slit positions')
         return
     ax.set_yscale('log')
-    _lane_label(ax, 'gap (mm) S1 —  S2 --  ▼ moved')
+    _lane_label(ax, 'mm S1 —  S2 --  ▼ moved')
 
 
 def _track_spot(ax, at):
@@ -488,7 +523,7 @@ def _track_spot(ax, at):
             if t is not None:
                 tw.hlines(t, q0, q1, colors='#555555', lw=0.8, linestyles=':')
         tw.tick_params(labelsize=5.5)
-    _lane_label(ax, 'Sample_X —  Tilt ⋯ (right)')
+    _lane_label(ax, 'Sample_X —  Tilt ⋯ right')
 
 
 def _per_point(ax, at, values, log=False, fmt='%.3g'):
@@ -539,7 +574,7 @@ def _track_dose(ax, at):
         _no_data(ax, 'dose')
         return
     ax.set_yscale('log')
-    _lane_label(ax, 'dose, photons (running sum)')
+    _lane_label(ax, 'photons, running sum')
 
 
 def _track_errors(ax, at):
