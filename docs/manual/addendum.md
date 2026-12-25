@@ -1705,7 +1705,7 @@ One table of every point of every join of the patch, each join's overlap points 
 <!-- key: exp.ref.roi-title; controls: -->
 *Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, its title*
 
-The ROI close-up of the Pilatus tab (roipanel.RoiPanel), for the point clicked on the atlas: the frame of the point, the signal box and both background boxes as Ref Patch sums them, the profiles and the sums. Its parts are [the frame](#ref.roi-closeup), [the sums of the boxes](#exp.ref.roi-sums) and [the checks](#exp.ref.roi-checks).
+The ROI close-up of the Pilatus tab (roipanel.RoiPanel), for the point on show: the series' first point as soon as it is reduced (the owner, 2026-12-25, m882rf: "always show point details (show first point by default)"), or the point clicked on the atlas, kept when the same series is reduced again. It shows the frame of the point, the signal box and both background boxes as Ref Patch sums them, the profiles and the sums. Its parts are [the frame](#ref.roi-closeup), [the sums of the boxes](#exp.ref.roi-sums) and [the checks](#exp.ref.roi-checks).
 
 <a id="exp.ref.atlas"></a>
 ### The reflectivity atlas
@@ -1726,7 +1726,7 @@ The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI
 <!-- key: exp.ref.atlas-view; controls: reflAtlasPresetComboBox -->
 *Experiment layout › Reflectivity › Reduce & fit, above the atlas*
 
-Two sets of defaults (the owner, 2026-12-03): Detail shows every layer; Comparison turns the tracks, joins, inset and parts off and draws a 1σ band. Any layer can be ticked on in either.
+Two sets of defaults (the owner, 2026-12-03): Detail shows every layer; Comparison turns the tracks, joins, inset and parts off and draws a 1σ band. Any layer can be ticked on in either. The box opens on Comparison (the owner, 2026-12-25, m882rf: "make the 'compare' (simple plot) the default"); in Detail each track lane's name is inside the lane, at its top left.
 
 ## 5. GID reduction
 <!-- section: 5; manual: 06_gid.md, gid_patching.md -->
