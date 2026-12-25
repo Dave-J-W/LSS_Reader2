@@ -6,13 +6,15 @@ at its table ratio). The refused line falls back at the asked energy, never at t
 comes out (``fluorescence.other_element_line``, called by ``elements._line_test`` and the chain copy), and the fallback
 fits the named element's lines inside the box beside it, each held at its table energy (moved by the offset the sum
 shows on its evidence line) and the detector's width, its area free (``fluorescence.other_lines_options``): the asked
-element reads what is there, near zero where it is absent.
+element reads what is there, near zero where it is absent. They stay only where they lower the sum's BIC against the
+same fallback without them (``fluorescence.other_lines_kept``, card s127 (7)).
 
 On card s126's real lines, with #762's start the sum's line was the box's real peak: Mn Kβ passed as Dy Lα and Fe Kα,
 Fe Kβ as Er Lα. Here the same cases are drawn on synthetic spectra (each line a Gaussian at the detector's width, a flat
 background, Poisson counts, seeded), with controls where the asked element is there alone. Public synthetic data only.
 """
 import numpy as np
+import pytest
 
 from lss_core.fitcore import fluorescence as fluo
 from lss_core.fitcore import peaks
@@ -163,6 +165,49 @@ def test_real_fe_beside_eu_is_still_found(monkeypatch):
     b0 = _fit(lines, 6.400, 'Fe K')
     a0 = np.array([r.peaks[b0['j']].area for r in b0['each']])
     assert np.all(np.abs(a - truth) < np.abs(a0 - truth))
+
+
+def _areas(both):
+    return np.array([r.peaks[both['j']].area for r in both['each']]), \
+        np.array([r.peaks[both['j']].area_err for r in both['each']])
+
+
+def test_the_named_lines_are_kept_only_where_they_lower_the_bic(monkeypatch):
+    """Card s127 (7): the named element's lines stay in the fallback only where its fit of the sum with them has the
+    lower BIC (chi2 + k ln n) than the same fallback without them. Where they lower it (a Gd spectrum's Cr box) they are
+    fitted; where they would not (here forced: every peak costs more than any chi2 it removes) the fallback is the
+    refusal alone, bit for bit, and says why. On census s118 that is 5 of the 155 refused lines, 4 of them boxes
+    between two of the named element's strong lines whose background bent below zero between them."""
+    lines = _family('Gd L', 3e4)
+    kept = _fit(lines, CR_KA, 'Cr K')
+    assert "the fallback fits Gd's line" in kept['fallback']
+    monkeypatch.setattr(fluo, 'OTHER_FIT', False)
+    alone = _fit(lines, CR_KA, 'Cr K')
+    assert fluo.sum_bic(kept['ref']) < fluo.sum_bic(alone['ref'])
+    monkeypatch.setattr(fluo, 'OTHER_FIT', True)
+    monkeypatch.setattr(fluo, 'sum_bic', lambda r: 1e12 * len(r.peaks))
+    back = _fit(lines, CR_KA, 'Cr K')
+    assert "does not lower the sum's BIC" in back['fallback'] and 'the fallback fits' not in back['fallback']
+    assert back['fallback'].startswith(alone['fallback'].split('; ')[0])
+    for a, b in zip(_areas(back), _areas(alone)):
+        assert np.array_equal(a, b)
+
+
+@pytest.mark.parametrize('force', [False, True], ids=['kept', 'not kept'])
+def test_the_chain_copy_keeps_and_drops_the_named_lines_as_the_engine_does(monkeypatch, force):
+    """``tests/fit_lines_chain.py`` makes the same choice on the same sum, with the same words and numbers."""
+    from fit_lines_chain import fit_line_series_before_9b as before
+    if force:
+        monkeypatch.setattr(fluo, 'sum_bic', lambda r: 1e12 * len(r.peaks))
+    data = [_spectrum(_family('Gd L', 3e4), 1 + k) for k in range(3)]
+    o = peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, centres=(CR_KA,),
+                         x_range=(CR_KA - 0.53, CR_KA + 0.425))
+    kw = dict(strip_escapes=False, family='Cr K', beam_kev=BEAM, width_from_run=False)
+    new, old = fluo.fit_line_series(data, o, **kw), before(data, o, **kw)
+    assert new['fallback'] == old['fallback']
+    assert ("does not lower the sum's BIC" in new['fallback']) == force
+    for a, b in zip(_areas(new), _areas(old)):
+        assert np.allclose(a, b, rtol=1e-12, atol=0)
 
 
 def test_without_a_beam_nothing_is_refused_as_another_element():

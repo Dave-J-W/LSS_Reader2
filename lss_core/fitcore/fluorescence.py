@@ -493,7 +493,11 @@ def credible_line(ref, j, centre, noise_kev=0.12, rate_mcps=0.0):
 # offset the sum shows on its evidence line (``band_centroid``; a scale read 0.04 keV low, card s126, moves a line
 # by a quarter of the detector's width, and a split between lines that close follows it), at the detector's width,
 # its area free. Lines just beyond the box are not fitted: with the box widened past them (#365's rule) the real
-# lines' shapes, not quite the detector's Gaussian, moved the asked line by up to 12 errors (card s127c).
+# lines' shapes, not quite the detector's Gaussian, moved the asked line by up to 12 errors (card s127c). The named
+# lines are kept only where they lower the sum's BIC against the same fallback without them (``other_lines_kept``,
+# OTHER_BIC; the owner's bar, a move by chi2 and an information criterion): on census s118 they raised it on 5 of the
+# 155 refused lines, 4 of them boxes between two of the named element's strong lines whose flanks come in from
+# outside, where the background polynomial bent below zero between them (card s127 (7)).
 OTHER_PART = 0.25
 OTHER_APART = 1.5
 OTHER_REL = 0.25
@@ -631,6 +635,7 @@ def other_element_match(ref, j, centre, data, beam_kev, noise_kev=0.12, family=N
 OTHER_FIT = True        # the fallback fits the named element's lines beside the asked one (the owner, 2026-12-24)
 OTHER_SHIFT = True      # ... each at its table energy moved by the offset the sum shows on its evidence line
 OTHER_SHARE = 0.005     # its groups inside the box with this share of its family or more (the matched one always)
+OTHER_BIC = True        # ... kept only where they lower the sum's BIC (other_lines_kept; card s127 (7))
 
 
 def other_lines_options(options, match, noise_kev=0.12, rate_mcps=0.0):
@@ -670,6 +675,48 @@ def other_lines_words(match, named):
     return ("; the fallback fits %s's line%s beside it (%s), held at %s and the detector's width, %s free"
             % (el, 's' if len(named) > 1 else '', ', '.join('%s %.3f keV' % a for a in named), at,
                'their areas' if len(named) > 1 else 'its area'))
+
+
+def sum_bic(r):
+    """The BIC of a fit of the sum ``r`` (a FitResult): chi2 + k ln n over its ``points`` channels, k its peaks and
+    background terms, chi2 its ``chi2_dof`` times n - k (Pearson, at the fitted model's variance for Poisson weights;
+    on census s118's 155 refused lines the Poisson deviance in its place orders every pair the same way, card s127
+    (7)); nan where its chi2 is not finite or it has no options."""
+    from . import peaks
+    if r is None or getattr(r, 'options', None) is None:
+        return float('nan')
+    n, k = int(r.points), len(r.peaks) + len(peaks.background_powers(r.options))
+    c = float(r.chi2_dof)
+    if not np.isfinite(c) or n <= k:
+        return float('nan')
+    return c * (n - k) + k * float(np.log(n))
+
+
+def other_lines_kept(named_fit, plain_fit, match, named):
+    """Whether the fallback keeps the named element's lines ``named`` [(name, keV)] that ``other_lines_options``
+    added (``match``: ``other_element_match``'s): where its fit of the sum with them, ``named_fit``, has the lower
+    BIC (``sum_bic``) than the same fallback without them, ``plain_fit`` (FitResults, or None where that fallback gave
+    no number), or OTHER_BIC is off. Returns (kept, the words added to the refusal where they are not); the engine's
+    line test and ``tests/fit_lines_chain.py`` say the same."""
+    if not OTHER_BIC or not named:
+        return True, ''
+    b1, b0 = sum_bic(named_fit), sum_bic(plain_fit)
+    if np.isfinite(b1) and (not np.isfinite(b0) or b1 < b0):
+        return True, ''
+    el = match['family'].split()[0]
+    return False, ("; fitting %s's line%s beside it (%s) does not lower the sum's BIC (chi2 + k ln n: %.6g against "
+                   "%.6g without), so the asked line is fitted alone"
+                   % (el, 's' if len(named) > 1 else '', ', '.join('%s %.3f keV' % a for a in named), b1, b0))
+
+
+def plain_fallback(got, got0, why, more):
+    """``_fallback_fits``' result ``got0`` (the fallback without the named lines, run with the refusal's words
+    ``why``) with ``more`` (``other_lines_kept``'s words) after ``why`` in its words; a string stays a string."""
+    if isinstance(got0, str):
+        return got0
+    words = got0[4]
+    words = why + more + words[len(why):] if words.startswith(why) else words + more
+    return tuple(got0[:4]) + (words,) + tuple(got0[5:])
 
 
 def band_centroid(x, y, e, w):

@@ -92,6 +92,7 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
                                      template_scale=scale, progress=sp, on_fit=on_fit)
     j = peaks.line_index(ref, o.centres) if each else None
     refused, limits, why_fallback, found_at, fallback_kind, delta_chi2 = '', [], '', None, '', None
+    match, named, options_plain, why_plain = None, [], options, ''     # card s127 (7): the fallback without them
     if credible and each and j is not None:
         refused = _fl.credible_line(ref, j, centre, law_level, rate_mcps=law_rate)
         # #762 (the owner's choice of 2026-12-24, card s126): another element's line or the scatter, refused with no
@@ -100,7 +101,8 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
                                                              family or target, rate_mcps=law_rate)
         other = match['words'] if match else ''
         if other:                                     # the owner's choice of 2026-12-24: the fallback fits that
-            refused = other                           # element's lines beside the asked one ("Fit the other line too")
+            refused = why_plain = other               # element's lines beside the asked one ("Fit the other line too")
+            options_plain = options
             options, named = _fl.other_lines_options(options, match, law_level, law_rate)
             refused += _fl.other_lines_words(match, named)
         elif not refused and not o.fwhm and centre is not None and options.x_range:
@@ -125,6 +127,15 @@ def fit_line_series_before_9b(data, options, poisson=True, detector_width=None, 
             got = _fl._fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, sp,
                                  found_at=found_at, noise_set=noise_set, measured=noise_measured, on_fit=on_fit,
                                  **law)
+            if named:                                 # card s127 (7): the named lines only where they lower the BIC
+                got0 = _fl._fallback_fits(x, fdata, templates, options_plain, centre, noise_kev, poisson, why_plain,
+                                          sp, found_at=found_at, noise_set=noise_set, measured=noise_measured,
+                                          on_fit=on_fit, **law)
+                keep, more = _fl.other_lines_kept(None if isinstance(got, str) else got[0],
+                                                  None if isinstance(got0, str) else got0[0], match, named)
+                if not keep:
+                    got, options = _fl.plain_fallback(got, got0, why_plain, more), options_plain
+                    why = why_plain + more
         limit_weight = 5
         if isinstance(got, str):                      # no fallback number either: say why
             refused = '%s; %s' % (why, got)
