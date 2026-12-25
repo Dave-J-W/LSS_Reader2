@@ -69,8 +69,12 @@ class RoiPanel:
     ``logbox`` check box. ``wide``: the profiles side by side when the canvas is wide enough, else stacked (the
     Reflectivity tab's short, wide host); otherwise stacked (the Pilatus tab's side panel, the atlas)."""
 
-    def __init__(self, panel, canvas, numbers, cues, cursor, logbox, wide=False):
+    def __init__(self, panel, canvas, numbers, cues, cursor, logbox, wide=False, units_on_panel=True):
         self.panel = panel
+        # the frame's units on the panel, a second title line and the colour bar's label (the Pilatus and Reflectivity
+        # tabs); False: a one-line title, no bar label, the units the host's to say (the Experiment layout's atlas,
+        # where the second line ran over the image and the long bar label over the bar's ticks)
+        self.units_on_panel = units_on_panel
         self.canvas = canvas
         self.fig = canvas.figure
         self.numbers, self.cues, self.cursor, self.logbox = numbers, cues, cursor, logbox
@@ -187,7 +191,7 @@ class RoiPanel:
         vmin, vmax = display.safe_limits(*display.roi_limits(img, view['boxes'], region, log), log)
         cmap = view.get('cmap')
         name = display.map_name(getattr(cmap, 'name', cmap))
-        units = view.get('units', '')
+        units = view.get('units', '') if self.units_on_panel else ''
         scale = (log, vmin, vmax, name, units)
         if scale != self._scale:               # colours the frame shown again: only when it changes
             self.panel.set_scale(log, vmin, vmax, name, units)

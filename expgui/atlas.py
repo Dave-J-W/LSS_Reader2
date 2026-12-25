@@ -18,8 +18,8 @@ import math
 
 import numpy as np
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtWidgets import (QAction, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy,
-                             QSplitter, QToolButton, QVBoxLayout, QWidget)
+from PyQt5.QtWidgets import (QAction, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea,
+                             QSizePolicy, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 import atlasplot as P
 from views import addendumtip
@@ -91,6 +91,7 @@ def drop_effect(before, after, j, drops):
     return ' '.join(said)
 
 MUTED = '#6b7280'
+SIDE_MIN = 430                           # the point's frame side's least width, px: its image some 400 px wide
 LEFT_PX = 72                             # the atlas's left margin, px: the main plot's R or R/R_F and its ticks
 DEFAULT_VIEW = 'comparison'              # the View box's preset on opening (a key of atlasplot.PRESETS)
 # the point's frame with no point on show: reducing or before any result; after a failed reduction; no points
@@ -151,9 +152,11 @@ class AtlasWidget(QWidget):
         lv.addWidget(self.noteLabel)
         split.addWidget(left)
         split.addWidget(self._roi_side())
-        split.setStretchFactor(0, 3)
+        # the point's frame readable beside the atlas (main man, #911): a third of the width, never under SIDE_MIN
+        split.setStretchFactor(0, 2)
         split.setStretchFactor(1, 1)
-        split.setSizes([3000, 1100])
+        split.setChildrenCollapsible(False)
+        split.setSizes([2000, 1000])
         self.canvas.mpl_connect('pick_event', self.picked)
         self.canvas.mpl_connect('resize_event', lambda _e: self.hold_left())
         self.draw()
@@ -252,11 +255,13 @@ class AtlasWidget(QWidget):
         from roipanel import RoiPanel
         from views.image import ImagePanel
         side = QFrame()
+        side.setObjectName('reflAtlasRoiSide')
         side.setFrameShape(QFrame.StyledPanel)
+        side.setMinimumWidth(SIDE_MIN)
         v = QVBoxLayout(side)
         v.setContentsMargins(4, 4, 4, 4)
         t = QLabel('<b>The point\'s frame</b>')
-        addendumtip.tip(t, 'The ROI close-up of the point clicked: its frame, the boxes Ref Patch sums, the profiles '
+        addendumtip.tip(t, 'The ROI close-up of the point on show: its frame, the boxes Ref Patch sums, the profiles '
                            'and the sums.', 'exp.ref.roi-title')
         v.addWidget(t)
         self.roiLog = QCheckBox('log')
@@ -271,7 +276,7 @@ class AtlasWidget(QWidget):
                                        'background.', 'ref.roi-closeup')
         self.roiImage.setMinimumSize(240, 160)
         self.roiImage.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        v.addWidget(self.roiImage, 2)
+        v.addWidget(self.roiImage, 3)
         from views.linecut import LineCut           # the owner's 2026-12-23 rule (#679): every 2-D image has one
         self.lineCut = LineCut.for_panel(self.roiImage, ('column', 'row'), ('px', 'px'), 'y', 'reflAtlasRoiCut', self)
         v.addWidget(self.lineCut.widget)
@@ -282,21 +287,33 @@ class AtlasWidget(QWidget):
         self.roiCanvas.setMinimumHeight(180)
         self.roiCanvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         v.addWidget(self.roiCanvas, 3)
+        # the sums, the checks and the point's numbers in one scroll area: word-wrapped, none cut (main man, #911)
         self.roiNumbers, self.roiCues, self.roiCursor = QLabel(''), QLabel(''), QLabel('')
-        for w in (self.roiNumbers, self.roiCues):
-            w.setWordWrap(True)
-            w.setMaximumHeight(80)
-            v.addWidget(w)
         self.pointLabel = QLabel(NO_POINT)
         self.pointLabel.setObjectName('reflAtlasPointLabel')
-        self.pointLabel.setWordWrap(True)
         self.pointLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.pointLabel.setMaximumHeight(140)
         self.pointLabel.setToolTip('The point on show (the first, or the one clicked): its scan and frame, Qz, R and '
                                    'its error, its boxes\' sums and the error\'s parts')
-        v.addWidget(self.pointLabel)
+        texts = QWidget()
+        tv = QVBoxLayout(texts)
+        tv.setContentsMargins(0, 0, 0, 0)
+        for w in (self.roiNumbers, self.roiCues, self.pointLabel):
+            w.setWordWrap(True)
+            w.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            tv.addWidget(w)
+        tv.addStretch(1)
+        self.roiTexts = QScrollArea()
+        self.roiTexts.setObjectName('reflAtlasRoiTextsScrollArea')
+        self.roiTexts.setWidgetResizable(True)
+        self.roiTexts.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.roiTexts.setFrameShape(QFrame.NoFrame)
+        self.roiTexts.setWidget(texts)
+        self.roiTexts.setMinimumHeight(90)
+        v.addWidget(self.roiTexts, 2)
+        # one title line on the image and no bar label (the units are said in the point's numbers): the second line
+        # ran over the image
         self.roi = RoiPanel(self.roiImage, self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog,
-                            wide=False)
+                            wide=False, units_on_panel=False)
         self.roi.numbers_key, self.roi.cues_key = 'exp.ref.roi-sums', 'exp.ref.roi-checks'
         self.roi.clear(NO_POINT)
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))
@@ -433,6 +450,8 @@ class AtlasWidget(QWidget):
             self.roi.clear(view)
         else:
             self.roi.show(view)
+            if view.get('units'):                      # off the image's title (one line there): said here
+                self.pointLabel.setText('%s<br>the frame in %s' % (self.pointLabel.text(), view['units']))
 
     def open_join(self, j):
         """A click on join ``j``'s band: Reflectivity › Patching opens at that join (``joinRequested``)."""

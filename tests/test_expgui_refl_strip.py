@@ -85,9 +85,9 @@ def test_the_settings_sit_in_a_strip_above_the_atlas(page, recorder):
     for name in SETTINGS + RESULT:
         w = page.findChild(QWidget, name)
         assert w is not None and strip.isAncestorOf(w), name
-    assert page.findChild(QScrollArea) is None                              # no left column
+    aw = page.atlasWidget                       # no left column: the one scroll area is the point's frame's texts
+    assert [s for s in page.findChildren(QScrollArea) if not aw.isAncestorOf(s)] == []
     assert not [g.title() for g in page.findChildren(QGroupBox) if g.title()]   # no "ROI and corrections" box
-    aw = page.atlasWidget
     assert _y(page, strip) + strip.height() <= _y(page, aw)                 # above the atlas
     assert aw.width() > page.width() - 40                                   # which takes the width
     assert _y(page, page.status) > _y(page, page.slitEdit)                  # the status line under the row
@@ -328,3 +328,59 @@ def test_the_roi_head_carries_the_old_columns_subtitle(qapp):
     assert head.toolTip() == ('Configure the reduction and see it made at once; Experiment.reflectivity, the code of '
                               'the reader\'s Ref Patch and of scripts')
     page.deleteLater()
+
+
+@needs_nx
+def test_the_points_frame_side_is_readable(page, qapp, recorder):
+    """Main man's request before #911 merges: the details always on show must be readable. The side takes a third
+    of the width and never less than SIDE_MIN; its image has room; the image's title is one line, off the image; the
+    sums, the checks and the point's numbers sit in one scroll area, word-wrapped, none cut."""
+    from PyQt5.QtWidgets import QFrame, QWIDGETSIZE_MAX
+    from expgui import atlas as EA
+    w = page.atlasWidget
+    w.show_point(len(w.atlas.qz) // 2)
+    for _ in range(10):
+        qapp.processEvents()
+    side = w.findChild(QFrame, 'reflAtlasRoiSide')
+    assert side.minimumWidth() == EA.SIDE_MIN and side.width() >= EA.SIDE_MIN
+    assert w.roiImage.width() >= 400 and w.roiImage.height() >= 200, (w.roiImage.width(), w.roiImage.height())
+    assert w.canvas.width() >= 760                                         # the atlas keeps its room
+    for lab in (w.roiNumbers, w.roiCues, w.pointLabel):
+        assert w.roiTexts.isAncestorOf(lab) and lab.wordWrap() and lab.maximumHeight() == QWIDGETSIZE_MAX
+        assert lab.height() >= lab.heightForWidth(lab.width()), (lab.text(), lab.height())
+    assert w.roiTexts.horizontalScrollBarPolicy() == R.Qt.ScrollBarAlwaysOff and w.roiTexts.widgetResizable()
+    assert w.pointLabel.objectName() == 'reflAtlasPointLabel' and w.pointLabel.toolTip()
+    assert 'the frame in counts / Monc' in w.pointLabel.text()              # the units, off the image's title
+    tile = w.roiImage._tiles[0]
+    assert '<br>' not in tile.title and tile.title.startswith('S# ')
+    title = tile.plot.titleLabel.item.sceneBoundingRect()
+    assert not title.intersects(tile.vb.sceneBoundingRect()), (title, tile.vb.sceneBoundingRect())
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_roi_panel_keeps_its_units_on_the_old_tabs(page, qapp):
+    """The option is the atlas's alone: by default (the Pilatus and Reflectivity tabs) the units stay the title's
+    second line and the colour bar's label; with units_on_panel=False (the atlas) neither."""
+    from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
+    from matplotlib.figure import Figure
+    from PyQt5.QtWidgets import QCheckBox, QLabel
+    from expgui import atlas as EA
+    from roipanel import RoiPanel
+    from views.image import ImagePanel
+    view = EA.roi_view(page.model, 6, 0)
+    assert view['units']
+    log = QCheckBox()
+    log.setChecked(True)
+    for on in (True, False):
+        panel = ImagePanel()
+        roi = RoiPanel(panel, FigureCanvasQTAgg(Figure()), QLabel(), QLabel(), QLabel(), log, units_on_panel=on) \
+            if not on else RoiPanel(panel, FigureCanvasQTAgg(Figure()), QLabel(), QLabel(), QLabel(), log)
+        roi.show(view)
+        st = panel.state()
+        if on:
+            assert st['frames'][0]['title'] == '%s<br>%s' % (view['title'], view['units'])
+            assert st['scale']['unit'] == view['units']
+        else:
+            assert st['frames'][0]['title'] == view['title'] and st['scale']['unit'] == ''
+        panel.deleteLater()
