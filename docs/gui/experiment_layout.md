@@ -55,8 +55,11 @@ A.)
   - Patching (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error, the
     patched curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens the
     join's dialog), and the join factors against the calibrated foils;
-  - Reduce & fit: the ROI and the corrections, and the atlas: R or R/RF with everything that goes into it. Input
-    and the Result box (Reduce as settings change, Reduce, Save) sit on Patching too, kept in step;
+  - Reduce & fit: the ROI and the corrections in a slim strip above the atlas, as Patching's (the owner,
+    2026-12-25, m882rf: "Strip above"; no left column), and the atlas the width under it: R or R/RF with everything
+    that goes into it. Its View box opens on Comparison (clutter off); Detail (atlas) is one choice away, its lanes
+    named inside them. The point's frame beside it is always on show and opens on the series' first point. The
+    Result controls (Reduce as settings change, Reduce, Save) sit on Patching too, kept in step;
   - Dynamics: a burn test of the file's reflectivity-geometry burns;
   - Compare: every reflectivity saved in the workbook.
 - **Reduce on arrival** for a real file is being built by another session. Its hook is `ReflModel.reduce_series`.
@@ -88,7 +91,8 @@ experiment, but every experiment needs them first.
 | **Alignment & beam** | any scan, overlaid | sample height check (65 µm); half-cut beam size | sh and Monc over the session | sh scans of this sample |
 
 **Every page has the same shape**, as ngui's template: a left column of titled groups, figures on the right
-(two to four), and a provenance line under each result.
+(two to four), and a provenance line under each result. Reflectivity's Patching and Reduce & fit hold their groups
+in a slim strip above the figures instead (the owner, m882v a1 and m882rf), so that the figures take the width.
 - **Raw data:** Input, Frames or Display, ROI or Geometry.
 - **Reduce & fit:** Input, the experiment's own settings (ROI, Patch, Map, Cuts, Fit), Result, Save.
 - **Dynamics & burn:** Input, Model, Verdict.

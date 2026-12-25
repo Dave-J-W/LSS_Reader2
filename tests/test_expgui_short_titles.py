@@ -105,6 +105,8 @@ def test_every_page_on_nx_has_short_titles(qapp, recorder, tmp_path):
         w.goto('reflectivity', 'reduce')
         w.choose(('reflectivity', 'reduce'), [6, 7, 8, 9], 'S# 6–9')
         _settle(qapp, w)
+        aw = w.pages[('reflectivity', 'reduce')].atlasWidget       # the lanes are Detail's; the View box opens on
+        aw.presetCombo.setCurrentIndex(aw.presetCombo.findData('detail'))      # Comparison (m882rf, 2026-12-25)
         bad, kinds = [], set()
         for key, page in w.pages.items():
             w.goto(*key)

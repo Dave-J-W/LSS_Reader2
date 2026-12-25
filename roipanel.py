@@ -69,8 +69,16 @@ class RoiPanel:
     ``logbox`` check box. ``wide``: the profiles side by side when the canvas is wide enough, else stacked (the
     Reflectivity tab's short, wide host); otherwise stacked (the Pilatus tab's side panel, the atlas)."""
 
-    def __init__(self, panel, canvas, numbers, cues, cursor, logbox, wide=False):
+    def __init__(self, panel, canvas, numbers, cues, cursor, logbox, wide=False, units_on_panel=True,
+                 title_label=None):
         self.panel = panel
+        # a QLabel above the panel for the frame's title (the atlas: a title on the plot set the panel's least width,
+        # wider than the side, so the colour bar's labels were cut at its right edge); None: the title on the plot
+        self.title_label = title_label
+        # the frame's units on the panel, a second title line and the colour bar's label (the Pilatus and Reflectivity
+        # tabs); False: a one-line title, no bar label, the units the host's to say (the Experiment layout's atlas,
+        # where the second line ran over the image and the long bar label over the bar's ticks)
+        self.units_on_panel = units_on_panel
         self.canvas = canvas
         self.fig = canvas.figure
         self.numbers, self.cues, self.cursor, self.logbox = numbers, cues, cursor, logbox
@@ -155,6 +163,8 @@ class RoiPanel:
         self.view = None
         self._zoom = None                  # a pan on the empty panel is not the next region's zoom
         self.panel.clear(message)
+        if self.title_label is not None:
+            self.title_label.setText('')
         self.panel.set_overlays(0)
         self.panel.set_marks(0, [])
         self._axes_visible(False)
@@ -187,14 +197,17 @@ class RoiPanel:
         vmin, vmax = display.safe_limits(*display.roi_limits(img, view['boxes'], region, log), log)
         cmap = view.get('cmap')
         name = display.map_name(getattr(cmap, 'name', cmap))
-        units = view.get('units', '')
+        units = view.get('units', '') if self.units_on_panel else ''
         scale = (log, vmin, vmax, name, units)
         if scale != self._scale:               # colours the frame shown again: only when it changes
             self.panel.set_scale(log, vmin, vmax, name, units)
             self._scale = scale
         title = view.get('title', '')
-        self.panel.set_frame(0, img, (-0.5, shape[1] - 0.5, -0.5, shape[0] - 0.5),
-                             '%s<br>%s' % (title, units) if units else title)
+        title = '%s<br>%s' % (title, units) if units else title
+        if self.title_label is not None:
+            self.title_label.setText(title)
+            title = ''
+        self.panel.set_frame(0, img, (-0.5, shape[1] - 0.5, -0.5, shape[0] - 0.5), title)
         boxes = self._outlines(view.get('old') or [], shape, True) + self._outlines(view['boxes'], shape, False)
         self.panel.set_overlays(0, boxes=boxes, saturated=self._saturated(view, shape))
         beam = view.get('beam')

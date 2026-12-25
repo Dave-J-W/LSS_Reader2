@@ -14,7 +14,8 @@ Layers, each set by the ``Style`` (two presets, ``DETAIL`` and ``COMPARE``; any 
 - the joins' fits (``fits``): the joint fit's curve over the points it used; with the inset, the Qoff fits;
 - the tracks under the curve (``TRACKS``): the errors (σ/R in %, stacked by the parts' shares of the variance: where
   the error comes from along the curve, which bars on a log axis cannot show when σ is 0.1 % of R), absorber, slits,
-  spot, background, monitor, ROI offset, dose;
+  spot, background, monitor, ROI offset, dose; each lane's name is inside it at its top left, its own tag chained
+  after it ("· tag", m882rf), so that ``hold_left`` can give the figure a narrow fixed left margin;
 - the edge inset: the points near Qc, the edge fit's curve, Qc and the Qoff proposals with σ_Q;
 - the ratio panel (comparison): each dataset over the first, with the propagated 1σ band.
 """
@@ -150,7 +151,7 @@ def draw(fig, atlases, style=DETAIL):
         k += 1
     for t in tracks:
         _TRACK_DRAW[t](axes[k], first)
-        axes[k].set_ylabel(dict(TRACKS)[t], fontsize=7, rotation=0, ha='right', va='center')
+        _name_lane(axes[k], dict(TRACKS)[t])
         axes[k].tick_params(labelsize=6)
         if style.joins:
             for j in first.joins:
@@ -415,8 +416,53 @@ def _flat_note(ax, values, fmt='%g'):
 LANE_LABEL = 'lane-label'   # a lane label's gid; short: "No long sentence titles anywhere on a figure"
 
 
+LANE_FONT, LANE_INK = 6.5, '#374151'    # a lane's name with its tag, inside the lane at its top left (m882rf)
+
+
 def _lane_label(ax, text):
-    ax.text(0.01, 0.85, text, transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top', gid=LANE_LABEL)
+    return ax.text(0.01, 0.85, text, transform=ax.transAxes, fontsize=5.5, color=MUTED, va='top', gid=LANE_LABEL)
+
+
+TAG_GAP_PT = 3                          # between a lane's name and its tag, in points
+
+
+def _name_lane(ax, name):
+    """The track's ``name`` inside its lane at the top left, in place of a y label outside the lane (the owner,
+    2026-12-25, m882rf), and the lane's own tag, where it has one, chained right after it as "· tag". Two
+    ``LANE_LABEL`` texts, each a short label under the short-title rule (``expgui.base.TITLE_MAX``): the tag is
+    anchored to the name text (``xycoords=name``), so it is placed at render time and follows the name through
+    ``hold_left`` and every resize. Returns (name, tag), tag None where the lane has none."""
+    own = [t for t in ax.texts if t.get_gid() == LANE_LABEL]
+    words = [t.get_text() for t in own]
+    for t in own:
+        t.remove()
+    lab = _lane_label(ax, name)
+    lab.set_fontsize(LANE_FONT)
+    lab.set_color(LANE_INK)
+    tag = None
+    anchor = lab
+    for w in words:
+        tag = ax.annotate('· ' + w, xy=(1, 0.5), xycoords=anchor, xytext=(TAG_GAP_PT, 0), textcoords='offset points',
+                          ha='left', va='center', fontsize=LANE_FONT, color=LANE_INK, gid=LANE_LABEL)
+        anchor = tag
+    return lab, tag
+
+
+def hold_left(fig, px):
+    """Every gridspec axes of ``fig`` with its left edge ``px`` (logical) pixels from the figure's, whatever the
+    width (the owner's m882rf: the atlas's lanes carry their names inside, so a fixed margin for the main plot's R or
+    R/R_F label and ticks will do). ``GridSpec.update`` does nothing in a figure made without pyplot, so each axes is
+    moved itself; an inset (no subplotspec) moves with its parent. Clamped to half the figure on a tiny canvas."""
+    w = fig.bbox.width
+    if w <= 0:
+        return
+    ratio = getattr(fig.canvas, 'device_pixel_ratio', 1) or 1
+    x0 = min(px * ratio / w, 0.5)
+    for ax in fig.axes:
+        if ax.get_subplotspec() is None:
+            continue
+        pos = ax.get_position(original=True)
+        ax.set_position([x0, pos.y0, max(pos.x1 - x0, 0.05), pos.height])
 
 
 def _no_data(ax, what):

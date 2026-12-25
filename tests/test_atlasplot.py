@@ -48,8 +48,22 @@ def test_the_detail_preset(nx):
     assert {'J1', 'J2', 'J3'} <= set(_texts(fig))
     assert any(t.startswith('Qoff edge') for ax in fig.axes for c in ax.child_axes for t in
                [x.get_text() for x in c.texts] for t in t.split('\n'))
-    labels = [ax.get_ylabel() for ax in fig.axes[1:] if ax.get_ylabel()]     # not the spot track's tilt axis
-    assert labels == [lab for _, lab in P.TRACKS]
+    # each lane's name inside it, its own tag chained after it as a second text ("· tag"), no y label outside (the
+    # owner's m882rf choice, 2026-12-25; two texts so that each stays a short label)
+    assert [ax.get_ylabel() for ax in fig.axes[1:] if ax.get_ylabel()] == []
+    lanes = [[t for t in ax.texts if t.get_gid() == P.LANE_LABEL] for ax in fig.axes[1:]]
+    lanes = [ts for ts in lanes if ts]                                  # not the spot track's tilt axis
+    assert [ts[0].get_text() for ts in lanes] == [lab for _, lab in P.TRACKS]
+    tags = {ts[0].get_text(): ts[1].get_text() for ts in lanes if len(ts) > 1}
+    assert tags['Slits'] == '· gap (mm) S1 —  S2 --  ▼ moved' and tags['Dose'] == '· dose, photons (running sum)'
+    assert tags['Spot'] == '· Sample_X —  Tilt ⋯ (right)'
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    r = canvas.get_renderer()
+    for ts in lanes:                                                    # a tag never overlaps its name
+        for a, b in zip(ts, ts[1:]):
+            assert b.get_window_extent(r).x0 >= a.get_window_extent(r).x1, (a.get_text(), b.get_text())
     shared = [line for line, (d, idx) in picks.points.items() if line.get_fillstyle() == 'left']
     assert sum(len(picks.points[line][1]) for line in shared) == 9      # the points two scans share: half and half
 
@@ -73,7 +87,7 @@ def test_a_curve_alone_draws_no_data_tracks():
     P.draw(fig, a, P.DETAIL)
     texts = _texts(fig)
     assert any(t.startswith('no ') for t in texts)
-    assert 'σ/R %, total' in texts                                  # no parts known: the total alone
+    assert 'Errors' in texts and '· σ/R %, total' in texts           # no parts known: the total alone
     fig.canvas.draw()
 
 
