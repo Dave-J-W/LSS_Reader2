@@ -5,10 +5,13 @@ records the switch only where the law can act; main man, 2026-12-21).
 The golden (tests/reference/width_law_old.json) holds the fits of main before the law (with #861 merged), on the
 synthetic seven-element file: the Width 'detector' on a series, and one spectrum under the width 'auto' and
 'detector'. A recipe without `width_law` and one with `width_law=False` must give those fits. On the PC that made it
-they agree to the bit (the censuses of cards s117 and s118 check the same on real scans); here within rel 1e-9,
-because CI's BLAS is not this PC's and hard-coded numbers are never held to the bit on CI (347d0ee7's lesson; CI's
-first run differed by up to 7.05e-12 relative). The two recipes take one code path, so
-they agree with each other exactly.
+they agree to the bit (the censuses of cards s117 and s118 check the same on real scans). Here the golden holds
+them as fitted numbers, within rel 1e-7: CI's BLAS is not this PC's, and hard-coded fitted numbers are never held
+to the bit on CI (347d0ee7's lesson; CI's first run differed by up to 7.05e-12 relative). #762's start and exact
+Jacobian then moved these fits by up to 1.95e-9 relative on CI's runner, the same fits reached by another path to
+the minimum, not a change of the law. The test's point, that such a recipe is remade as before the law, is held
+exactly where it can be: the recipes without the key, with it off and with a preset record without rate_law
+take one code path, so they agree with each other to the bit.
 
 Regenerate only from a tree of main before the law (the golden is main's, not this branch's):
 
@@ -27,6 +30,7 @@ from lss_core.experiment import Experiment
 
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'width_law_old.json')
 UPDATE = 'LSS_UPDATE_WIDTH_LAW_OLD'
+FITTED_RTOL = 1e-7        # the golden's fitted numbers (the docstring: CI's BLAS, #762's start)
 # name: (points in the scan, the width: True the detector's, None 'auto' (one spectrum: the detector's, #334))
 CASES = {'series_detector': (3, True), 'one_detector': (1, True), 'one_auto': (1, None)}
 
@@ -70,5 +74,5 @@ def test_a_recipe_without_width_law_or_with_it_off_is_remade_as_before_the_law(t
     record['width'].pop('rate_law', None)                  # a preset record saved before the switch
     rows2, fwhm2 = _fits(tmp_path / 'record', name, preset=record)
     assert np.array_equal(rows0, rows2, equal_nan=True) and np.array_equal(fwhm0, fwhm2, equal_nan=True)
-    np.testing.assert_allclose(rows0, np.asarray(want['rows'], float), rtol=1e-9, atol=0, equal_nan=True)
-    np.testing.assert_allclose(fwhm0, np.asarray(want['fwhm'], float), rtol=1e-9, atol=0, equal_nan=True)
+    np.testing.assert_allclose(rows0, np.asarray(want['rows'], float), rtol=FITTED_RTOL, atol=0, equal_nan=True)
+    np.testing.assert_allclose(fwhm0, np.asarray(want['fwhm'], float), rtol=FITTED_RTOL, atol=0, equal_nan=True)
