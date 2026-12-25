@@ -82,9 +82,9 @@ def test_a_width_held_at_its_best_value_leaves_the_rest_of_the_fit_where_it_was(
     u = (x - CENTRE) / 0.5
     lo, hi = E._bounds('own', (4.5, 5.5), (0.03, 0.5))
     free = E._Model(x, u, 'own')
-    th, cov, chi2, dof, at, ok, share = E._poisson_map(free, y, [y.max(), CENTRE, 0.16, 50.0, 0.0], lo, hi, None)
+    th, cov, chi2, dof, at, ok, share, _live = E._poisson_map(free, y, [y.max(), CENTRE, 0.16, 50.0, 0.0], lo, hi, None)
     held = E._Model(x, u, 'own', held_w=th[2])
-    th_h, cov_h, chi2_h, dof_h, at_h, ok_h, _ = E._poisson_map(held, y, [y.max(), CENTRE, 0.2, 50.0, 0.0], lo, hi,
+    th_h, cov_h, chi2_h, dof_h, at_h, ok_h, _, _ = E._poisson_map(held, y, [y.max(), CENTRE, 0.2, 50.0, 0.0], lo, hi,
                                                                 (CENTRE, 0.16, 0.015, 0.015))
     assert ok and ok_h and th_h[2] == th[2]
     assert np.allclose(th_h[[0, 1, 3, 4]], th[[0, 1, 3, 4]], rtol=1e-4, atol=1e-6)
