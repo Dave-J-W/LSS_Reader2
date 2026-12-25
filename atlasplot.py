@@ -14,7 +14,8 @@ Layers, each set by the ``Style`` (two presets, ``DETAIL`` and ``COMPARE``; any 
 - the joins' fits (``fits``): the joint fit's curve over the points it used; with the inset, the Qoff fits;
 - the tracks under the curve (``TRACKS``): the errors (σ/R in %, stacked by the parts' shares of the variance: where
   the error comes from along the curve, which bars on a log axis cannot show when σ is 0.1 % of R), absorber, slits,
-  spot, background, monitor, ROI offset, dose;
+  spot, background, monitor, ROI offset, dose; each lane's name is inside it at its top left, before its own tag
+  ("name · tag", m882rf), so that ``hold_left`` can give the figure a narrow fixed left margin;
 - the edge inset: the points near Qc, the edge fit's curve, Qc and the Qoff proposals with σ_Q;
 - the ratio panel (comparison): each dataset over the first, with the propagated 1σ band.
 """
