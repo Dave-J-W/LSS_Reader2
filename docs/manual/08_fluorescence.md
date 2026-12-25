@@ -191,6 +191,11 @@ alone, and its note says why. This happens near the detection limit, or when the
 - **The fallback.** Each spectrum is fitted with the line at the detector's width, centred at the energy
   asked for, over the whole Range. The area can be negative; its error is honest when "Detector noise" is
   right. A strong line that sits off the energy asked for is read where the sum puts it.
+- **A model below zero.** Where the sum's fitted model (its peaks and background) goes below zero inside the Range,
+  no count rate matches it there, so the fit does not describe the sum there. Fit lines says so in the fallback's
+  note (or the line test's notes, where the line passed), in the Messages pane and in `_flu.txt`'s header, and the
+  Fit check's panel (a) shows a short note. The numbers are as fitted. It happens most where the Range lies between
+  two strong lines whose flanks come in from outside, and the background bends below zero between them.
 - **How you see it.** These rows are drawn in another colour. Their tooltip says why the fallback ran and how
   it was fitted. The Messages pane says so too, and `_flu.txt`'s header (and the workbook's label) ends with
   "fallback: …".
