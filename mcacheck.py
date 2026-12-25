@@ -118,7 +118,8 @@ def _panel_sum(axes, st, k):
     ax.set_ylabel('Intensity (sum)')
     ax.set_title('(a) the sum, fit windows shaded', fontsize='small')
     if st.get('sum_note'):              # #762's follow-up: the sum's model below zero (fitlines.check_fits);
-        #                               the view's left margin holds no marker; the words in the Messages pane
+        #   upper left, over the view's 0.3 keV margin below its first marker (the box can cover the top of that
+        #   marker's label); the whole sentence is in the Messages pane
         ax.text(0.02, 0.97, st['sum_note'], transform=ax.transAxes, ha='left', va='top', fontsize='x-small',
                 color=NOTE_COLOUR, bbox=dict(boxstyle='round,pad=0.2', fc='white', ec='none', alpha=0.85))
     _legend(ax, 'lower left')
