@@ -377,14 +377,6 @@ def update_drop_effect(model):
     return m.drop_said
 
 
-def _vline():
-    """A sunken vertical line between a strip's groups."""
-    f = QFrame()
-    f.setFrameShape(QFrame.VLine)
-    f.setFrameShadow(QFrame.Sunken)
-    return f
-
-
 class ResultBox(QGroupBox):
     """Reduce · Save with the status line, on Patching and on Reduce & fit, kept in step (the owner, 2026-12-23,
     m882c): one model, so both show the same series and result, and Save on either saves that one result. The
@@ -1137,7 +1129,7 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.resultBox = ResultBox(model, '', strip=True)
         for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
             setattr(self, k, getattr(self.resultBox, k))
-        row.addWidget(_vline())
+        row.addSpacing(12)               # a wider gap between the strip's groups, none at a line's start (flowrow)
         row.addWidget(self.resultBox)
         sv.addWidget(self.status)
         sv.addWidget(self.dropEffect)
@@ -1205,7 +1197,7 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.qoffSpin.setSuffix(' 1/Å')
         self.qoffSpin.setToolTip('A Qz offset added before R/RF (the Reflectivity tab\'s Qoff)')
         add('Qoff', self.qoffSpin)
-        row.addWidget(_vline())
+        row.addSpacing(12)
         self.normCheck = QCheckBox('÷ by')
         self.normCheck.setObjectName('reflNormCheckBox')
         self.normCheck.setToolTip('Normalise: divide R by a normalisation factor (the Reflectivity tab\'s "Divide '

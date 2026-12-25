@@ -60,8 +60,21 @@ SETTINGS = ('reflSlitLineEdit', 'reflBgOffsetSpinBox', 'reflDirectionComboBox', 
 RESULT = ('reflAutoReduceCheckBox', 'reflReducePushButton', 'reflSavePushButton', 'reflStatusLabel')
 
 
+# the strip's lines at a page width of 1400 px, measured for the page alone at the default font (gui man's M3
+# ruling, 2026-12-25); in the layout window, whose pages take a 9 pt font, it is 2
+MEASURED_LINES_1400 = 4
+
+
 def _y(page, w):
     return w.mapTo(page, w.rect().topLeft()).y()
+
+
+def _strip_lines(page):
+    """(lines, an item's height, the gap between lines) of the strip's wrapping row."""
+    from PyQt5.QtWidgets import QWidget
+    lay = page.strip.findChild(QWidget, 'reflReduceStripRow').layout()
+    items = [lay.itemAt(k) for k in range(lay.count()) if not lay.itemAt(k).isEmpty()]
+    return len({it.geometry().y() for it in items}), max(it.geometry().height() for it in items), lay.vspacing
 
 
 @needs_nx
@@ -78,7 +91,15 @@ def test_the_settings_sit_in_a_strip_above_the_atlas(page, recorder):
     assert _y(page, strip) + strip.height() <= _y(page, aw)                 # above the atlas
     assert aw.width() > page.width() - 40                                   # which takes the width
     assert _y(page, page.status) > _y(page, page.slitEdit)                  # the status line under the row
-    assert strip.height() < 160                                             # slim
+    assert page.width() == 1400
+    lines, h, gap = _strip_lines(page)                                     # slim: no more lines than measured
+    assert lines <= MEASURED_LINES_1400, lines
+    v = strip.layout()
+    under = page.status.height() + (page.dropEffect.height() + v.spacing() if page.dropEffect.isVisible() else 0)
+    m = v.contentsMargins()
+    bound = (MEASURED_LINES_1400 * h + (MEASURED_LINES_1400 - 1) * gap + v.spacing() + under + m.top() + m.bottom()
+             + 2 * strip.frameWidth())
+    assert strip.height() <= bound, (strip.height(), bound)
     assert page.normCheck.text() == '÷ by' and page.lowCheck.text() == 'low-Qz slit'
     assert page.badCheck.text() == 'ROI bad pixels ×%d' % R.ROI_BAD_PIXEL_FACTOR
     assert recorder.exceptions == []
