@@ -25,7 +25,10 @@ A.)
 - **GID is functional too** (#399 part 3, `expgui/gid.py`): Raw data (the frames fixed in 2θ, the usable pinhole
   columns, Monc), Reduce & fit (the map, the Qxy cut over the whole map with its peaks fitted, the rod at the
   strongest peak, d and the coherence length, Save), Dynamics (the peaks against time, the burn test) and
-  Compare (cuts overlaid, peak positions by sample position). See `docs/notes/2026-12-12-expgui-gid.md`.
+  Compare (cuts overlaid, peak positions by sample position). See `docs/notes/2026-12-12-expgui-gid.md`. After
+  Reduce & fit, Map & cuts (classic) (#884, `expgui/gidclassic.py`): the old GUI's own Pilatus page with its GID map
+  and its Line/Area Cuts page, borrowed whole on Map and Cuts sub-tabs while the layout is on show (the old window
+  stays built behind it) and given back before the old GUI shows.
 - **GIXOS & diffuse is functional too** (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; `expgui/gixos.py`): Raw data (the mean frame, the direct beam, the
   band dragged on it), Reduce & fit (the GIOXS profiles with the background taken out, the summed diffuse cut against
   β − α, Save), Dynamics (the band's intensity against time, its trend test) and Compare (saved profiles or
@@ -161,7 +164,7 @@ left behind):
 | SpecPlot | Alignment › Raw data (the plot), Alignment › Reduce & fit (scan fits, sample height check, beam size) |
 | Pilatus | each image experiment's Raw data (one frame viewer, the kind's defaults); GISAXS views to GISAXS › Reduce |
 | Reflectivity | Reflectivity › Reduce & fit (ROI, Patch, Result, joins inline); its ROI close-up to Reflectivity › Raw |
-| Line/Area Cuts | GID, GIXOS & diffuse, GISAXS › Reduce & fit (one cut interface, F68, with the kind's axes and ranges) |
+| Line/Area Cuts | GID, GIXOS & diffuse, GISAXS › Reduce & fit (one cut interface, F68, with the kind's axes and ranges); the old page itself on GID › Map & cuts (classic) › Cuts (#884) |
 | MCA | Fluorescence › Raw data (spectra, markers, calibration) and › Reduce & fit (Fit lines, Fit check, Merge) |
 | GID | GID › Reduce & fit (map, worksheet inline, background patch) |
 | Burn test | each experiment's Dynamics & burn (ROI burn, GID burn, fluorescence burn) |

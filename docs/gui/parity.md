@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 228 |
-| gap | 385 |
+| hosted | 296 |
+| gap | 317 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -28,10 +28,9 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
-| gid-classic | 45 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
-| plot-options | 103 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
+| plot-options | 96 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
 | movie | 1 | the frame movie's loop tick |
-| peak-fit | 36 | the peak fit panel, its limits and its options |
+| peak-fit | 20 | the peak fit panel, its limits and its options |
 | mca-fit-options | 41 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
 | mca-elements | 22 | choosing the MCA detector elements, and the Elements, Sum, Combined and Ratio views |
 | mca-input | 5 | typed or file energy calibration, and the monitor MCA spectra are divided by |
@@ -68,21 +67,21 @@ No write-out button is left on a layout page: File › Export… writes them all
 
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
-| `cutAreaTab` | Line/Area Cuts | Line/Area Cuts | gap | gid-classic — no Line/Area Cuts page; only the cut shown on each Raw data and GID Reduce page |
-| `cutOffsetCheckBox` | Offset Factor: | Line/Area Cuts | gap | gid-classic — no offset factor between cuts |
-| `cutOffsetLineEdit` | 1.0 | Line/Area Cuts | gap | gid-classic — no offset factor between cuts |
-| `cutErrorbarCheckBox` | Errorbar | Line/Area Cuts | gap | plot-options — no error-bar tick on cuts |
-| `cutClearGraphPushButton` | Clear Graph | Line/Area Cuts | gap | plot-options — no Clear Graph on cuts |
+| `cutAreaTab` | Line/Area Cuts | Line/Area Cuts | hosted | `cutAreaTabBody`, `gidClassicCutsTab` — GID › Map & cuts (classic) › Cuts: the old Line/Area Cuts page, moved in whole |
+| `cutOffsetCheckBox` | Offset Factor: | Line/Area Cuts | hosted | `cutOffsetCheckBox` — GID › Map & cuts (classic) › Cuts: the old one, moved in with its page |
+| `cutOffsetLineEdit` | 1.0 | Line/Area Cuts | hosted | `cutOffsetLineEdit` — GID › Map & cuts (classic) › Cuts: the old one, moved in with its page |
+| `cutErrorbarCheckBox` | Errorbar | Line/Area Cuts | hosted | `cutErrorbarCheckBox` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutClearGraphPushButton` | Clear Graph | Line/Area Cuts | hosted | `cutClearGraphPushButton` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
 | `cutExportPushButton` | Export | Line/Area Cuts | hosted | `expExportAction` — File › Export… writes the cuts on show of GID, GIXOS and GISAXS Reduce & fit, and saved line cuts as columns (.txt) |
-| `cutSaveWorkbookPushButton` | Save | Line/Area Cuts | gap | gid-classic — no Save of hand-made cuts into the workbook |
-| `cutPlotMplWidget` |  | Line/Area Cuts | gap | gid-classic — no multi-cut plot of the selected frames |
-| `cutLogXCheckBox` | LogX | Line/Area Cuts | gap | plot-options — no log-x tick on cuts |
-| `cutLogYCheckBox` | LogY | Line/Area Cuts | gap | plot-options — no log-y tick on cuts |
-| `cutGridCheckBox` | Grid | Line/Area Cuts | gap | plot-options — no grid tick on cuts |
-| `cutLegendCheckBox` | Legend | Line/Area Cuts | gap | plot-options — no legend tick on cuts |
-| `cutLegendLocComboBox` |  | Line/Area Cuts | gap | plot-options — no legend position on cuts |
-| `cutFitPushButton` | Fit peaks | Line/Area Cuts | gap | peak-fit — no Fit peaks on cuts |
-| `cutFitOptionsPushButton` | Fit options... | Line/Area Cuts | gap | peak-fit — no cut-fit options dialog |
+| `cutSaveWorkbookPushButton` | Save | Line/Area Cuts | hosted | `cutSaveWorkbookPushButton` — GID › Map & cuts (classic) › Cuts: the old one, moved in with its page (Save result in the left column) |
+| `cutPlotMplWidget` |  | Line/Area Cuts | hosted | `cutPlotMplWidget` — GID › Map & cuts (classic) › Cuts: the old one, moved in with its page |
+| `cutLogXCheckBox` | LogX | Line/Area Cuts | hosted | `cutLogXCheckBox` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutLogYCheckBox` | LogY | Line/Area Cuts | hosted | `cutLogYCheckBox` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutGridCheckBox` | Grid | Line/Area Cuts | hosted | `cutGridCheckBox` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutLegendCheckBox` | Legend | Line/Area Cuts | hosted | `cutLegendCheckBox` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutLegendLocComboBox` |  | Line/Area Cuts | hosted | `cutLegendLocComboBox` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutFitPushButton` | Fit peaks | Line/Area Cuts | hosted | `cutFitPushButton` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
+| `cutFitOptionsPushButton` | Fit options... | Line/Area Cuts | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts carries the old one; the other pages still lack it |
 
 ## dialogs
 
@@ -185,49 +184,49 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `pdburn.gidComboBox` | GID | Burn test dock > below tabs | gap | burn — no Legacy burn |
 | `pdburn.rangeLineEdit` | Qxy range (single peak only) | Burn test dock > below tabs | gap | burn — no Qxy range for the burn |
 | `pdburn.closePushButton` | Close | Burn test dock > below tabs | gap | burn — no burn dock to close |
-| `gidWorksheetDialog` | GID patching worksheet | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidColumnsSpinBox` | columns | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidRowMinSpinBox` | rows from | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidRowMaxSpinBox` | to | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidQzDecimalsSpinBox` | Qz decimals | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidDthDecimalsSpinBox` | angle decimals | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidAreaCheckBox` | Area correction | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidHardSlitSpinBox` | hard slit mm | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidPolCheckBox` | Polarisation | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidVJoinKindComboBox` | vertical join | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
+| `gidWorksheetDialog` | GID patching worksheet | GID patching worksheet | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidColumnsSpinBox` | columns | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidRowMinSpinBox` | rows from | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidRowMaxSpinBox` | to | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidQzDecimalsSpinBox` | Qz decimals | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidDthDecimalsSpinBox` | angle decimals | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidAreaCheckBox` | Area correction | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidHardSlitSpinBox` | hard slit mm | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidPolCheckBox` | Polarisation | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidVJoinKindComboBox` | vertical join | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
 | `gidDistanceLabel` | sample-detector | GID patching worksheet > Settings | hosted | `gidReduceFactsLabel` — the facts line: Qz levels, distance used and how |
 | `gidDistanceComboBox` | calibrated per set (header where it cannot be) / the header value | GID patching worksheet > Settings | hosted | `gidReduceDistanceComboBox` — the Distance box of GID > Reduce |
-| `gidNormaliseComboBox` | Normalise | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidAbsorberLabel` | not applied | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidPinholeCheckBox` | Pinhole: angle per column | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidPinholeDistSpinBox` | S4-detector mm | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidFitDistancePushButton` | Fit | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
+| `gidNormaliseComboBox` | Normalise | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidAbsorberLabel` | not applied | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidPinholeCheckBox` | Pinhole: angle per column | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidPinholeDistSpinBox` | S4-detector mm | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidFitDistancePushButton` | Fit | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
 | `gidFitLabel` |  | GID patching worksheet > Settings | hosted | `gidReduceFactsLabel` — the facts line: Qz levels, distance used and how |
-| `gidArmCheckBox` | Arm correction | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
+| `gidArmCheckBox` | Arm correction | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
 | `gidResponseComboBox` | response | GID patching worksheet > Settings | hosted | `gidReduceResponseComboBox` — the Response box of GID > Reduce |
-| `gidBeamFwhmSpinBox` | FWHM um | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidBeamCentreSpinBox` | centre mm | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidBeamCentreFitCheckBox` | fit | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidBeamHFwhmSpinBox` | horizontal mm | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidApplyJoinsCheckBox` | Apply join factors | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidUnmatchedLevelsCheckBox` | Join levels without overlap (unscaled) | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidFootprintComboBox` | footprint | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidTransverseComboBox` | 2theta range | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidMinFramesSpinBox` | min frames | GID patching worksheet > Settings | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
+| `gidBeamFwhmSpinBox` | FWHM um | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidBeamCentreSpinBox` | centre mm | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidBeamCentreFitCheckBox` | fit | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidBeamHFwhmSpinBox` | horizontal mm | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidApplyJoinsCheckBox` | Apply join factors | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidUnmatchedLevelsCheckBox` | Join levels without overlap (unscaled) | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidFootprintComboBox` | footprint | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidTransverseComboBox` | 2theta range | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidMinFramesSpinBox` | min frames | GID patching worksheet > Settings | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
 | `gidLevelsLabel` |  | GID patching worksheet | hosted | `gidReduceFactsLabel` — the facts line: Qz levels, distance used and how |
-| `gidJoinTable` | join \| direction \| from \| to \| points \| factor \| chi2/dof | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
-| `gidLiveCheckBox` | Update the map on every change | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
+| `gidJoinTable` | join \| direction \| from \| to \| points \| factor \| chi2/dof | GID patching worksheet | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
+| `gidLiveCheckBox` | Update the map on every change | GID patching worksheet | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
 | `gidWorksheetPatchPushButton` | Patch | GID patching worksheet | hosted | `gidReduceReducePushButton` — the Reduce button of GID > Reduce |
-| `gidDefaultsPushButton` | Defaults | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
+| `gidDefaultsPushButton` | Defaults | GID patching worksheet | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic): the old worksheet (Worksheet…), docked in the layout |
 | `gidClosePushButton` | Close | GID patching worksheet | old GUI only | closes the worksheet window; the layout has no such window |
-| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
-| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
+| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | hosted | `gidComboBox` — GID › Map & cuts (classic): Form Factor in its GID menu, the old dialog over the layout |
 | `pdgioxs` | Dialog | Dialog (GIOXS) | hosted | `gixosReducePage` — GIXOS > Reduce & fit makes the same profiles |
 | `pdgioxs.frameLineEdit` | ave frames | Dialog (GIOXS) | hosted | `gixosReduceAveFrameLineEdit` — Average frames box |
 | `pdgioxs.pointLineEdit` | ave points | Dialog (GIOXS) | hosted | `gixosReduceAvePointSpinBox` — Average points box |
@@ -239,23 +238,23 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `mcamerge.resLineEdit` | 0 | Dialog (Merge window) | gap | mca-integral — merging integral rows by an x window is not in the layout |
 | `mcamerge.okPushButton` | OK | Dialog (Merge window) | gap | mca-integral — merging integral rows by an x window is not in the layout |
 | `mcamerge.cancelPushButton` | Cancel | Dialog (Merge window) | gap | mca-integral — merging integral rows by an x window is not in the layout |
-| `cutFitDialog` | Peak fit options | Peak fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
+| `cutFitDialog` | Peak fit options | Peak fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
 | `mcaFitDialog` | Fluorescence line fit options | Fluorescence line fit options | gap | mca-fit-options — line width, noise and escape choices are not editable in the layout |
-| `cutFitShapeComboBox` | Shape | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitBackgroundComboBox` | Background | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitNumberSpinBox` | Peaks per cut (0 = automatic) | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitMaxSpinBox` | At most | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitProminenceSpinBox` | Sensitivity (sigma) | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitWindowSpinBox` | Window half width (0 = automatic) | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitFwhmSpinBox` | Fixed FWHM (0 = fitted) | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitRangeLineEdit` | x range (min:max) | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitCentresLineEdit` | Centres | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitFixCheckBox` | fix the centres | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
+| `cutFitShapeComboBox` | Shape | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitBackgroundComboBox` | Background | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitNumberSpinBox` | Peaks per cut (0 = automatic) | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitMaxSpinBox` | At most | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitProminenceSpinBox` | Sensitivity (sigma) | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitWindowSpinBox` | Window half width (0 = automatic) | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitFwhmSpinBox` | Fixed FWHM (0 = fitted) | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitRangeLineEdit` | x range (min:max) | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitCentresLineEdit` | Centres | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitFixCheckBox` | fix the centres | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
 | `mcaFitWidthComboBox` | Line width | Fluorescence line fit options | gap | mca-fit-options — line width, noise and escape choices are not editable in the layout |
 | `mcaFitNoiseSpinBox` | Detector noise (FWHM) | Fluorescence line fit options | gap | mca-fit-options — line width, noise and escape choices are not editable in the layout |
 | `mcaFitEscapeComboBox` | Si escapes | Fluorescence line fit options | gap | mca-fit-options — line width, noise and escape choices are not editable in the layout |
-| `cutFitResultLabel` |  | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitNowPushButton` | Fit now | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
+| `cutFitResultLabel` |  | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
+| `cutFitNowPushButton` | Fit now | Peak fit options / Fluorescence line fit options | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
 | `cutFitSavePushButton` | Export results... / Save to workbook | Peak fit options / Fluorescence line fit options | hosted | `expExportAction` — File › Export… writes GID Reduce & fit's peak table on show (_peaks.txt); its workbook save is the Save buttons |
 | `peakfit` | Dialog | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.peakTypeComboBox` | Peak type | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
@@ -556,7 +555,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | hosted | `expBadgeBar` — Reflectivity's patch badge; a click shows its control |
 | `readOnlyLightLabel` | read-only | Status bar, right of the state badges | gap | write-access — no read-only light for the workbook |
 | `worksheetDock` | GID patching worksheet | Main window, right of the tab area, tabbed with the fit options | gap | patching — no GID patching worksheet |
-| `cutfitDock` | Peak fit options | Main window, right of the tab area, tabbed with the others | gap | peak-fit — no peak fit options dock |
+| `cutfitDock` | Peak fit options | Main window, right of the tab area, tabbed with the others | hosted | `cutFitOptionsPushButton` — GID › Map & cuts (classic) › Cuts: the old Fit options… dock, shown in the layout; the other pages still lack it |
 | `mcafitDock` | Fluorescence line fit options | Main window, right of the tab area, tabbed with the others | gap | mca-fit-options — no line fit options dock |
 | `statusBar` |  | Bottom of the window | hosted | `expBadgeBar`, `expMessagesToolButton` — the badges and Messages; live notices come with Live |
 
@@ -604,17 +603,17 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `pilLowQzCorCheckBox` | Low Qz Corr. | Pilatus | hosted | `reflLowQzCheckBox` — the low-Qz slit tick of Reduce & fit |
 | `pilRefPushButton` | Reflectivity | Pilatus | old GUI only | opens the old Reflectivity tab with the selected frames |
 | `pilRefPatchPushButton` | Ref Patch | Pilatus | hosted | `reflReducePushButton`, `reflMethodComboBox` — Reduce with the patch method choice |
-| `pilHSlitLineEdit` | HSlits(Pixels): | Pilatus | gap | gid-classic — no GID columns-summed (HSlits) setting |
+| `pilHSlitLineEdit` | HSlits(Pixels): | Pilatus | hosted | `pilHSlitLineEdit` — GID › Map & cuts (classic) › Map: the old one, moved in with the Pilatus page |
 | `gidComboBox` | GID | Pilatus | hosted | `gidReduceReducePushButton`, `gidReduceSavePushButton` — GID Reduce and Save; Form Factor and the Worksheet are not in it |
 | `gisaxsComboBox` | GISAXS | Pilatus | hosted | `gisaxsReduceReducePushButton`, `gisaxsReduceSavePushButton` — GISAXS Reduce and Save |
 | `pilBurnPushButton` | Burn Test | Pilatus | hosted | `reflBurnPushButton`, `gidDynamicsComboBox` — the burn test of Reflectivity and GID Dynamics pages |
 | `pilGioxsPushButton` | GIOXS | Pilatus | hosted | `gixosReduceReducePushButton` — GIXOS Reduce makes the averaged profiles |
 | `pilCutDirComboBox` |  | Pilatus | hosted | `reflRawCutAxisComboBox`, `gidRawCutAxisComboBox`, `gisaxsRawCutAxisComboBox` — the cut axis box of each Raw data page |
-| `cutAxisComboBox` | x: as image | Pilatus, right of the cut direction | gap | gid-classic — no choice of the cut x axis (beta, Qz) |
+| `cutAxisComboBox` | x: as image | Pilatus, right of the cut direction | hosted | `cutAxisComboBox` — GID › Map & cuts (classic) › Map: the old one, moved in with the Pilatus page |
 | `pilIntRangeLineEdit` | Int Range: min:max | Pilatus | hosted | `reflRawCutRangeLineEdit`, `gidRawCutRangeLineEdit`, `gisaxsRawCutRangeLineEdit` — the cut range box of each Raw data page |
-| `pilLineAreaPushButton` | Line/Area Cuts | Pilatus | gap | gid-classic — no hand-made line/area cut page |
+| `pilLineAreaPushButton` | Line/Area Cuts | Pilatus | hosted | `pilLineAreaPushButton` — GID › Map & cuts (classic) › Map: the old one, moved in with the Pilatus page |
 | `gidPatchPushButton` | GID Patch | Pilatus > bottom, after the GID drop-down | hosted | `gidReduceReducePushButton` — GID Reduce makes the patched map |
-| `gidWorksheetPushButton` | Worksheet... | Pilatus > bottom, after GID Patch | gap | gid-classic — no GID patching worksheet |
+| `gidWorksheetPushButton` | Worksheet... | Pilatus > bottom, after GID Patch | hosted | `gidWorksheetPushButton` — GID › Map & cuts (classic) › Map: the old one, moved in with the Pilatus page |
 
 ## plot
 

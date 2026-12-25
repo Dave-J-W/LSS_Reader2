@@ -14,6 +14,7 @@ import sys
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
 STATUSES = ('hosted', 'gap', 'export', 'old')
 
 
@@ -54,13 +55,32 @@ def test_rows_are_well_formed():
     assert set(parity.GAPS) >= {g[1][0] for g in parity.ROWS.values() if g[0] == 'gap'}
 
 
-@pytest.fixture
-def layout(window, tmp_path, qapp):
+BORROWED = 'GID › Map & cuts (classic)'     # a row's note: hosted by the old pages it borrows, there while borrowed
+
+
+@pytest.fixture(params=['plain', 'borrowed'])
+def layout(request, window, tmp_path, qapp):
     """The Experiment layout opened from a main window, as the View menu opens it (the Session page then hosts the
-    main window's Timeline, live)."""
+    main window's Timeline, live). 'plain': with no data, GID › Map & cuts (classic) never opened, the usual state.
+    'borrowed': on the public NX file with the main window hidden behind it, as a start shows it, and that tab shown
+    once, so that the main window's pages it borrows (#884) are in the layout: their controls are found there, and
+    their write-outs must not be."""
     from expgui.window import ExperimentWindow
-    w = ExperimentWindow(window, str(tmp_path))
-    w.show()
+    if request.param == 'plain':
+        w = ExperimentWindow(window, str(tmp_path))
+        w.show()
+    else:
+        if not os.path.exists(NX):
+            pytest.skip('NX_school sample data not present')
+        window.prefs['gid_background_patch'] = False     # no background GID patch of the 45 frames (20 to 50 s)
+        window.openSpecFileNamed(NX)
+        window.directory = str(tmp_path)                   # never beside the sample data
+        w = window.switchToLayout(keep=False)
+        w.timer.stop()
+        w.goto('gid', 'classic')
+        for _ in range(5):
+            qapp.processEvents()
+        assert w.pages[('gid', 'classic')].borrowed
     w.goto('session', '')      # the Timeline is moved into the Session page when that page is shown
     qapp.processEvents()
     yield w
@@ -84,10 +104,12 @@ def _resolve(w, name):
 
 @pytest.mark.gui
 def test_every_hosted_widget_is_there(layout):
-    """A hosted row whose widget is gone fails: the table may not say "hosted" for something the layout lost."""
+    """A hosted row whose widget is gone fails: the table may not say "hosted" for something the layout lost. Not
+    borrowed, the rows the classic GID tab hosts with the old pages are left out (their widgets are the old GUI's)."""
     from expgui import parity
-    gone = sorted('%s -> %s' % (cid, n) for cid, (status, names, _note) in parity.ROWS.items() if status == 'hosted'
-                  for n in names if _resolve(layout, n) is None)
+    borrowed = layout.pages[('gid', 'classic')].borrowed
+    gone = sorted('%s -> %s' % (cid, n) for cid, (status, names, note) in parity.ROWS.items() if status == 'hosted'
+                  and (borrowed or not note.startswith(BORROWED)) for n in names if _resolve(layout, n) is None)
     assert gone == []
 
 
