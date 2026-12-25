@@ -3667,3 +3667,7 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   1800 (83 px), 1 at 2400 (56 px); the page alone at the default 12 pt font takes 4, 4, 3 and 2 (150, 150, 121 and
   90 px). The toolbar's Configure subplots is undone at the next draw or resize, since the left margin is held at
   72 px.
+- The point's frame made readable (main man, before #911 merged): the side takes a third of the atlas's width and
+  never less than 430 px (`SIDE_MIN`), the image the largest share of its height; the image's title is one line
+  (the units, which ran over the image as a second line, are said under the numbers; `RoiPanel(units_on_panel=False)`,
+  the atlas's alone); the sums, the checks and the point's numbers sit in one scroll area, word-wrapped, none cut.
