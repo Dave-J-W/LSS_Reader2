@@ -353,6 +353,8 @@ class ExperimentWindow(QMainWindow):
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
             model.reduced.connect(lambda e=exp: self.model_reduced(e))
+            if hasattr(model, 'noted'):             # #864: Reflectivity's Qoff set by itself, its run's median
+                model.noted.connect(lambda text: self.say(text))
         self.follow_auto_save()
         self.build_menus()
         self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers

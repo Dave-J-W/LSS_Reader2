@@ -152,7 +152,11 @@ def atlas(exp, result, checks=None, edge=True, label=''):
     st = result.settings or {}
     qoff = float(st.get('qoff') or 0.0)
     ref = np.asarray(result.ref, float)
-    qz, r = ref[:, 0], ref[:, 1]
+    # ``ref`` keeps the raw Qz (Qoff enters R/R_F only: reflectivity.finish); the atlas's Qz is with the Qoff in use,
+    # as R/R_F's, so that ``qz - qoff`` below is the raw Qz the frames and the joins are matched at (until #864's
+    # carryover found it, a Qoff other than 0 matched no point to its frame)
+    raw_ref = ref[:, 0]
+    qz, r = raw_ref + qoff, ref[:, 1]
     sigma = ref[:, 2].copy()
     rrf = None
     if result.rrf is not None and len(result.rrf) == len(ref):
@@ -161,7 +165,7 @@ def atlas(exp, result, checks=None, edge=True, label=''):
     try:
         from . import error_budget
         b = error_budget.reflectivity(result)
-        if len(b.qz) == len(qz) and np.allclose(b.qz, qz, rtol=0, atol=1e-9):
+        if len(b.qz) == len(qz) and np.allclose(b.qz, raw_ref, rtol=0, atol=1e-9):
             sigma, sigma_meas, parts = np.asarray(b.sigma_total, float), np.asarray(b.sigma_meas, float), b.parts
             notes += b.notes
         else:

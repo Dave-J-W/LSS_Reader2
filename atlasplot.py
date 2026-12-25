@@ -154,9 +154,9 @@ def draw(fig, atlases, style=DETAIL):
         _name_lane(axes[k], dict(TRACKS)[t])
         axes[k].tick_params(labelsize=6)
         if style.joins:
-            for j in first.joins:
-                axes[k].axvspan(j.q_lo, j.q_hi, color=dict((c, v) for c, v, _ in JOIN_COLOURS)[join_kind(j)],
-                                alpha=0.12, lw=0)
+            for j in first.joins:              # the joins' Qz are raw; the points' are with the Qoff in use
+                axes[k].axvspan(j.q_lo + at_qoff(first), j.q_hi + at_qoff(first),
+                                color=dict((c, v) for c, v, _ in JOIN_COLOURS)[join_kind(j)], alpha=0.12, lw=0)
         k += 1
     axes[-1].set_xlabel('Qz (1/Å)')
     return picks
@@ -284,12 +284,13 @@ def _violins(ax, q, y, sig, colour, allq, n=40):
 def _draw_joins(ax, at, style, picks):
     colours = {k: c for k, c, _ in JOIN_COLOURS}
     y, _, _ = at.scaled(style.rrf)
+    off = at_qoff(at)                          # the joins' Qz are raw; the points' are with the Qoff in use
     for j in at.joins:
         kind = join_kind(j)
-        span = ax.axvspan(j.q_lo, j.q_hi, color=colours[kind], alpha=0.22 if kind != 'ok' else 0.15, lw=0,
-                          zorder=0, picker=True)
+        span = ax.axvspan(j.q_lo + off, j.q_hi + off, color=colours[kind], alpha=0.22 if kind != 'ok' else 0.15,
+                          lw=0, zorder=0, picker=True)
         picks.joins[span] = (0, j.join)
-        ax.text((j.q_lo + j.q_hi) / 2.0, 0.99, 'J%d%s' % (j.join + 1, ' !' if j.damage else ''),
+        ax.text((j.q_lo + j.q_hi) / 2.0 + off, 0.99, 'J%d%s' % (j.join + 1, ' !' if j.damage else ''),
                 transform=ax.get_xaxis_transform(), ha='center', va='top', fontsize=7,
                 color=colours[kind] if kind != 'ok' else MUTED, fontweight='bold' if j.damage else 'normal')
         if style.fits and j.fit_q is not None and j.scale:
@@ -478,7 +479,7 @@ def _per_scan(ax, at, value, fmt='%g', log=False):
         v = value(info) if info is not None else None
         if v is None:
             continue
-        ax.hlines(v, info.qz[0], info.qz[1], colors=_colour(at, DETAIL, 0, s), lw=2.2)
+        ax.hlines(v, info.qz[0] + at_qoff(at), info.qz[1] + at_qoff(at), colors=_colour(at, DETAIL, 0, s), lw=2.2)
         vals.append(v)
     if not vals:
         return False
@@ -509,9 +510,10 @@ def _track_slits(ax, at):
             g = _gap(i.slits, t, b) if i is not None else None
             if g is None:
                 continue
-            ax.hlines(g, i.qz[0], i.qz[1], colors=_colour(at, DETAIL, 0, s), lw=2.0 if name == 'S1' else 1.0,
-                      linestyles=ls)
-            vals.append((i.qz[0], g))
+            off = at_qoff(at)                  # each scan's Qz are raw; the points' are with the Qoff in use
+            ax.hlines(g, i.qz[0] + off, i.qz[1] + off, colors=_colour(at, DETAIL, 0, s),
+                      lw=2.0 if name == 'S1' else 1.0, linestyles=ls)
+            vals.append((i.qz[0] + off, g))
         for (q0, g0), (q1, g1) in zip(vals, vals[1:]):
             if abs(g1 - g0) > 1e-4:
                 ax.plot([q1], [g1], marker='v', color='#333333', ms=4)
@@ -578,7 +580,8 @@ def _track_dose(ax, at):
         i = at.scan_info.get(s)
         if i is None or i.dose is None:
             continue
-        ax.hlines(total + i.dose, i.qz[0], i.qz[1], colors=_colour(at, DETAIL, 0, s), lw=2.2)
+        ax.hlines(total + i.dose, i.qz[0] + at_qoff(at), i.qz[1] + at_qoff(at), colors=_colour(at, DETAIL, 0, s),
+                  lw=2.2)
         total += i.dose
         drew = True
     if not drew:
