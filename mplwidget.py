@@ -739,7 +739,7 @@ class MplCanvas(FigureCanvas):
 			return
 		try:
 			r = self.get_renderer()
-			self._lss_blit = dict(axes=ids, before=[ax.get_tightbbox(r) for ax in axes], bg=None)
+			self._lss_blit = dict(axes=ids, before=[b for ax in axes for b in self.ink_boxes(ax, r)], bg=None)
 		except Exception:
 			self._lss_blit = None
 
@@ -767,23 +767,27 @@ class MplCanvas(FigureCanvas):
 			r = self.get_renderer()
 			fig = self.figure
 			if getattr(self, '_lss_other_boxes', None) is None:      # unchanged until the next full draw
-				self._lss_other_boxes = ([ax.get_tightbbox(r) for ax in fig.axes if ax not in axes and ax.get_visible()] +
+				self._lss_other_boxes = ([b for ax in fig.axes if ax not in axes and ax.get_visible()
+				                          for b in self.ink_boxes(ax, r)] +
 				                         [t.get_window_extent(r) for t in list(fig.texts) + list(fig.legends) +
 				                          [getattr(fig, '_suptitle', None)] if t is not None and t.get_visible()
 				                          and (not hasattr(t, 'get_text') or t.get_text())])
 			self._prepare_draw()
-			now = [ax.get_tightbbox(r) for ax in axes]
-			boxes = [b for b in now + (blit['before'] if blit['bg'] is None else []) if b is not None]
-			area = Bbox.intersection(Bbox.union(boxes).padded(2), fig.bbox) if boxes else None
-			if area is None or any(b is not None and Bbox.intersection(area, b) is not None
-			                       for b in self._lss_other_boxes):
+			now = [b for ax in axes for b in self.ink_boxes(ax, r)]
+			boxes = [Bbox.intersection(b.padded(2), fig.bbox) for b in
+			         now + (blit['before'] if blit['bg'] is None else []) if b is not None]
+			if not boxes or None in boxes or any(Bbox.intersection(a, b) is not None for a in boxes
+			                                     for b in self._lss_other_boxes if b is not None):
 				self._draw_whole()
 				return
-			if blit['bg'] is None:               # the last full picture without ``axes``: their area blanked
-				patch = Rectangle((area.x0, area.y0), area.width, area.height, transform=IdentityTransform(),
-				                  facecolor=fig.patch.get_facecolor(), edgecolor='none', linewidth=0)
-				patch.set_figure(fig)
-				patch.draw(r)
+			area = Bbox.union(boxes)             # only repainted on screen: its empty corners may hold another panel's
+			#                                     labels, so each piece is checked above and blanked below on its own
+			if blit['bg'] is None:               # the last full picture without ``axes``: each one's area blanked
+				for a in boxes:
+					patch = Rectangle((a.x0, a.y0), a.width, a.height, transform=IdentityTransform(),
+					                  facecolor=fig.patch.get_facecolor(), edgecolor='none', linewidth=0)
+					patch.set_figure(fig)
+					patch.draw(r)
 				blit['bg'] = self.copy_from_bbox(fig.bbox)
 			else:
 				self.restore_region(blit['bg'])
@@ -797,6 +801,20 @@ class MplCanvas(FigureCanvas):
 			self._draw_whole()
 			return
 		self.blit_outward(shown)                 # what changed on screen: where they are now and where they were
+
+	@staticmethod
+	def ink_boxes(ax, renderer):
+		"""The pieces of ``ax``'s tight box (``Axes.get_tightbbox``), each on its own: the axes' frame, each axis' tick
+		labels and label, the titles, and every artist that may draw outside the frame. A part redraw (``draw_part``)
+		measures, checks and blanks these: their union, one rectangle, also takes in empty corners (the Fit check's
+		(b): its y label at mid-height and its frame's top reach beside (a)'s title, where neither draws)."""
+		boxes = [ax.get_window_extent(renderer)]
+		if ax.axison:
+			boxes += [axis.get_tightbbox(renderer) for axis in ax._axis_map.values() if axis.get_visible()]
+		boxes += [t.get_window_extent(renderer) for t in (ax.title, ax._left_title, ax._right_title)
+		          if t.get_visible() and t.get_text()]
+		boxes += [a.get_tightbbox(renderer) for a in ax.get_default_bbox_extra_artists()]
+		return [b for b in boxes if b is not None and b._is_finite() and (b.width != 0 or b.height != 0)]
 
 	@staticmethod
 	def logical_rect(box, ratio, height):
