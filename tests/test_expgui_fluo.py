@@ -192,7 +192,7 @@ def test_the_fluorescence_pages_long_tooltips_are_short_with_a_pointer_to_their_
     keys = {'fluoRawElementComboBox': 'mca.lines', 'fluoRawFactsLabel': 'exp.fluo.raw-facts',
             'fluoRecommendedCheckBox': 'prefs.mca-fit-recommended', 'fluoElementsCheckBox': 'prefs.per-element-fits',
             'fluoFitPushButton': 'mca.fit-lines', 'fluoExafsBoxLineEdit': 'exp.fluo.exafs-box',
-            'fluoNoticesList': 'exp.fluo.notices', 'fluoExportPushButton': 'exp.fluo.export',
+            'fluoNoticesList': 'exp.fluo.notices',
             'fluoCheckCard': 'exp.fluo.check-card', 'fluoElementsCard': 'exp.fluo.elements-card',
             'fluoMetaComboBox': 'exp.fluo.meta-page', 'fluoMetaPresetComboBox': 'exp.fluo.meta-preset',
             'fluoMetaCard': 'exp.fluo.meta-card', 'fluoComparePageComboBox': 'exp.fluo.presets-page',

@@ -146,6 +146,58 @@ def experiment_name(model):
     return layout.EXP_NAME.get(getattr(model, 'NAME', ''), 'this experiment')
 
 
+class ExportsOnShow:
+    """What File › Export… (gap 4b, ``expgui.exportdialog``) asks of a page that writes its run on show. The owner,
+    2026-12-23: "Let's move all exporting to a top level menu function, leaving only save results buttons", and
+    "Reduced data is auto saved, so what's on show is already saved": the run is written from memory, not saved.
+
+    - ``has_export()``: whether there is a run on show to write (no result: the dialog does not list the page);
+    - ``export_what()``: what it is, in the dialog's line 'on show: <what> (<series>)'; ``export_series()``: the
+      series' label;
+    - ``export_to(stem)``: the files, as the page's own Export… wrote them before it went, named from ``stem`` (a path
+      without an ending; its folder made if missing when there is something to write); returns the paths written.
+      The page's status line says what was written, or why not, and a failure raises after it is said (the window
+      says it in Messages).
+
+    A page gives ``EXPORT_WHAT`` and ``export_files(stem)`` (by default the model's ``export(stem)``), and a
+    ``status`` label."""
+
+    EXPORT_WHAT = 'the result'
+
+    def has_export(self):
+        return self.model.result is not None
+
+    def export_what(self):
+        return self.EXPORT_WHAT
+
+    def export_series(self):
+        m = self.model
+        return m.label or series_label(m.scans)
+
+    def export_state(self):
+        """'' for a result of what is on show; 'reducing' while the page's job runs, 'settings changed since' when
+        the result is of older series or settings (``ExperimentModel.current``, the test that greys Save)."""
+        m = self.model
+        if getattr(m, 'running', False):
+            return 'reducing'
+        return '' if m.current() else 'settings changed since'
+
+    def export_files(self, stem):
+        return self.model.export(stem)
+
+    def export_to(self, stem):
+        try:
+            if self.has_export():
+                os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
+            paths = list(self.export_files(stem) or [])
+        except Exception as e:                     # said on the page, then raised for the window to say
+            self.status.setText('Not exported: %s' % e)
+            raise
+        self.status.setText('Exported %d file%s: %s' % (len(paths), '' if len(paths) == 1 else 's',
+                                                        ', '.join(os.path.basename(p) for p in paths)))
+        return paths
+
+
 # ---------------------------------------------------------------- the model
 
 class ExperimentModel(QObject):
@@ -183,6 +235,8 @@ class ExperimentModel(QObject):
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
     PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
     MONITOR_DOUBT = False                 # True: its reductions take the monitor rule (#621), settings['monitor_doubt']
+    ERRORS = True                         # its reductions take an error model (expgui.errors: settings['errors'] and
+                                          # the shared settings['monitor_model']); False: none (Alignment's curves)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -548,6 +602,14 @@ class ExperimentModel(QObject):
         """[(workbook kind, item with its 'recipe')] of the result on show, made with the settings ``st``
         (``save_settings``); none by default."""
         return []
+
+    def script_text(self):
+        """The ``lss_core`` Python that remakes the result on show (its items' recipes, each once), for the Script
+        pane; '' with no result."""
+        if getattr(self, 'result', None) is None:
+            return ''
+        recipes = [it.get('recipe') for _k, it in self.save_items(self.save_settings())]
+        return '\n'.join(dict.fromkeys(r for r in recipes if r))
 
     def save_items(self, st):
         """What ``save`` writes: ``items(st)`` (a subclass whose ``items`` has another shape adapts it here)."""

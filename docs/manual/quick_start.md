@@ -12,6 +12,9 @@ can follow along. Every control explains itself in its **tooltip**: hover over i
   you must right-click it and choose Open.
 - **From the source:** `pip install -r requirements.txt`, then `python LSS_Reader.py` from the repository
   folder.
+- **The window it opens:** the reader opens in the **Experiment layout**. This guide shows the old GUI: reach it
+  with **View → Switch to the old GUI** (kept for the next start), **Preferences → Layout → Starts in**, or
+  `--old-gui` on the command line for one start.
 
 ## 2. Open a SPEC file
 

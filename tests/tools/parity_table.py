@@ -45,7 +45,8 @@ def render():
            '- **hosted:** the layout does its job; the layout widgets that do it are named (a control may be hosted '
            'in more than one place while the two windows overlap).',
            '- **gap:** the layout lacks it yet; the gap says which piece of work brings it in.',
-           '- **to File › Export…:** it writes to a file; all write-outs move to one top-level menu.',
+           '- **to File › Export…:** it writes to a file, and File › Export… does not do it yet; all '
+           'write-outs move to that one top-level menu (one it does is hosted by `expExportAction`).',
            '- **old GUI only:** it only means something in the old window.', '',
            '`tests/test_expgui_parity.py` fails when a control has no row, when a hosted widget is gone, and when a '
            'write-out sits on a layout page that is not on the pending list.', '',
@@ -54,8 +55,11 @@ def render():
     out += ['| all | %d |' % sum(by_status.values()), '', '## Gaps', '', '| gap | controls | what it lacks |',
             '|---|---|---|']
     out += ['| %s | %d | %s |' % (k, by_gap[k], _cell(parity.GAPS[k])) for k in parity.GAPS if by_gap[k]]
-    out += ['', 'Write-out buttons still on layout pages, until File › Export… is built: %s.'
-            % ', '.join('`%s`' % n for n in parity.EXPORT_PENDING), '']
+    if parity.EXPORT_PENDING:
+        out += ['', 'Write-out buttons still on layout pages, waiting for File › Export…: %s.'
+                % ', '.join('`%s`' % n for n in parity.EXPORT_PENDING), '']
+    else:
+        out += ['', 'No write-out button is left on a layout page: File › Export… writes them all (gap 4b).', '']
     last = None
     for f, e in inv:
         if f != last:

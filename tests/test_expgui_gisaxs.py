@@ -887,17 +887,13 @@ def test_exported_into_the_output_folder_never_beside_the_data(qapp, recorder, t
     qy, qz = _bands(plain)
     m = _model(qapp, spec, out, qy_band=qy, qz_band=qz)
     page = _reduce_page(qapp, m)
-    offered = []
-
-    def save_name(parent, caption, start, *a, **k):
-        offered.append(start)
-        return start, ''
-    monkeypatch.setattr(X.QFileDialog, 'getSaveFileName', staticmethod(save_name))
     beside = set(os.listdir(os.path.dirname(spec)))
-    page.exportButton.click()
-    assert offered == [m.export_stem()] and os.path.dirname(offered[0]) == out
-    stem = offered[0]
+    # the page's Export… went to File › Export… (#795), which calls export_to; the model's stem: the output folder
+    stem = m.export_stem()
+    assert os.path.dirname(stem) == out and page.has_export()
+    paths = page.export_to(stem)
     names = sorted(p for p in os.listdir(out) if p.startswith(os.path.basename(stem)))
+    assert sorted(os.path.basename(p) for p in paths) == names      # export_to returns what it wrote
     r = m.result
     want = sorted(os.path.basename(p) for p in
                   [stem + '_gisaxs.txt'] + r.qy_cut.save(stem + '_qy_') + r.qz_cut.save(stem + '_qz_'))
@@ -915,8 +911,10 @@ def test_exported_into_the_output_folder_never_beside_the_data(qapp, recorder, t
     with pytest.raises(ValueError, match='open a SPEC file'):
         empty.export_stem()
     ep = X.ReducePage(empty)
-    ep.export()
-    assert ep.status.text().startswith('Not exported: open a SPEC file')
+    assert not ep.has_export()                                       # File › Export… does not list it
+    with pytest.raises(ValueError, match='reduce first'):
+        ep.export_to(str(tmp_path / 'none' / 'x'))
+    assert ep.status.text().startswith('Not exported: reduce first') and not os.path.exists(str(tmp_path / 'none'))
     page.close()
     ep.close()
     assert recorder.exceptions == []

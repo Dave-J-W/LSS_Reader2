@@ -308,7 +308,7 @@ CELLS = {
 SESSION = dict(
     groups=[_g('Session', ('Timeline: scans, results, notes, resets', 'Timeline tab (F83)'),
                ('Every saved result, by experiment', 'Workbook, Compare tab'),
-               ('File > Export all…', 'File menu (#287)')),
+               ('File > Export…', 'this window\'s File menu (#795)')),
             _g('Files', ('Text files from disk: 1-D plots, 2-D maps', 'Plot and 2D_Plot tabs')),
             _g('Reduce on arrival', ('Reduce new data automatically', 'Live updates (#145), extended'),
                ('Remake stale results', 'Live remakes'))],

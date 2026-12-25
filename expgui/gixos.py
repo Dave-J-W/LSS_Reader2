@@ -10,7 +10,7 @@ an lss_core call made in a worker thread (expgui/base.py's Worker):
   absorber per frame;
 - Reduce & fit: the GIOXS profiles against Qz (log y) with the background's profile, the diffuse cut (vertical in the
   column band against β, β − α or Qz, or horizontal in a typed band of rows against Qxy) with the background
-  subtracted, Save and Export, and a notice of what waits for a method (F104);
+  subtracted, Save (File › Export… writes the files), and a notice of what waits for a method (F104);
 - Dynamics: the band's background-subtracted intensity frame by frame against time, with the trend models of
   lss_core.trends.compare at its own defaults (Experiment.diffuse_track, ruling 4), run in the page's own worker and
   saved once per series and recipe (kind 'other', with its trends; lss_core.gioxs.track_items);
@@ -29,10 +29,11 @@ import os
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                              QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui.errors import errors_kw
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -111,14 +112,15 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
         progress.check()
     bg = background_points(exp, st.get('background'))
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
-                    avepoint=int(st.get('avepoint') or 1), progress=progress)
+                    avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st))
     if progress is not None:
         progress.check()
     direction, axes = st.get('direction') or 'Pix V', st.get('axes') or 'beta-alpha'
     rng = tuple(float(v) for v in res.band) if direction == 'Pix V' else parse_range(st.get('cut_range'))
     cut, cut_error = None, None
     try:
-        cut = exp.cut(list(scans), direction, rng, axes=axes, summed=True, background=bg, progress=progress)
+        cut = exp.cut(list(scans), direction, rng, axes=axes, summed=True, background=bg, progress=progress,
+                      **errors_kw(st))
     except Cancelled:
         raise                              # a Stop: the run ends, the result on show stays
     except Exception as e:                 # noqa: BLE001 (kept and said; the profiles stand)
@@ -209,8 +211,9 @@ class GIXOSModel(ExperimentModel):
         return out
 
     def export_stem(self):
-        """The stem Export offers: '<SPEC name>_gixos_S<scans>' in the output folder (never beside the data, nor in
-        the working directory): ``out_dir``, else the layout's own folder for the file (base.default_out_dir).
+        """The stem the page's Export… offered before it moved to File › Export… (#795), kept for scripts:
+        '<SPEC name>_gixos_S<scans>' in the output folder (never beside the data, nor in the working directory):
+        ``out_dir``, else the layout's own folder for the file (base.default_out_dir).
         ValueError, with a sentence, with no file open."""
         if not self.spec:
             raise ValueError('open a SPEC file first: there is no output folder')
@@ -576,13 +579,16 @@ def axes_for(direction):
     return [a for a in cuts.DIFFUSE_AXES if d in cuts.AXIS_FITS[a]]
 
 
-class ReducePage(QWidget):
+class ReducePage(base.ExportsOnShow, QWidget):
     """GIXOS & diffuse › Reduce & fit: the GIOXS profiles of the scans on show against Qz on a log scale, each group
     labelled as the window's legend ('F #a-b'), with the background's profile (Experiment.gioxs); the diffuse cut,
     vertical in the column band (against β, β − α or Qz) or horizontal in a typed band of rows (against Qxy), with
     the background subtracted (Experiment.cut, summed); the settings (Average frames, Average points, Direction,
-    Axis, Range), Reduce and Stop, Save and Export; and a card saying what waits for a method (F104). Saved by
-    itself once per series, settings and file."""
+    Axis, Range), Reduce and Stop, Save; and a card saying what waits for a method (F104). Saved by itself once per
+    series, settings and file. File › Export… writes the result on show (``export_to``; the page's Export… moved
+    there, #795)."""
+
+    EXPORT_WHAT = 'the GIOXS profiles and the cut'
 
     def __init__(self, model):
         super().__init__()
@@ -650,12 +656,7 @@ class ReducePage(QWidget):
         self.saveButton.setObjectName('gixosReduceSavePushButton')
         addendumtip.tip(self.saveButton, 'Save the profiles and the cut into the workbook as your own copy.',
                         'exp.gixos.save')
-        self.exportButton = QPushButton('Export…')
-        self.exportButton.setObjectName('gixosReduceExportPushButton')
-        addendumtip.tip(self.exportButton, 'Write the profiles and the cut as text files, in the output folder.',
-                        'exp.gixos.export')
         f.addRow(self.saveButton)
-        f.addRow(self.exportButton)
         lv.addWidget(box)
         self.provenance = QLabel('')
         self.provenance.setObjectName('gixosReduceProvenanceLabel')
@@ -698,7 +699,6 @@ class ReducePage(QWidget):
         self.reduceButton.clicked.connect(model.reduce)
         self.stopButton.clicked.connect(model.stop_clicked)
         self.saveButton.clicked.connect(self.save)
-        self.exportButton.clicked.connect(self.export)
         model.reduced.connect(self.show_result)
         model.busy.connect(self.show_state)
         model.saved.connect(self.show_provenance)
@@ -782,32 +782,12 @@ class ReducePage(QWidget):
     def range_typed(self):
         self.model.change(cut_range=self.rangeEdit.text().strip())
 
-    # ---- Save and Export
+    # ---- Save, and File › Export… (base.ExportsOnShow; the page's Export… moved there, #795)
     def save(self):
         try:
             self.model.save(auto=False)
         except Exception as e:                     # noqa: BLE001 (said)
             self.status.setText('Not saved: %s' % e)
-
-    def export(self):
-        try:
-            start = self.model.export_stem()
-        except ValueError as e:
-            self.status.setText('Not exported: %s' % e)
-            return
-        stem = QFileDialog.getSaveFileName(self, 'Export the GIOXS profiles and the cut (a stem)', start)[0]
-        if stem:
-            self.export_to(stem)
-
-    def export_to(self, stem):
-        try:
-            os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
-            paths = self.model.export(stem)
-        except Exception as e:                     # noqa: BLE001 (said)
-            self.status.setText('Not exported: %s' % e)
-            return []
-        self.status.setText('Exported %d files: %s' % (len(paths), ', '.join(os.path.basename(p) for p in paths)))
-        return paths
 
     # ---- the state and the drawing
     def show_provenance(self, *_a):
@@ -823,7 +803,6 @@ class ReducePage(QWidget):
         self.stopButton.setEnabled(bool(m.running) and not m.stopping())
         self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
         self.saveButton.setEnabled(r is not None)
-        self.exportButton.setEnabled(r is not None)
         self.show_provenance()
         if r is None:
             self.draw_gioxs()

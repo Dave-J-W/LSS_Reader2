@@ -644,21 +644,17 @@ def test_exported_into_the_output_folder_never_beside_the_data(qapp, recorder, t
     out = str(tmp_path / 'out')
     m = _model(qapp, spec, out, background=tuple(BACKGROUND), aveframe=4)
     page = _reduce_page(qapp, m)
-    offered = []
-
-    def save_name(parent, caption, start, *a, **k):
-        offered.append(start)
-        return start, ''
-    monkeypatch.setattr(X.QFileDialog, 'getSaveFileName', staticmethod(save_name))
     beside = set(os.listdir(os.path.dirname(spec)))
-    page.exportButton.click()
-    assert offered == [m.export_stem()] and os.path.dirname(offered[0]) == out
-    stem = offered[0]
+    # the page's Export… went to File › Export… (#795), which calls export_to; the model's stem: the output folder
+    stem = m.export_stem()
+    assert os.path.dirname(stem) == out and page.has_export()
+    paths = page.export_to(stem)
     names = sorted(os.path.basename(p) for p in os.listdir(out) if p.startswith(os.path.basename(stem)))
     r = m.result
     want = sorted([os.path.basename(stem) + n for n in r.gioxs.names] + [os.path.basename(stem) + '_bg_gio.txt',
                                                                           os.path.basename(stem) + '_S# 1_sumcut.txt'])
     assert names == want and len(r.gioxs.names) == 2                # two groups of 4 frames
+    assert sorted(os.path.basename(p) for p in paths) == want       # export_to returns what it wrote
     assert set(os.listdir(os.path.dirname(spec))) == beside        # nothing written beside the data
     assert 'Exported 4 files' in page.status.text()
     def written(path, data):                       # '%.4f	%.4e	%.4e' (gioxs.save, cuts.save)
@@ -854,8 +850,8 @@ def test_the_range_text_keeps_every_digit_the_recipe_has(qapp, recorder):
 
 
 def test_export_never_falls_back_to_the_working_directory(qapp, recorder, tmp_path, monkeypatch):
-    """With no output folder set, Export offers the layout's own folder for the file (base.default_out_dir), never
-    the working directory nor the data's folder; with no file open it says why and writes nothing."""
+    """With no output folder set, the model's stem is in the layout's own folder for the file (base.default_out_dir),
+    never the working directory nor the data's folder; with no file open it says why, and the page writes nothing."""
     monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout_out'))
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))
@@ -867,11 +863,10 @@ def test_export_never_falls_back_to_the_working_directory(qapp, recorder, tmp_pa
     with pytest.raises(ValueError, match='open a SPEC file'):
         empty.export_stem()
     page = X.ReducePage(empty)
-    offered = []
-    monkeypatch.setattr(X.QFileDialog, 'getSaveFileName',
-                        staticmethod(lambda *a, **k: (offered.append(a) or '', '')))
-    page.export()
-    assert offered == [] and page.status.text().startswith('Not exported: open a SPEC file')
+    assert not page.has_export()                                     # File › Export… does not list it
+    with pytest.raises(ValueError, match='reduce first'):
+        page.export_to(str(tmp_path / 'none' / 'x'))
+    assert page.status.text().startswith('Not exported: reduce first') and not os.path.exists(str(tmp_path / 'none'))
     page.close()
     assert recorder.exceptions == []
 

@@ -13,7 +13,7 @@ SpecPlot, its Calculations dialogs and scripts make:
   (the Calculations menu's dialogs). Saved as the SpecPlot's 'scan' items (``lss_core.live.item_for``).
 - ``RawPage``: every scan on show overlaid, y ± its error.
 - ``ReducePage``: the fits table, the half-cut beam size of a height scan, the beam's size, the data with each fit
-  and the residuals, g_l2 / g_l3 / absorber ratio, Save and Export.
+  and the residuals, g_l2 / g_l3 / absorber ratio, Save; File › Export… writes the curves (``export_to``).
 - ``DynamicsPage``: the sample height over the session with every "set sh 0", and Monc per second
   (``lss_core.timeline``), made in a thread on request.
 - ``ComparePage``: every experiment's Compare (``base.ComparePage``) over the 'scan' curves saved in the workbook:
@@ -24,12 +24,11 @@ No verdict and no threshold is shown: the owner gives none for alignment.
 """
 import functools
 import math
-import os
 from dataclasses import dataclass, field
 
 import numpy as np
 from PyQt5.QtCore import QTimer, Qt, pyqtSlot
-from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
+from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QGridLayout,
                              QGroupBox, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QSplitter,
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -204,6 +203,7 @@ class AlignModel(ExperimentModel):
 
     KINDS = KINDS
     NAME = 'alignment'
+    ERRORS = False                       # the curves take no error model (expgui.errors)
     DEFAULTS = DEFAULTS
     DISPLAY_ONLY = DISPLAY_ONLY
 
@@ -660,9 +660,12 @@ def beam_text(bh, bw):
     return '%s · %s' % (th, tw), tiph + '\n' + tipw
 
 
-class ReducePage(QWidget):
+class ReducePage(base.ExportsOnShow, QWidget):
     """Alignment & beam › Reduce & fit: each scan's shape fit, the half-cut beam size, the beam's size, the
-    calibrations of the Calculations menu, Save and Export. Numbers only."""
+    calibrations of the Calculations menu, and Save. Numbers only. File › Export… writes the curves on show
+    (``export_to``, the model's ``export``; the page's Export… went there, #795)."""
+
+    EXPORT_WHAT = 'each curve as text'
 
     def __init__(self, model):
         super().__init__()
@@ -781,13 +784,7 @@ class ReducePage(QWidget):
         self.saveTip = 'Save each curve on show in this SPEC file\'s workbook as a new version, as the SpecPlot does.'
         addendumtip.tip(self.saveButton, self.saveTip, 'specplot.save')
         self.saveButton.clicked.connect(self.save)
-        self.exportButton = QPushButton('Export…')
-        self.exportButton.setObjectName('alignExportButton')
-        self.exportButton.setToolTip('Write each curve as text, <name>_<scan>_<x>_<y>[_<monitor>].txt, as the '
-                                     'SpecPlot\'s Export: x, y and its error')
-        self.exportButton.clicked.connect(self.export)
         row.addWidget(self.saveButton)
-        row.addWidget(self.exportButton)
         v.addLayout(row)
         self.status = QLabel('')
         self.status.setObjectName('alignStatusLabel')
@@ -814,23 +811,11 @@ class ReducePage(QWidget):
         if rid is None:
             self.status.setText('Nothing to save: fit first.')
 
-    def export(self):
-        m = self.model
-        if m.result is None or not m.result.curves:
-            self.status.setText('Fit first: there is nothing to export.')
-            return
-        start = os.path.join(m.out_dir or '', os.path.basename(m.spec or 'run'))
-        name, _ = QFileDialog.getSaveFileName(self, 'Export the curves (the name gets _<scan>_<x>_<y>.txt)', start)
-        if not name:
-            return
-        if name.endswith('.txt'):
-            name = name[:-4]
-        try:
-            paths = m.export(name)
-        except Exception as e:                     # noqa: BLE001 (said)
-            self.status.setText('Not exported: %s' % e)
-            return
-        self.status.setText('Exported: %s' % ', '.join(os.path.basename(p) for p in paths))
+    def has_export(self):
+        """File › Export…: a fit with a curve on show (the model's ``export`` writes each as
+        ``<stem>_<scan>_<x>_<y>[_<monitor>].txt``, as the SpecPlot's Export names it)."""
+        r = self.model.result
+        return r is not None and bool(r.curves)
 
     # ---- the result
     def show_result(self, *_a):
@@ -838,7 +823,7 @@ class ReducePage(QWidget):
         self.status.setText(_status_text(m))
         self.provenanceLabel.setText('<span style="color:%s">provenance: %s%s</span>' % (
             MUTED, provenance(m), '' if r is None or m.current() else ' · <b>settings changed since</b>'))
-        for b in (self.exportButton, self.g_l2Button, self.g_l3Button, self.absButton):
+        for b in (self.g_l2Button, self.g_l3Button, self.absButton):
             b.setEnabled(r is not None)
         stale = r is not None and not m.current()  # a change waits to be reduced: Save would write the old result
         self.saveButton.setEnabled(r is not None and not stale)

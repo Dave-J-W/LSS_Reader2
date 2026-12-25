@@ -17,8 +17,8 @@ settings are set once and every stage uses them.
   (Back, Discard, Restore, Apply, Next). A click on a join in Reduce & fit's atlas opens it here.
 - ``ReducePage``: the ROI and the corrections, Reduce (by itself after a change), the reflectivity atlas (#449,
   ``expgui.atlas``: R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's
-  dialog), the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
-  sidecars).
+  dialog), the provenance line and Save (the workbook); File › Export… writes the result on show (``export_to``:
+  ``_ref.txt``, ``_rrf.txt``, the covariance sidecars), the page's Export… having moved there (#795).
 - ``ResultBox``: on both of those pages (m882c, kept in step): Reduce as settings change, Reduce, Save, the status
   line and what the last drop changed.
 - ``DynamicsPage``: a burn scan's test (``Experiment.burn``), drawn by ``lss_core.burn.plot``, with its verdict.
@@ -34,7 +34,7 @@ import os
 import numpy as np
 from PyQt5.QtCore import QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont
-from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
                              QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                              QRadioButton, QSlider, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                              QWidget)
@@ -45,6 +45,7 @@ from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figur
                    message_on, parse_scans, scans_text, series_label, wait_workers)
 
 from lss_core import errors as _errmod, patching as _patching
+from .errors import model_of as errors_model, own_terms, short_text as errors_text
 from views import addendumtip
 
 # between_scans: the joint patch's default, as Experiment.reflectivity resolves None (on since 2026-12-08, #520)
@@ -86,8 +87,9 @@ def reflectivity_kwargs(st):
               method=st['method'], qc=float(st['qc']), qoff=float(st['qoff']), low_qz_slit=bool(st['low_qz_slit']))
     if st.get('norm'):
         kw['norm_factor'] = float(st['norm'])
-    if st['errors'] != 'default':
-        kw['errors'] = st['errors']
+    errors = errors_model(st)                # its own terms and the shared monitor (expgui.errors; None: the default)
+    if errors is not None:
+        kw['errors'] = errors
     if st.get('roi_bad_pixel'):
         kw['roi_bad_pixel_factor'] = ROI_BAD_PIXEL_FACTOR
     if st['method'] != 'legacy':           # always said, ticked or not (the legacy patch never takes the term)
@@ -98,6 +100,11 @@ def reflectivity_kwargs(st):
         kw['factors'] = {int(j): tuple(f) for j, f in st['factors'].items()}
     if st['method'] != 'legacy' and st.get('monitor_doubt') is not None:   # #621 (the legacy patch never takes it)
         kw['monitor_doubt'] = dict(st['monitor_doubt'])
+    # Preferences' Foil prior and keep saturated points (ReflModel.follow_preferences): only away from their defaults
+    if st['method'] != 'legacy' and not st.get('foil_prior', True):
+        kw['foil_prior'] = False
+    if st.get('keep_saturated'):
+        kw['saturated'] = 'keep'
     return kw
 
 
@@ -114,12 +121,12 @@ def script_line(scans, st):
     kw = reflectivity_kwargs(st)
     errors = kw.pop('errors', None)
     if st['method'] != 'legacy':                                         # between_scans is already said
-        kw['foil_prior'] = True
+        kw['foil_prior'] = kw.pop('foil_prior', True)                     # in its place, off or on
     used = output_used(None, st['method'], kw.get('factors'))
     if used != 'averaged':
         kw['output'] = used
         kw['step_error'] = patching.step_error_mode()                     # None: the default, or the session's (#374)
-    kw['saturated'] = 'exclude'
+    kw['saturated'] = kw.pop('saturated', 'exclude')
     parts = ['%s=%r' % (k, v) for k, v in kw.items()] + [errmod.script_kw(errmod.as_model(errors))]
     return 'ref = exp.reflectivity(%r, %s)' % (list(scans), ', '.join(parts))
 
@@ -145,6 +152,7 @@ class ReflModel(ExperimentModel):
         self.auto_reduce = True          # "Reduce as settings change", one tick on both result boxes (#882)
         self.drop_before = None          # (the atlas before, the join, the drops) until the drop's reduction lands
         self.drop_said = ''              # what the last drop changed (expgui.atlas.drop_effect), on both boxes
+        self.seeded_for = False          # the SPEC file the patch method and step were last seeded for (reset_file)
 
     def set_auto_reduce(self, on):
         """The "Reduce as settings change" tick of either result box: both follow (``autoReduceChanged``)."""
@@ -154,7 +162,39 @@ class ReflModel(ExperimentModel):
 
     # ---- the file
     def reset_file(self):
+        """Another file: no burn test, and the patch method and the between-scan step as Preferences hold them (the
+        Preferences gap, 2026-12-24, as FluoModel.reset_file takes Fit lines'); at their defaults, DEFAULTS'. Only
+        when the file's path changes: File › Reload and Output folder… open the same file again, and keep the
+        choices made on the Patching strip."""
+        from lss_core import preferences
+        from .prefs import patch_method
         self.burn, self.burn_error, self.burn_scan = None, None, None
+        path = os.path.normcase(os.path.abspath(self.spec)) if self.spec else None
+        if path == self.seeded_for:
+            return
+        self.seeded_for = path
+        p = preferences.load()
+        self.settings.update(method=patch_method(p), between_scans=bool(p.get('patch_between_scans', True)))
+
+    # ---- the preferences with no control in the layout (the Preferences gap, 2026-12-24)
+    def reduce(self):
+        self.follow_preferences()
+        return super().reduce()
+
+    def follow_preferences(self):
+        """Preferences' Foil prior, low-background count and keep saturated points set in the settings as a reduction
+        starts (as follow_monitor_doubt), each only while away from its default: at the defaults the settings, their
+        key and the recipe are as before."""
+        from lss_core import preferences
+        from .prefs import low_background
+        p = preferences.load()
+        for key, value, default in (('foil_prior', bool(p.get('patch_foil_prior', True)), True),
+                                    ('low_background', low_background(p), _errmod.LOW_BACKGROUND),
+                                    ('keep_saturated', bool(p.get('ref_keep_saturated', False)), False)):
+            if value == default:
+                self.settings.pop(key, None)
+            else:
+                self.settings[key] = value
 
     def reset(self):
         """The base's reset (the result, error and what it was made with), then Reflectivity's own: the join
@@ -195,6 +235,12 @@ class ReflModel(ExperimentModel):
 
     def reject(self, err):
         self.error, self.result, self.checks, self.atlas = err, None, [], None
+
+    def script_text(self):
+        """The Script pane's recipe of the result on show (``script_line``, as ``save`` stores it)."""
+        if self.result is None or not self.scans:
+            return ''
+        return script_line(self.scans, self.save_settings())
 
     # ---- saving and exporting
     def save(self, auto=False, note='', settings=None):
@@ -273,8 +319,7 @@ def provenance(model, st=None):
     bits = [model.label or series_label(model.scans)]
     if r is not None:
         bits.append('%s fit' % r.method if r.method == 'joint' else 'legacy patch')
-    bits.append({'default': default_errors_text() + ' errors', 'budget': 'budget errors',
-                 'legacy': 'legacy errors'}[st['errors']])
+    bits.append(errors_text(st))
     bits.append('/ Monc')
     bits.append('slit %s, bg %g° %s' % (st['slit'], float(st['bg_offset']), st['direction']))
     if st.get('roi_bad_pixel'):
@@ -335,10 +380,10 @@ class ResultBox(QGroupBox):
     """Reduce · Save with the status line, on Patching and on Reduce & fit, kept in step (the owner, 2026-12-23,
     m882c): one model, so both show the same series and result, and Save on either saves that one result. The
     "Reduce as settings change" tick is one setting (``ReflModel.auto_reduce``). ``prefix``: '' keeps Reduce & fit's
-    objectNames, 'Patch' makes Patching's. ``export``: the page's Export (Reduce & fit's only: write-outs move to
-    File › Export…, #795)."""
+    objectNames, 'Patch' makes Patching's. No Export…: the write-outs are File › Export…'s (#795; the owner,
+    2026-12-23: "leaving only save results buttons")."""
 
-    def __init__(self, model, prefix='', export=None, strip=False):
+    def __init__(self, model, prefix='', strip=False):
         super().__init__('' if strip else 'Result')
         self.model = model
         self.strip_form = strip
@@ -369,14 +414,6 @@ class ResultBox(QGroupBox):
         self.saveButton.clicked.connect(lambda: model.save(auto=False))
         row.addWidget(self.reduceButton)
         row.addWidget(self.saveButton)
-        self.exportButton = None
-        if export is not None:
-            self.exportButton = QPushButton('Export…')
-            self.exportButton.setObjectName('reflExportPushButton')
-            self.exportButton.setToolTip('Write <name>_ref.txt and <name>_rrf.txt, and the covariance sidecars '
-                                         '<name>_ref.cov.json / _rrf.cov.json (on by default, #340), for XModFit')
-            self.exportButton.clicked.connect(export)
-            row.addWidget(self.exportButton)
         v.addLayout(row)
         self.status = QLabel('')
         self.status.setObjectName(name('StatusLabel'))
@@ -416,8 +453,6 @@ class ResultBox(QGroupBox):
             self.status.setToolTip(doubt[0][0] if doubt else '')
         elif not m.scans:
             self.status.setText('Choose a series (Input, or double-click one in the Data dock).')
-        if self.exportButton is not None:
-            self.exportButton.setEnabled(r is not None)
         stale = r is not None and not m.current()   # a change waits to be reduced: Save would write the old one
         self.saveButton.setEnabled(r is not None and not stale)
         addendumtip.tip(self.saveButton, base.SAVE_STALE_TIP if stale else self.saveTip, 'ref.save')
@@ -676,6 +711,12 @@ class PatchingPage(_ReflPage):
     def new_series(self):
         self.accepted.clear()
         self.index, self.pending = 0, None
+        for w in (self.methodCombo, self.betweenCheck):   # a file opened takes them from Preferences (reset_file)
+            w.blockSignals(True)
+        self.methodCombo.setCurrentIndex(max(0, self.methodCombo.findData(self.model.settings.get('method'))))
+        self.betweenCheck.setChecked(bool(self.model.settings.get('between_scans')))
+        for w in (self.methodCombo, self.betweenCheck):
+            w.blockSignals(False)
 
     def show_result(self, *_a):
         self.show_provenance()
@@ -1051,8 +1092,12 @@ class PatchingPage(_ReflPage):
         self.canC.draw_idle()
 
 
-class ReducePage(_ReflPage):
-    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882)."""
+class ReducePage(base.ExportsOnShow, _ReflPage):
+    """Reflectivity › Reduce & fit: the ROI, the corrections and the atlas (the joins are Patching's, #882). File ›
+    Export… writes its result on show (``export_to``: the model's ``export``, ``<stem>_ref.txt``, ``_rrf.txt`` and
+    the covariance sidecars, as the page's Export… wrote them before it moved there, #795)."""
+
+    EXPORT_WHAT = 'R, R/RF and the covariance'
 
     def __init__(self, model):
         super().__init__()
@@ -1064,8 +1109,9 @@ class ReducePage(_ReflPage):
                                  'Configure the reduction and see it made at once; Experiment.reflectivity, the code '
                                  'of the reader\'s Ref Patch and of scripts')
         lv.addWidget(self._settings_box())
-        self.resultBox = ResultBox(model, '', export=self.export)
-        for k in ('autoCheck', 'reduceButton', 'saveButton', 'exportButton', 'status', 'dropEffect'):
+        model.settingsChanged.connect(self.follow_errors)    # the Errors pane sets the same setting
+        self.resultBox = ResultBox(model, '')
+        for k in ('autoCheck', 'reduceButton', 'saveButton', 'status', 'dropEffect'):
             setattr(self, k, getattr(self.resultBox, k))
         lv.addWidget(self.resultBox)
         lv.addStretch(1)
@@ -1170,6 +1216,14 @@ class ReducePage(_ReflPage):
         self.normCheck.toggled.connect(self.normSpin.setEnabled)
         return box
 
+    def follow_errors(self):
+        """The Errors combo follows the setting when the Errors pane changed it."""
+        i = self.errCombo.findData(own_terms(self.model.settings.get('errors'))[0])
+        if i >= 0 and i != self.errCombo.currentIndex():
+            self.errCombo.blockSignals(True)
+            self.errCombo.setCurrentIndex(i)
+            self.errCombo.blockSignals(False)
+
     def read_settings(self):
         st = self.model.settings
         st['slit'] = self.slitEdit.text().strip()
@@ -1178,31 +1232,13 @@ class ReducePage(_ReflPage):
         st['qc'] = self.qcSpin.value()
         st['qoff'] = self.qoffSpin.value()
         st['norm'] = self.normSpin.value() if self.normCheck.isChecked() else None
-        st['errors'] = self.errCombo.currentData()
+        if self.errCombo.currentData() != own_terms(st.get('errors'))[0]:   # a custom budget stays one (Errors pane)
+            st['errors'] = self.errCombo.currentData()
         st['low_qz_slit'] = self.lowCheck.isChecked()
         st['roi_bad_pixel'] = self.badCheck.isChecked()
 
     def changed(self, *_a):                                # the name the page's callers used before #882
         self.settings_changed()
-
-    def export(self):
-        if self.model.result is None:
-            self.status.setText('Reduce first: there is nothing to export.')
-            return
-        start = os.path.join(self.model.out_dir or '', '%s_S%s' % (os.path.basename(self.model.spec or 'run'),
-                                                                   scans_text(self.model.scans).replace(', ', '_')))
-        name, _ = QFileDialog.getSaveFileName(self, 'Export reflectivity (the name gets _ref.txt, _rrf.txt)', start)
-        if not name:
-            return
-        for end in ('_ref.txt', '_rrf.txt'):
-            if name.endswith(end):
-                name = name[:-len(end)]
-        try:
-            paths = self.model.export(name)
-        except Exception as e:                     # noqa: BLE001 (said)
-            self.status.setText('Not exported: %s' % e)
-            return
-        self.status.setText('Exported: %s' % ', '.join(os.path.basename(p) for p in paths))
 
     # ---- the figures
     def show_result(self, *_a):

@@ -88,7 +88,7 @@ def test_the_window_opens_a_file_and_every_page_works(qapp, recorder, dataset, t
         mock = [s for s in w.session if s['exp'] != 'reflectivity']
         assert all(s['status'] == 'mock' for s in mock)
         red = w.pages[('reflectivity', 'reduce')]
-        assert red.figR.axes and red.saveButton.isEnabled() and red.exportButton.isEnabled()
+        assert red.figR.axes and red.saveButton.isEnabled() and red.has_export()       # File › Export… lists it
         assert 'S# 1' in red.provenanceLabel.text()
         # a control changed: re-reduced after the debounce, the provenance says so meanwhile
         first = m.last_saved

@@ -131,7 +131,7 @@ GROUPS = (
     # F25, #148: the owner the .ort files name (owner, 2026-11-27)
     Group('ORSO header', 2, 'form',
           tip='The owner and affiliation the ORSO files (.ort) name in their header.', entry='prefs.orso-header'),
-    Group('Layout', 2, 'vbox'),
+    Group('Layout', 2, 'form'),              # a form since Starts in (the flip, 2026-12-24): its combo has a label
     # #415 (owner, 2026-12-03: "We can display data faster and less accurate and save data and figures using
     # the accurate processing"): the maps' resampling on screen and in saved figures
     Group('Plotting', 2, 'form', name='prefPlottingGroup'),
@@ -194,6 +194,10 @@ ROWS = (
         tip='Written as the owner\'s name in the ORSO header of every .ort file.'),
     Row('orso_owner_affiliation', 'line', 'ORSO header', 'Affiliation', name='prefOrsoAffiliationLineEdit',
         tip='Written as the owner\'s affiliation in the ORSO header of every .ort file.'),
+    # the flip (the owner, 2026-12-23; 2026-12-24): the window a start opens; read at the start only
+    Row('start_window', 'combo', 'Layout', 'Starts in', name='prefStartWindowComboBox',
+        items=(('Experiment layout', 'layout'), ('The old GUI', 'old')),
+        tip='The window the reader opens at start; the other one is in the View menu.', entry='prefs.start-window'),
     Row('ngui', 'check', 'Layout', 'ngui (new layout, prototype)', name='prefNguiCheckBox', write='setNgui',
         tip='Opens a second window with a non-functional sketch of a proposed new layout.', entry='prefs.ngui'),
     Row('state_badges', 'combo', 'Layout', name='prefBadgesComboBox',
@@ -261,7 +265,7 @@ NOT_IN_DIALOG = {
     'fit_residuals': 'the residual panels (setFitResiduals)',
     'plot_options': 'each tab\'s Plot options (setPlotOptions)',
     'export_folder': 'Reflectivity Export\'s folder (saveRefData)',
-    'export_all_formats': 'File > Export all (exportAllRun)',
+    'export_all_formats': 'File > Export all (exportAllRun); the Experiment layout\'s File > Export… (export_run)',
     'mca_range': 'the MCA tab\'s Range field (keepMcaRange)',
     'mca_split': 'the MCA tab\'s splitter (setupMcaLayout)',
     'splitter_sizes': 'the tabs\' other splitters, dragged (keepSplitter, #585)',
@@ -316,6 +320,10 @@ def _foil_table(window, d, g, gl):
                     'prefs.foil-table')
     t.resizeColumnsToContents()
     t.setMinimumHeight(t.verticalHeader().length()+t.horizontalHeader().height()+6)
+    # every column whole (2026-12-24: "calibrated um" was cut to "54." behind a horizontal scroll bar): the group grows
+    # to the table's width, with room for a vertical scroll bar where the dialog is short
+    t.setMinimumWidth(t.verticalHeader().sizeHint().width()+t.horizontalHeader().length()+2*t.frameWidth()
+                      +t.verticalScrollBar().sizeHint().width()+2)
     gl.addWidget(t)
     return t
 
@@ -534,10 +542,41 @@ def _connect(window, row, w):
         w.editingFinished.connect(lambda: write(str(w.text()).strip()))
 
 
-def build(window):
+def _with_clause(short, clause):
+    """``short`` with ``clause`` (it starts with '; ') added to its one sentence."""
+    return short.rstrip().rstrip('.') + clause + '.'
+
+
+def _layout_rows(made, greyed, notes):
+    """The Experiment layout's use of the dialog (the Preferences gap, 2026-12-24): each row of ``greyed`` (its key,
+    or its objectName for a row with no key -> clause) disabled, with its label, and its tooltip given the clause;
+    each row of ``notes`` keeps its control and gains its clause."""
+    for row in ROWS:
+        ident = row.key or row.name
+        clause = greyed.get(ident) or notes.get(ident)
+        if not (clause and row.name and row.name in made):
+            continue
+        w = made[row.name]
+        _tip(w, _with_clause(row.tip, clause), row.entry)
+        if ident not in greyed:
+            continue
+        if row.enabled_by:                               # its box no longer enables it
+            made[row.enabled_by].toggled.disconnect(w.setEnabled)
+        w.setEnabled(False)
+        lay = w.parentWidget().layout()
+        label = lay.labelForField(w) if isinstance(lay, QFormLayout) else None
+        if label is not None:
+            label.setEnabled(False)
+
+
+def build(window, greyed=None, notes=None, parent=None):
     """The Preferences dialog of ``window`` (a MainWindow): GROUPS and ROWS laid out in three columns in a scroll
-    area no larger than the screen, each control showing window.prefs, each change written through the window."""
-    d = QDialog(window)
+    area no larger than the screen, each control showing window.prefs, each change written through the window.
+
+    The Experiment layout (the Preferences gap, 2026-12-24) passes a stand-in for ``window`` (expgui.prefs.LayoutPrefs),
+    its own window as ``parent``, ``greyed`` (key -> a clause for the tooltip: the row is disabled) and ``notes`` (key
+    -> a clause for the tooltip). With none of them, the old window's dialog is as before."""
+    d = QDialog(window if parent is None else parent)
     d.setObjectName('preferencesDialog')
     d.setWindowTitle('Preferences')
     # #479 (owner, 2026-12-06: "too tall, make 3 column layout"): three columns of about equal height, Close
@@ -591,6 +630,8 @@ def build(window):
     for row in ROWS:
         if row.name and row.kind in ('check', 'combo', 'spin', 'line'):
             _connect(window, row, made[row.name])
+    if greyed or notes:
+        _layout_rows(made, greyed or {}, notes or {})
     for name, w in made.items():
         setattr(d, name, w)
     d.prefFoilTable = d.findChild(QTableWidget, 'prefFoilTable')

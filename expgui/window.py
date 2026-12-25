@@ -41,8 +41,11 @@ from PyQt5.QtWidgets import (QAction, QCheckBox, QDockWidget, QFileDialog, QFram
                              QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from . import layout as L
+from . import badges as B
 from . import refl as R
 from .base import series_label, set_dock_selection
+from .errors import MONITOR_PREF
+from .panes import DEFAULT_HEIGHT as PANES_HEIGHT, PANES, TITLE as PANE_TITLE, PanesDock, StatusMessages
 from ngui import theme
 from views import addendumtip
 from views.scanlist import ScanListPanel
@@ -63,8 +66,8 @@ PLACEHOLDER_TIPS = {
                                                 'exp.session.placeholder-timeline'),
     'Every saved result, by experiment': ('A placeholder: today this is the workbook and the Compare tab.',
                                           'exp.session.placeholder-saved-results'),
-    'File > Export all…': ('A placeholder: today this is the File menu\'s Export all.',
-                           'exp.session.placeholder-export-all'),
+    'File > Export…': ('A placeholder: today this is this window\'s File › Export….',
+                       'exp.session.placeholder-export-all'),
     'Text files from disk: 1-D plots, 2-D maps': ('A placeholder: today these are the Plot and 2D_Plot tabs.',
                                                   'exp.session.placeholder-text-files'),
     'Reduce new data automatically': ('A placeholder: today this is the live updates.',
@@ -276,9 +279,34 @@ class Page(QWidget):
 class ExperimentWindow(QMainWindow):
     """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
-    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None):
+    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None, old_window=None,
+                 mock=None):
+        """``mock``: with no ``spec_path``, the mock session (True) or no file at all (False); by default the mock
+        session only for the prototype on its own, never for the reader's window (opened from the old window): a
+        fresh start shows no file (the flip, 2026-12-24).
+        ``old_window``: the old window it is opened from (MainWindow.showExperimentLayouts), kept as ``oldWindow``
+        and never its Qt parent (the fix round of the flip, 2026-12-24: a child of the hidden old window made Qt count
+        no visible window, so closing the Addendum or any parentless dialog ended the program). A ``parent`` that is
+        an old window (``prefs.is_old_window``) is taken as ``old_window``, as callers before the fix passed it."""
+        from . import prefs as layout_prefs
+        if old_window is None and layout_prefs.is_old_window(parent):
+            old_window, parent = parent, None
         super().__init__(parent)
+        self.oldWindow = old_window                # before anything below reads it (the Timeline, the preferences)
+        self.startsMock = (old_window is None) if mock is None else bool(mock)
         self.setObjectName('ExperimentLayoutWindow')
+        try:
+            self._build(spec_path, out_dir)
+        except Exception:                          # a half-built window: its work stopped, then deleted (the caller
+            try:                                   # shows the old GUI instead, LSS_Reader.show_start)
+                self.stop_work(timers=True)
+            except Exception:                      # noqa: BLE001 (what was made goes all the same)
+                log.info('the half-built layout\'s work not stopped', exc_info=True)
+            self.deleteLater()
+            raise
+
+    def _build(self, spec_path, out_dir):
+        """The window's parts, the models, menus, docks and pages; then ``spec_path`` opened, or the mock session."""
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
@@ -308,12 +336,12 @@ class ExperimentWindow(QMainWindow):
             else:
                 self.pages[k] = Page(k, cell, self)
         if self.load_errors:
-            self.statusBar().showMessage('Not loaded, shown as mock pages: %s' % '; '.join(
-                '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()))
+            self.say('Not loaded, shown as mock pages: %s' % '; '.join(
+                '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()), warning=True)
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         # the owner, 2026-12-23 ("Embed the Timeline"): opened from the main window, the Session page's first panel
         # is that window's Timeline, live (MainWindow.timelineFollower); opened alone, the illustration stays
-        follower = getattr(parent, 'timelineFollower', None)
+        follower = getattr(self.oldWindow, 'timelineFollower', None)
         self.sessionTimeline = follower() if callable(follower) else None
         if self.sessionTimeline is not None:
             self.pages[('session', '')].live['timeline'] = self.sessionTimeline
@@ -324,6 +352,8 @@ class ExperimentWindow(QMainWindow):
             model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
             model.busy.connect(self.job_busy)
             model.reduced.connect(self.result_made)
+            model.reduced.connect(lambda e=exp: self.model_reduced(e))
+        self.follow_auto_save()
         self.build_menus()
         self.hierarchy = 'experiment'      # design A only (the owner, 2026-12-23); the argument is kept for old callers
         self.main = None
@@ -396,6 +426,15 @@ class ExperimentWindow(QMainWindow):
         addendumtip.tip(self.dockAction, 'Show or hide the Data dock, the one place scans are chosen.',
                         'exp.session.data-dock-action')
         self.viewMenu.addAction(self.dockAction)
+        self.build_panes()
+        self.viewMenu.addSeparator()
+        og = self.oldGuiAction = QAction('Switch to the old GUI', self)     # the flip (2026-12-24)
+        og.setObjectName('expOldGuiAction')
+        addendumtip.tip(og, 'Shows the old GUI on this file instead of the layout, and starts in it next time.',
+                        'exp.old-gui')
+        og.triggered.connect(self.switch_to_old_gui)
+        self.viewMenu.addAction(og)
+        self.oldGui = None                         # the old window built by the switch when opened alone
         self.seriesSelectorBox.setChecked(series_selector_shown())
         self.show_selector(self.seriesSelectorBox.isChecked())
         self.seriesSelectorBox.toggled.connect(self.series_selector_toggled)
@@ -413,8 +452,10 @@ class ExperimentWindow(QMainWindow):
         self.build_tabs()
         if spec_path:
             self.open_spec(spec_path, out_dir)
-        else:
+        elif self.startsMock:
             self.load_session(MOCK_SESSION, 'mock session')
+        else:                                      # the reader's window with no file: empty, Mock session a click away
+            self.load_session([], 'no file open')
 
     # ---- a real file (#399) ----
 
@@ -428,15 +469,33 @@ class ExperimentWindow(QMainWindow):
         m.addAction(a)
         b = QAction('Output &folder…', self)
         b.setObjectName('expOutputAction')
-        b.setToolTip('Where the workbook (<SPEC file>_reader.xlsx) and exports go; never beside the data')
+        b.setToolTip('Where the workbook (<SPEC file>_reader.xlsx) goes, never beside the data; File › Export… writes '
+                     'into extracted_data beside the SPEC file')
         b.triggered.connect(self.choose_out)
         m.addAction(b)
+        e = QAction('&Export…', self)               # gap 4b (#795, mexb1): every write-out of the layout
+        e.setObjectName('expExportAction')
+        e.setShortcut('Ctrl+E')
+        e.triggered.connect(self.export_dialog)
+        m.addAction(e)
+        self.exportAction = e
+        m.setToolTipsVisible(True)                  # the Export item says why it is greyed
+        self.follow_export_action()
         c = QAction('&Reload', self)
         c.setObjectName('expReloadAction')
         c.setShortcut('F5')
         c.setToolTip('Read the SPEC file again (new scans since it was opened)')
         c.triggered.connect(lambda: self.spec_path and self.open_spec(self.spec_path, self.out_dir))
         m.addAction(c)
+        m.addSeparator()
+        pr = QAction('&Preferences…', self)      # the Preferences gap (2026-12-24): the old window's dialog, hosted
+        pr.setObjectName('expPreferencesAction')
+        addendumtip.tip(pr, 'The preferences both windows share; rows the layout does not follow are greyed.',
+                        'exp.preferences')
+        pr.triggered.connect(self.show_preferences)
+        m.addAction(pr)
+        self.preferencesAction = pr
+        self.preferencesDialog = None
         m.addSeparator()
         q = QAction('&Close', self)
         q.setShortcut('Ctrl+W')
@@ -447,19 +506,329 @@ class ExperimentWindow(QMainWindow):
         v.setToolTipsVisible(True)
         self.viewMenu = v                          # its Data dock item is added with the dock
         import framecopy                           # #581: the same action as the main window's Tools menu
-        t = self.menuBar().addMenu('&Tools')
+        from lss_toolbox import menu as toolsmenu, studies
+        from . import prefs as layout_prefs
+        # the Tools gap (2026-12-24): the old window's Tools menu moved in, the catalogue and Studies, then Compress
+        t = toolsmenu.install(self, spec_file=lambda: self.spec_path, open_spec=self.open_spec,
+                              notify=lambda text: self.say(text),
+                              choose=lambda path: layout_prefs.keep(self, studies.PREF, path))
+        t.setTitle('&Tools')
         t.setObjectName('expToolsMenu')
-        t.setToolTipsVisible(True)
+        self.toolsMenu = t
+        t.addSeparator()
         self.compressAction = framecopy.make_action(self, self.compress_frames)
         t.addAction(self.compressAction)
         h = self.menuBar().addMenu('&Help')
         h.setObjectName('expHelpMenu')
         h.setToolTipsVisible(True)
+        # the Help gap (2026-12-24): the old window's Help menu, in its order, each item doing what the old one does
+        ec = QAction('&Error contributions…', self)
+        ec.setObjectName('expErrorContributionsAction')
+        addendumtip.tip(ec, 'Opens a window with every contribution to the error bars, its formula and example '
+                        'figures.', 'main.error-contributions')
+        ec.triggered.connect(self.show_error_contributions)
+        h.addAction(ec)
+        self.errorWindow = None
+        doc = QAction('&Documentation', self)
+        doc.setObjectName('expDocumentationAction')
+        addendumtip.tip(doc, 'Opens the quick-start guide: open, reduce, export.', 'main.documentation')
+        doc.triggered.connect(self.show_documentation)
+        h.addAction(doc)
         ad = QAction('&Addendum…', self)
         ad.setObjectName('expAddendumAction')
         ad.setToolTip(addendumtip.ACTION_TIP)
         ad.triggered.connect(lambda: __import__('views.addendumwindow', fromlist=['x']).open_addendum())
         h.addAction(ad)
+        ab = QAction('&About', self)
+        ab.setObjectName('expAboutAction')
+        ab.setToolTip('The version, the commit it was built from, and the copyright.')
+        ab.triggered.connect(self.show_about)
+        h.addAction(ab)
+
+    # ---- Help (the Help gap, 2026-12-24: views.helpmenu, shared with the old window) ----
+
+    def show_documentation(self):
+        """Help › Documentation: the quick-start guide, as the old window opens it. Returns the QUrl."""
+        from lss_core.resources import resource
+        from views import helpmenu
+        return helpmenu.open_documentation(resource, lambda text: self.say(text, warning=True))
+
+    def show_about(self):
+        """Help › About: the old window's box (views.helpmenu.about_text). Returns the box, shown."""
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtWidgets import QMessageBox
+        from lss_core.resources import resource
+        from views import helpmenu
+        box = QMessageBox(self)
+        box.setAttribute(Qt.WA_DeleteOnClose)       # one box per opening, gone once closed
+        box.setObjectName('expAboutBox')
+        box.setWindowTitle('About')
+        box.setText(helpmenu.about_text(resource))
+        box.open()
+        return box
+
+    def show_error_contributions(self):
+        """Help › Error contributions…: the old window's window (#213), kept once made and refreshed each time it is
+        opened; its examples are on NX (the layout's own results are in the Errors pane). Returns the window."""
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtWidgets import QApplication
+        from errorwindow import ErrorContributionsWindow
+        w = self.errorWindow
+        if w is None:
+            w = self.errorWindow = ErrorContributionsWindow(self)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            w.reflectivity.refresh()
+            if w.gidShown:
+                w.gid.refresh()
+        finally:
+            QApplication.restoreOverrideCursor()
+        w.show()
+        w.raise_()
+        return w
+
+    def show_preferences(self):
+        """File › Preferences…: the old window's dialog on the shared preferences (``expgui.prefs``), one at a time."""
+        from . import prefs
+        return prefs.open_dialog(self)
+
+    def follow_auto_save(self):
+        """Every model's auto-save as Preferences' "Save every reduction automatically" holds it (on by default), read
+        when the window opens and when a file opens (the old GUI may have changed it); the dialog's change acts at
+        once (``expgui.prefs``)."""
+        from lss_core import preferences
+        on = bool(preferences.load().get('auto_save', True))
+        for model in self.models.values():
+            model.auto_save = on
+
+    # ---- File > Export… (gap 4b; #795, mockup mexb1) ----
+
+    def follow_export_action(self):
+        """File › Export… is offered once a SPEC file is open, and says why it is greyed before."""
+        a = getattr(self, 'exportAction', None)
+        if a is None:
+            return
+        on = bool(self.spec_path) and bool(getattr(self, 'real', False))
+        a.setEnabled(on)
+        addendumtip.tip(a, 'Write runs on show, saved results, figures or a workbook copy into one folder.' if on
+                        else 'Open a SPEC file first: File › Export… writes its runs and saved results.',
+                        'exp.export.dialog')
+
+    def export_pages(self):
+        """[((experiment, stage), page)] of the pages that write their run on show (``base.ExportsOnShow``), in the
+        layout's order."""
+        return [((e, s[0]), self.pages[(e, s[0])]) for e in L.EXP_IDS for s in L.stages_of(e)
+                if hasattr(self.pages.get((e, s[0])), 'export_to')]
+
+    def export_offers(self):
+        """The runs on show the dialog lists: one per page with a result to write (a page without one is left out).
+        One whose page reduces, or whose result is of older settings than those on show (the test that greys Save),
+        says so: ' (reducing)', ' (settings changed since)'."""
+        out = []
+        for key, page in self.export_pages():
+            try:
+                if not page.has_export():
+                    continue
+                state = page.export_state()
+                text = 'on show: %s (%s)%s' % (page.export_what(), page.export_series(),
+                                               ' (%s)' % state if state else '')
+            except Exception:                      # noqa: BLE001 (a page that cannot say is not offered)
+                log.exception('Export: %s could not say its run on show', key)
+                continue
+            out.append(dict(key=key, exp=key[0], text=text))
+        return out
+
+    def export_canvases(self, page):
+        """[(canvas, card title)] of the matplotlib figures the page shows that have something drawn, in the page's
+        order. The title is the figure card's caption (``base.figure_card``), else the nearest objectName."""
+        from matplotlib.backend_bases import FigureCanvasBase
+        out = []
+        for w in page.findChildren(QWidget):
+            if not isinstance(w, FigureCanvasBase) or not w.isVisibleTo(page) or not w.figure.axes:
+                continue
+            title, p = '', w
+            while p is not None and p is not page and not title:
+                cap = getattr(p, 'caption', None)
+                title = cap.text() if isinstance(cap, QLabel) else ''
+                p = p.parentWidget()
+            p = w
+            while p is not None and p is not page and not title:
+                title = p.objectName()
+                p = p.parentWidget()
+            out.append((w, title or 'figure'))
+        return out
+
+    def page_name(self, key):
+        return 'Session' if key[0] == 'session' else '%s › %s' % (L.EXP_NAME.get(key[0], key[0]),
+                                                                  L.STAGE_NAME.get(key[1], key[1]))
+
+    def make_export_dialog(self):
+        """The File › Export… dialog for what is on show now (``exportdialog.ExportDialog``), not yet shown."""
+        from lss_core import export, preferences, workbook
+        from .exportdialog import DEFAULT_FORMATS, ExportDialog
+        wbp = self.refl.workbook_path()
+        rows = []
+        if os.path.exists(wbp):
+            try:
+                rows = export.exportable(workbook.Workbook(wbp))
+            except Exception as e:                 # noqa: BLE001 (said; the runs on show are still offered)
+                self.say('Export: the workbook %s could not be read: %s' % (wbp, e), warning=True)
+        want = preferences.load().get('export_all_formats') or list(DEFAULT_FORMATS)
+        key = tuple(self.cell_shown())
+        figures = (self.page_name(key), len(self.export_canvases(self.pages[key])) if key in self.pages else 0)
+        return ExportDialog(self.export_offers(), rows, key[0], want, export.extracted_folder(self.spec_path), figures,
+                            wbp, self)
+
+    def export_dialog(self):
+        """File › Export…: choose in the dialog, then ``export_run`` writes it. Returns the paths written."""
+        from PyQt5.QtWidgets import QDialog
+        if not self.spec_path:
+            self.say('Open a SPEC file first: File › Export… writes its runs and saved results.')
+            return []
+        d = self.exportDialog = self.make_export_dialog()
+        if d.exec_() == QDialog.Accepted:
+            return self.export_run(d.plan())
+        return []
+
+    def export_run(self, plan):
+        """Write ``plan`` (``ExportDialog.plan()``) into its folder: each ticked run on show by its page (``export_to``,
+        the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced data is auto saved");
+        the ticked saved results in the formats ticked (``lss_core.export.export_all`` with Export all's options, the
+        ORSO owner; each export recorded in the workbook, saved once after, as ``MainWindow.exportAllRun`` does); the
+        figures of the page on show; a copy of the workbook. The folder is made just before the first write, and
+        taken away again when nothing went into it. Messages says one line per run, result, the figures and the copy
+        (naming a file of the same name replaced), and one for a folder made; a failure is said as a warning and never
+        raised, and one failure stops nothing else. The formats are kept in the preferences ('export_all_formats',
+        as Export all keeps them) when saved results were ticked. Returns the paths written."""
+        import shutil
+        from lss_core import export, preferences, workbook
+        from .base import series_label
+        from .exportdialog import workbook_copy_name
+        written, lines = [], []                     # lines: (text, warning), said once the folder's fate is known
+        folder = plan.get('folder') or (export.extracted_folder(self.spec_path) if self.spec_path else '')
+        if not folder or not self.spec_path:
+            self.say('Export: open a SPEC file first.', warning=True)
+            return written
+        rids = list(plan.get('results') or [])
+        formats = tuple(plan.get('formats') or ())
+        prefs = preferences.load()                 # the ORSO header's owner (below)
+        if rids:
+            from . import prefs as layout_prefs
+            err = layout_prefs.keep(self, 'export_all_formats', list(formats))
+            if err:
+                lines.append(('Export: the formats ticked were not kept for next time: %s' % err, True))
+        made = []
+
+        def ensure():
+            """The folder, made now if missing (OSError when it cannot be)."""
+            if not os.path.isdir(folder):
+                os.makedirs(folder, exist_ok=True)
+                made.append(folder)
+
+        def present():
+            return set(os.listdir(folder)) if os.path.isdir(folder) else set()
+
+        def said(what, paths, replaced):
+            text = 'Export: %s: wrote %s to %s' % (what, ', '.join(os.path.basename(p) for p in paths), folder)
+            if replaced:
+                text += '; replaced the earlier %s' % (os.path.basename(replaced[0]) if len(replaced) == 1 else
+                                                       '%d files' % len(replaced))
+            lines.append((text + '.', False))
+
+        spec_part = export.slug(os.path.basename(self.spec_path))
+        for key in plan.get('on_show') or []:
+            key = tuple(key)
+            what = '%s, the run on show' % self.page_name(key)
+            try:
+                page = self.pages[key]
+                stem = os.path.join(folder, '%s_%s' % (spec_part, export.slug(page.export_series()) or 'run'))
+                ensure()
+                before = present()
+                paths = list(page.export_to(stem) or [])
+            except Exception as e:                 # noqa: BLE001 (said)
+                lines.append(('Export: %s was not written: %s' % (what, e), True))
+                continue
+            written += paths
+            said(what, paths, [p for p in paths if os.path.basename(p) in before])
+        if rids:
+            try:
+                ensure()
+                wb = workbook.Workbook(self.refl.workbook_path())
+                options = dict(owner_name=prefs.get('orso_owner_name', ''),        # MainWindow.exportOptions
+                               owner_affiliation=prefs.get('orso_owner_affiliation', ''))
+                _f, _made, dones = export.export_all(wb, rids, formats, folder, self.spec_path, options,
+                                                     record=True, save=False)
+            except Exception as e:                 # noqa: BLE001 (said)
+                lines.append(('Export: the saved results were not written: %s' % e, True))
+                dones = []
+            for d in dones:
+                written += d.files
+                lines.append(('Export: %s' % d.text(), bool(d.missing and not d.files)))
+            if any(d.recorded for d in dones):
+                try:
+                    wb.save()
+                except Exception as e:             # noqa: BLE001 (said; the files are written all the same)
+                    lines.append(('Export: the exports were not recorded in the workbook: %s' % e, True))
+        exts = tuple(plan.get('figures') or ())
+        if exts:
+            key = tuple(self.cell_shown())
+            what = 'the figures of %s' % self.page_name(key)
+            page = self.pages.get(key)
+            try:                                   # the series in every stem: no series' frame replaces another's
+                if callable(getattr(page, 'export_series', None)):
+                    series = page.export_series()
+                else:
+                    m = getattr(page, 'model', None)
+                    series = (m.label or series_label(m.scans)) if m is not None else ''
+            except Exception:                      # noqa: BLE001 (the file name goes without it)
+                series = ''
+            stem = os.path.join(folder, '_'.join(p for p in (spec_part, export.slug(series)) if p))
+            paths, replaced = [], []
+            canvases = self.export_canvases(page) if page is not None else []
+            for n, (canvas, title) in enumerate(canvases, 1):
+                for ext in exts:
+                    path = '%s_%d_%s.%s' % (stem, n, export.slug(title) or 'figure', ext)
+                    try:
+                        ensure()
+                        existed = os.path.exists(path)
+                        canvas.figure.savefig(path, format=ext)
+                    except Exception as e:         # noqa: BLE001 (said; the other figures go on)
+                        lines.append(('Export: %s: figure %d (%s) was not written: %s' % (what, n, ext.upper(), e),
+                                      True))
+                        continue
+                    paths.append(path)
+                    if existed:
+                        replaced.append(path)
+            if paths:
+                said(what, paths, replaced)
+            elif not canvases:
+                lines.append(('Export: %s: no figure is drawn on the page on show.' % what, True))
+            written += paths
+        if plan.get('workbook'):
+            wbp = self.refl.workbook_path()
+            dst = os.path.join(folder, workbook_copy_name(wbp))
+            try:
+                if not os.path.exists(wbp):
+                    raise OSError('nothing is saved yet (no %s)' % os.path.basename(wbp))
+                ensure()
+                existed = os.path.exists(dst)
+                shutil.copyfile(wbp, dst)
+            except OSError as e:
+                lines.append(('Export: the workbook was not copied: %s' % e, True))
+            else:
+                written.append(dst)
+                said('a copy of the workbook', [dst], [dst] if existed else [])
+        if made and not written:                   # made for nothing: taken away again, and not said
+            try:
+                os.rmdir(folder)
+                made.clear()
+            except OSError:                        # something is in it after all: it stays, and is said
+                pass
+        if made:
+            self.say('Export: made the folder %s.' % folder)
+        for text, warning in lines:
+            self.say(text, warning=warning)
+        return written
 
     # ---- Tools > Compress frames to a copy… (#581; framecopy) ----
 
@@ -527,18 +896,19 @@ class ExperimentWindow(QMainWindow):
         self.say_compress(framecopy.summary_text(src, dst, s), 'warning' if s.kept or s.stopped else 'info')
 
     def say_compress(self, text, level='warning'):
-        """``text`` to the main window's Messages when this window has one for a parent, and its first line to
+        """``text`` to the main window's Messages when this window was opened from one, and its first line to
         this status bar (the whole in its tooltip)."""
         import framecopy
         self.compressMessage = text
-        notify = getattr(self.parent(), 'notify', None)
+        notify = getattr(self.oldWindow, 'notify', None)
         if callable(notify):
             try:
                 notify(text, title=framecopy.LABEL, level=level)
             except RuntimeError:                   # the main window already deleted: this status bar only
                 pass
         lines = text.split('\n')
-        self.statusBar().showMessage(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0])
+        self.say(lines[1] if len(lines) > 1 and lines[0].startswith('Compressed ') else lines[0],
+                 warning=level == 'warning')
         self.statusBar().setToolTip(text)
 
     def choose_spec(self):
@@ -559,13 +929,14 @@ class ExperimentWindow(QMainWindow):
         reflectivity series put on show and reduced. The file is read once (one ``lss_core.Experiment``), and every
         model opens that one."""
         from lss_core.experiment import Experiment
+        self.follow_auto_save()
         try:
             reading = Experiment(path)
             series = session_from_spec(path, exp=reading)
             self.refl.open(path, out_dir, series, exp=reading)
         except Exception as e:                     # said, and the mock session instead
             self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
-            self.statusBar().showMessage('Not opened: %s' % e)
+            self.say('Not opened: %s' % e, warning=True)
             return False
         failed = {}
         for exp, model in self.models.items():     # another experiment's failure is its own
@@ -577,6 +948,9 @@ class ExperimentWindow(QMainWindow):
                     log.exception('Experiment %s could not open the file', exp)
         self.spec_path, self.out_dir = path, self.refl.out_dir
         self.real = True
+        if getattr(self, 'specFileLabel', None) is not None:
+            self.specFileLabel.setText(os.path.basename(path))
+        self.update_badges()                        # the models read the file's settings without a signal
         self.reading = reading
         self.load_session(series, path)
         self.simulateButton.setEnabled(False)
@@ -611,15 +985,30 @@ class ExperimentWindow(QMainWindow):
         if failed:
             msg +='. Could not open the file: %s' % '; '.join('%s (%s)' % (L.EXP_NAME[e], err)
                                                               for e, err in failed.items())
-        self.statusBar().showMessage(msg)
+        self.say(msg, warning=bool(self.load_errors or failed))
         return True
 
     def closeEvent(self, ev):
         """Closing stops every experiment's run in flight first (a Fit lines process is ended at once): its result
-        would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
-        for model in self.models.values():
+        would be dropped with its model anyway (M1 of part 2's Task 5 review). The flip (2026-12-24): the old window
+        hidden for this one (its ``hiddenForLayout``) closes after it, so its own closeEvent runs (background tasks,
+        splitter sizes, the reader lock) and the program ends; unless that window is closing this one."""
+        self.closedSinceShown = True               # the old window's closeEvent then does not close this one again
+        self.stop_work()
+        super().closeEvent(ev)
+        owner = self.oldWindow
+        if (owner is not None and getattr(owner, 'hiddenForLayout', False) and not owner.isVisible()
+                and not getattr(owner, 'closingNow', False)):
+            owner.close()
+
+    def stop_work(self, timers=False):
+        """What closing stops (closeEvent; a layout that failed while built or shown, MainWindow.dropExperimentLayouts
+        and __init__): every experiment's run, Fluorescence's Compare presets, the frame copy (said); with ``timers``
+        (the window is let go, not closed: a closed one may be shown again and goes on), the window's timers too.
+        Safe on a half-built window."""
+        for model in getattr(self, 'models', {}).values():
             model.stop()
-        for page in self.pages.values():           # Fluorescence's Compare presets (#636 §4): ended at once
+        for page in getattr(self, 'pages', {}).values():     # Fluorescence's Compare presets (#636 §4): ended at once
             stop = getattr(page, 'stop_compare', None)
             if stop is not None:
                 stop()
@@ -630,7 +1019,41 @@ class ExperimentWindow(QMainWindow):
             self.compressTask = None
             self.say_compress('Compressing %s to %s was stopped by closing the Experiment layout window, after the '
                               'files under way; run it again on the same folders to carry on.' % self.compressFolders)
-        super().closeEvent(ev)
+        for name in ('timer', 'arrivalTimer') if timers else ():
+            timer = getattr(self, name, None)
+            if timer is not None:
+                timer.stop()
+
+    def switch_to_old_gui(self):
+        """View › Switch to the old GUI (the flip, 2026-12-24). Opened from the old window: that window keeps the
+        choice for the next start and is shown maximized on this SPEC file (MainWindow.switchToOldGui), and this one
+        hides. Opened alone: the choice kept (``prefs.keep``), an old window built as the program builds it
+        (mainwindow.make_window, in this application) and shown maximized on this file, and this one closed; one
+        that cannot be built is said here, the choice put back. Returns the old window, or None."""
+        from lss_core import preferences as prefs_store
+        from . import prefs as layout_prefs
+        owner = layout_prefs.old_window(self)
+        if owner is not None and callable(getattr(owner, 'switchToOldGui', None)):
+            owner.switchToOldGui()
+            self.hide()
+            return owner
+        before = prefs_store.load().get('start_window')
+        layout_prefs.keep(self, 'start_window', 'old')       # before the window reads the file
+        try:
+            import mainwindow
+            w = mainwindow.make_window()
+        except Exception as e:                     # noqa: BLE001 (said; the layout stays)
+            log.exception('the old GUI could not be built')
+            layout_prefs.keep(self, 'start_window', before)
+            self.say('The old GUI could not be built (%s: %s), so the layout stays.' % (type(e).__name__, e),
+                     warning=True)
+            return None
+        self.oldGui = w
+        if self.spec_path and os.path.exists(self.spec_path):
+            w.openSpecFileNamed(self.spec_path)
+        w.showMaximized()
+        self.close()
+        return w
 
     def job_busy(self, text):
         """A job started (or a Stop is taken): its text in the status bar, remembered to clear when the job ends."""
@@ -724,6 +1147,205 @@ class ExperimentWindow(QMainWindow):
         if self.main is not None:
             self.current = tuple(self.cell_shown())
             self.follow_series()
+            self.update_script()
+            self.update_errors()
+            self.update_badges()
+
+    # ---- the panes: Script, Messages, Errors (#679 idea 1, the owner's m679c3) ----
+
+    def build_panes(self):
+        """The bottom dock across the whole window (the Data dock ends above it), short, hidden; View › Script,
+        Messages and Errors show its panes; the status bar's Messages button and red dot (``expgui.panes``)."""
+        self.panes = PanesDock(self)
+        self.addDockWidget(Qt.BottomDockWidgetArea, self.panes)
+        self.setCorner(Qt.BottomLeftCorner, Qt.BottomDockWidgetArea)
+        self.setCorner(Qt.BottomRightCorner, Qt.BottomDockWidgetArea)
+        self._panes_sized = False
+        self.panes.visibilityChanged.connect(self.panes_shown)
+        self.viewMenu.addSeparator()
+        self.paneActions = {}
+        for name in PANES:
+            act = QAction(PANE_TITLE[name], self)
+            act.setObjectName('expPaneAction_%s' % name)
+            act.setCheckable(True)
+            addendumtip.tip(act, 'Shows or hides the %s pane, at the bottom of the window.' % PANE_TITLE[name],
+                            'exp.panes.view-%s' % name)
+            act.toggled.connect(lambda on, n=name: self.panes.show_pane(n, on))
+            self.viewMenu.addAction(act)
+            self.paneActions[name] = act
+        self.panes.shownChanged.connect(lambda n, on: self.paneActions[n].setChecked(on))
+        self.specFileLabel = QLabel('')                    # the open file's name, as the old GUI's SpecFile label
+        self.specFileLabel.setObjectName('expSpecFileLabel')
+        self.specFileLabel.setStyleSheet('color: %s;' % theme.MUTED)
+        addendumtip.tip(self.specFileLabel, 'The SPEC file open in the layout.', 'exp.badges.file')
+        self.statusBar().addPermanentWidget(self.specFileLabel)
+        self.statusMessages = StatusMessages(self.panes)
+        self.statusBar().addPermanentWidget(self.statusMessages)
+        for text, warning in getattr(self, '_early_messages', []):     # said before the panes were built
+            self.panes.add_message(text, warning)
+            if warning:
+                self.statusMessages.warned(text)
+        self._early_messages = []
+        self.build_errors()
+        self.build_badges()
+
+    # ---- the Errors pane: each experiment's own model, the monitor's shared (the owner, 2026-12-23, mockup e2) ----
+
+    def build_errors(self):
+        """The Errors pane edits the experiment on show; the monitor's model, kept in the preferences
+        (``MONITOR_PREF``), is put in every experiment's settings that takes an error model."""
+        from lss_core import errors as errmod, preferences
+        self.errorsPanel = self.panes.views['errors']
+        mon = preferences.load().get(MONITOR_PREF)
+        try:
+            self.monitor_model = dict(mon) if mon and errmod.MonitorModel(**mon) else None
+        except (TypeError, ValueError):            # a preference that can't be read: the default
+            self.monitor_model = None
+        for model in self.models.values():
+            if getattr(model, 'ERRORS', True) and self.monitor_model:
+                model.settings['monitor_model'] = dict(self.monitor_model)
+            model.settingsChanged.connect(self.update_errors)
+        self.errorsPanel.ownChanged.connect(self.errors_own_changed)
+        self.errorsPanel.monitorChanged.connect(self.errors_monitor_changed)
+        self.errorsPanel.copyRequested.connect(self.errors_copy)
+        self.update_errors()
+
+    def errors_model_shown(self):
+        """The model of the experiment on show that takes an error model, or None (Session, Alignment, a mock)."""
+        model = self.models.get(self.cell_shown()[0]) if self.main is not None else None
+        return model if model is not None and getattr(model, 'ERRORS', True) else None
+
+    def update_errors(self):
+        """The Errors pane follows the experiment on show (its title names it) and its settings."""
+        if getattr(self, 'errorsPanel', None) is None:
+            return
+        exp = self.cell_shown()[0] if self.main is not None else 'session'
+        model = self.models.get(exp)
+        st = dict(model.settings if model is not None else {}, monitor_model=self.monitor_model)
+        self.errorsPanel.show_for(st, takes=self.errors_model_shown() is not None,
+                                  note=None if model is not None else 'Session')
+        self.panes.set_title('errors', 'Errors · %s' % L.EXP_NAME[exp] if exp in L.EXP_NAME else 'Errors')
+
+    def errors_own_changed(self, value):
+        model = self.errors_model_shown()
+        if model is None:
+            return
+        model.change(errors=value)
+        self.say('Errors · %s: %s' % (L.EXP_NAME.get(model.NAME, model.NAME), self.errorsPanel.describe_text()))
+
+    def errors_monitor_changed(self, value):
+        """The monitor's model: every experiment's that takes one (each reduces again), and the preference."""
+        if value == self.monitor_model:
+            return
+        self.monitor_model = value
+        for model in self.models.values():
+            if getattr(model, 'ERRORS', True):
+                model.change(monitor_model=None if value is None else dict(value))
+        from . import prefs as layout_prefs
+        err = layout_prefs.keep(self, MONITOR_PREF, None if value is None else dict(value))   # default: nothing kept
+        self.update_errors()
+        self.say('Monitor (every experiment): %s' % self.errorsPanel.monitor_model().describe())
+        if err:
+            self.say('The monitor\'s model was not kept in the preferences: %s' % err, warning=True)
+
+    def errors_copy(self):
+        """Every experiment that takes an error model gets the on-show one's own terms."""
+        model = self.errors_model_shown()
+        if model is None:
+            return
+        value = model.settings.get('errors')
+        for other in self.models.values():
+            if other is not model and getattr(other, 'ERRORS', True):
+                other.change(errors=value)
+        self.say('Errors: %s\'s model copied to every experiment.' % L.EXP_NAME.get(model.NAME, model.NAME))
+
+    # ---- the badges: a core set on every page, then the page's own (the owner, 2026-12-23, #679 idea 2) ----
+
+    def build_badges(self):
+        """The status bar's badges, right of Messages (``expgui.badges``): they follow the page on show, every
+        experiment's settings and the file."""
+        self.badgeBar = B.BadgeBar()
+        self.statusBar().addPermanentWidget(self.badgeBar)
+        self.badgeBar.clicked.connect(self.badge_clicked)
+        self.shared_keys = B.shared_keys(self.models.values())
+        for model in self.models.values():
+            model.settingsChanged.connect(self.update_badges)
+            model.seriesChanged.connect(self.update_badges)     # a series or a file: some reset settings quietly
+            model.reduced.connect(self.update_badges)
+        self.update_badges()
+
+    def update_badges(self):
+        """The badges of the page on show, as Preferences' ``state_badges`` says (read each time: the old GUI may
+        change it)."""
+        from lss_core import preferences
+        if getattr(self, 'badgeBar', None) is None:
+            return
+        exp = self.cell_shown()[0] if self.main is not None else 'session'
+        model = self.models.get(exp)
+        mode = preferences.load().get('state_badges', 'on')
+        self.badgeBar.show_badges(B.page_badges(exp, model, self.monitor_model, self.shared_keys),
+                                  mode if mode in B.MODES else 'on')
+
+    def badge_clicked(self, badge):
+        """A badge clicked: the Errors pane for the error models, else its control put on show and flashed; with
+        no control in the layout, its tooltip said."""
+        if badge.target == 'errors':
+            self.panes.show_pane('errors', True)
+            return
+        w = self.findChild(QWidget, badge.target) if badge.target else None
+        if w is None:
+            self.say(B.NO_CONTROL % badge.tip)
+            return
+        a = w
+        while a is not None and a is not self:     # every tab on the way to it put on show, outermost last
+            tabs = a.parentWidget().parentWidget() if a.parentWidget() is not None else None
+            if isinstance(tabs, QTabWidget) and tabs.indexOf(a) >= 0:
+                tabs.setCurrentWidget(a)
+            a = a.parentWidget()
+        QTimer.singleShot(0, lambda: B.flash(w))
+
+    def panes_shown(self, visible):
+        """The first time the panes show: the dock made short (``PANES_HEIGHT``); a height dragged since stays."""
+        if visible and not self._panes_sized:
+            self._panes_sized = True
+            QTimer.singleShot(0, lambda: self.resizeDocks([self.panes], [PANES_HEIGHT], Qt.Vertical))
+
+    def say(self, text, warning=False, timeout=0):
+        """``text`` in the status bar and in Messages; a warning opens the Messages pane and lights the status bar's
+        dot (the owner, m679c: Messages opens itself only on a warning)."""
+        self.statusBar().showMessage(text, timeout)
+        if getattr(self, 'panes', None) is None:
+            self.__dict__.setdefault('_early_messages', []).append((text, warning))
+            return
+        self.panes.add_message(text, warning)
+        if warning:
+            self.statusMessages.warned(text)
+
+    def model_reduced(self, exp):
+        """A job of ``exp`` ended: an error said in Messages as a warning (a Stop taken is not one), and the Script
+        pane follows the result on show."""
+        from lss_core import progress as progressmod
+        model = self.models.get(exp)
+        err = getattr(model, 'error', None)
+        if err is not None and not isinstance(err, progressmod.Cancelled) and err is not getattr(
+                model, '_said_error', None):
+            model._said_error = err
+            self.say('%s: %s' % (L.EXP_NAME.get(exp, exp), err), warning=True)
+        self.update_script()
+
+    def update_script(self):
+        """The Script pane: the recipe of the result on show (``ExperimentModel.script_text``)."""
+        if getattr(self, 'panes', None) is None or self.main is None:
+            return
+        model = self.models.get(self.cell_shown()[0])
+        try:
+            text = model.script_text() if model is not None else ''
+        except Exception:                          # a recipe that cannot be written is no reason to fail the page
+            text = ''
+        if text:                                   # runnable as copied, in the SPEC file's folder (SCRIPTING.md)
+            text = ('from lss_core.experiment import Experiment\nexp = Experiment(%r)\n\n'
+                    % os.path.basename(self.spec_path or 'the SPEC file')) + text
+        self.panes.set_script(text)
 
     def goto(self, exp, stage):
         """Show the page (exp, stage)."""
@@ -750,6 +1372,7 @@ class ExperimentWindow(QMainWindow):
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
         self.fill_scan_list(real)
+        self.follow_export_action()
         self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
             functional_names(self.modules).rsplit(' ', 1)[0], source))
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
@@ -876,7 +1499,7 @@ class ExperimentWindow(QMainWindow):
 
     def fail_arrival(self, s, why):
         s['status'], s['note'] = 'failed', str(why)
-        self.statusBar().showMessage('Reduce on arrival of %s failed: %s' % (s['label'], why), 10000)
+        self.say('Reduce on arrival of %s failed: %s' % (s['label'], why), warning=True, timeout=10000)
         self.refresh_tree()
 
     def refresh_tree(self):
@@ -954,6 +1577,7 @@ class ExperimentWindow(QMainWindow):
         """Shown: the Data dock widened to its lines once the window has its size (``widen_dock``; a dock
         resized before the window is shown keeps its first width)."""
         super().showEvent(event)
+        self.closedSinceShown = False              # closing it again runs its closeEvent again
         if not getattr(self, '_dock_widened', False):  # the first show only: a width dragged since stays
             self._dock_widened = True
             QTimer.singleShot(0, self.widen_dock)
@@ -993,8 +1617,8 @@ class ExperimentWindow(QMainWindow):
             if getattr(self, 'real', False) and exp in self.models:
                 self.choose((exp, 'reduce'), scans, series_label(scans))
             else:
-                self.statusBar().showMessage('Scans %s are not part of a series; go to an experiment\'s page and '
-                                             'select them there.' % series_label(scans), 8000)
+                self.say('Scans %s are not part of a series; go to an experiment\'s page and select them there.'
+                         % series_label(scans), timeout=8000)
             return
         cell = (s['exp'], s['stage'])
         label = s['label'] if sorted(s['scans']) == scans else series_label(scans)
@@ -1022,12 +1646,10 @@ class ExperimentWindow(QMainWindow):
     def series_selector_toggled(self, on):
         """The tick beside the list: the series selector or the scan list, the choice kept in the preferences."""
         self.show_selector(on)
-        from lss_core import preferences
-        prefs = preferences.load()
-        prefs[SERIES_SELECTOR_PREF] = bool(on)
-        err = preferences.save(prefs)
+        from . import prefs as layout_prefs
+        err = layout_prefs.keep(self, SERIES_SELECTOR_PREF, bool(on))
         if err:
-            self.statusBar().showMessage('The choice is not kept: %s' % err, 8000)
+            self.say('The choice is not kept: %s' % err, warning=True, timeout=8000)
 
 
 def series_selector_shown():
@@ -1041,6 +1663,20 @@ def open_window(parent=None, spec_path=None):
     """Build and show the window beside ``parent``."""
     w = ExperimentWindow(parent, spec_path)
     w.show()
+    return w
+
+
+def start_alone(app, spec=None, hierarchy='experiment', out=None, maximized=False, mock=True):
+    """The layout on its own in the application ``app`` (``python -m expgui``; the program's start when the old
+    window cannot be built, LSS_Reader.start_layout_alone): F1's Addendum, the worker processes as the program starts
+    them, the window built on ``spec`` and shown (``maximized``); with no ``spec``, the mock session when ``mock``
+    (the prototype), else no file (the program's start). Returns the window."""
+    from views import addendumf1
+    addendumf1.install(app)
+    from . import prefs
+    prefs.start_worker_processes()             # as the old window's program starts them (Preferences' worker processes)
+    w = ExperimentWindow(None, spec, hierarchy, out, mock=mock)
+    w.showMaximized() if maximized else w.show()
     return w
 
 
@@ -1060,11 +1696,12 @@ def main(argv=None):
     a = p.parse_args(argv[1:])
     os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
     app = QApplication.instance() or QApplication(argv[:1])
-    from views import addendumf1
-    addendumf1.install(app)
-    w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
-    w.show()
-    return app.exec_()
+    w = start_alone(app, a.spec, a.hierarchy, a.out)       # noqa: F841 (kept alive while the program runs)
+    try:
+        return app.exec_()
+    finally:
+        from lss_core import procpool
+        procpool.stop()
 
 
 if __name__ == '__main__':

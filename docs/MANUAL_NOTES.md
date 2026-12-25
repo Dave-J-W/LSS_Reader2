@@ -3418,6 +3418,163 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   removed.
 - Caveat: docs/gui/experiment_layout.md keeps design B's section and screenshot as the record of what was tried.
 
+## Experiment layout: the panes, one short dock across the bottom (2026-12-23)
+- What it does: the owner's pick on m679c, "One dock across the whole bottom, but optimize height to use the
+  horizontal room better and shrink vertical extents". Script, Messages and Errors sit side by side in one dock
+  spanning the window's bottom (the Data dock ends above it), with no title row, each pane with its own header and
+  ✕, split by draggable handles; the dock opens 140 px high and shows while any pane is shown. View › Script,
+  Messages and Errors show each. Messages collects what the layout says, timed; a warning (a file not opened, a
+  reduction that failed, a choice not kept; a Stop is not one) opens it and lights the status bar's red dot and
+  latest-warning line beside a Messages ▴ button. Script shows the recipe of the result on show, after two lines
+  that open the SPEC file, and never opens itself. Errors holds no settings yet: the owner chose (2026-12-23) that it
+  set the model of the experiment on show, the monitor's share shared by all; the pane says so.
+- How: `expgui/panes.py` (`PanesDock`, `StatusMessages`), `ExperimentWindow.build_panes`, `say`, `model_reduced`,
+  `update_script`; `ExperimentModel.script_text` (Reflectivity's from `script_line`).
+- Caveat: the Errors pane's settings (parity gap `errors-pane`) wait for that decision.
+
+## Experiment layout: the Errors pane, each experiment's own model and one monitor for all (2026-12-23)
+- What it does: the owner's pick on mockups e1-e3, "E2, with refinements to the per experiment error models on the
+  to dos. The one thing in common is the monitor's contribution". The Errors pane edits the experiment on show, its
+  header naming it ("Errors · Reflectivity"): Model (Default, Budget, Legacy), Counting scale and Excess X, with Copy
+  to every experiment. Below, in a frame of its own headed "Monitor (every experiment)", the monitor's model and the
+  fields of the kind chosen: one setting, put in every experiment's settings and kept in the preferences
+  (`exp_monitor_model`). A change reduces again what it touches. Alignment's curves take no error model, and the
+  pane says so. Reflectivity › Reduce & fit's Errors box is the same setting and follows the pane.
+- How: `expgui/errors.py` (`model_of` joins `settings['errors']` and `settings['monitor_model']` into the
+  `ErrorModel` the core takes, None at the defaults; `ErrorsPanel`), `ExperimentWindow.build_errors`,
+  `update_errors`, `errors_own_changed`, `errors_monitor_changed`, `errors_copy`; `ExperimentModel.ERRORS`
+  (False for Alignment). Reflectivity, Fluorescence (fit, EXAFS), GID (the map, Dynamics & burn), GIXOS (the
+  profiles and the cut) and GISAXS (the map) pass it on.
+- Caveat: at the defaults nothing is passed and every recipe keeps its text; the monitor badge on every page comes
+  with the badges (gap 4f). Refinements of each experiment's own model are a separate to-do.
+
+## Experiment layout: the status-bar badges, a core set on every page then the page's own (2026-12-24)
+- What it does: the owner's choice on #679 idea 2 (mockup m679e): a core set on every page, the normalisation and
+  every number-changing setting all experiments share, then each page's own badges as m679e2 drew them; the e2
+  answer on the Errors pane put the monitor's error model in the core set. Core: the norm badge ("/ Monc / gain",
+  "/ Monc", "/ Monc Photons", "raw counts") and "monitor σ 0.04 %" (the Session page shows the monitor's only).
+  Then the page's own, such as Reflectivity's error model, patch method and between-scan step, GID's response,
+  distance and relax, Fluorescence's weights, preset and per-element fits. Orange when not the default; a badge
+  whose setting is off by default shows only when on. A click shows the control on its page (every tab on the way
+  put on show) and flashes it; the error badges open the Errors pane; one with no control in the layout says so in
+  the status bar. Preferences' State badges (on, when not default, off) applies. The open file's name sits at the
+  status bar's right (the old SpecFile label).
+- How: `expgui/badges.py` (`page_badges`: `norm_badge`, `monitor_badge`, `shared_keys`, the per-experiment `OWN`
+  lists; `BadgeBar`; `flash`), `ExperimentWindow.build_badges`, `update_badges`, `badge_clicked`.
+- Caveat: no key is in every experiment's settings today, so `shared_keys` adds nothing; a key added to all of them
+  later gets a core badge. The normalisation is fixed by the recipes except Alignment's (gap `normalisation` in
+  the parity table). The window-wide Live and read-only badges of m679e2 wait for their own gaps (`live`,
+  `write-access`).
+
+## Experiment layout: File › Export…, every write-out in one dialog (2026-12-24)
+- What it does: the owner's decision on #795 (mockup mexb1, 2026-12-23): "Let's move all exporting to a top level
+  menu function, leaving only save results buttons". File › Export… (Ctrl+E, greyed until a SPEC file is open) opens
+  one dialog grown from the old window's Export all. On the left, under each experiment, its runs on show that a
+  page writes (every Reduce & fit result, and GID's Dynamics run), then its saved results from the workbook, grouped
+  by the experiment that saves their kind ("burn test", "other" and unknown kinds under Other). Only the experiment
+  on show has its run ticked; saved results start unticked. On the right: Data (the page's files for the runs on
+  show, and the saved results' formats, greyed when no ticked result's kind has them), Figures (every matplotlib
+  figure drawn on the page on show, PNG, SVG or PDF) and Workbook (a copy, <name>_copy.xlsx). Below, the folder:
+  extracted_data beside the SPEC file, as Export all, made just before the first write, or one picked with
+  Change…. A run on show is written from memory as its page wrote it, named <SPEC file>_<series>, and is not saved
+  again (the owner: "Reduced data is auto saved, so what's on show is already saved"). Messages names every file
+  written and any it replaced; a failure is a warning and stops nothing else, and a folder made for nothing is
+  taken away. The pages' Export… buttons, GID Dynamics' Export and Fluorescence Raw's Save image… are gone from the
+  layout (the old window keeps its own); the pages keep Save, and the plots' toolbar save icon stays ("Keep it for
+  now, also export from menu"). The formats ticked are kept with Export all's (`export_all_formats`).
+- How: `expgui/exportdialog.py` (`ExportDialog`, its `plan()`; `SAVED_KINDS` maps the workbook kinds to the
+  experiments), `ExperimentWindow.make_export_dialog`, `export_dialog`, `export_run`, `export_offers`,
+  `export_canvases`; `base.ExportsOnShow` on the pages that write (`has_export`, `export_what`, `export_series`,
+  `export_to`), the saved results through `lss_core.export.export_all` (each export recorded in the workbook).
+  `DynamicsTab(export=False)` and `SpectraPanel(save_image=False)` leave the buttons out on the layout's pages.
+- Caveat: the Output folder's tooltip still says exports go to the output folder, while File › Export… writes into
+  extracted_data beside the SPEC file (the owner's mockup and Export all). Write-outs the dialog does not do stay
+  "to File › Export…" in the parity table: raw scans (one file per scan), the MCA spectra and integral, the burn
+  test's _burn.txt pair, the peak fit panel, the derivative and the legacy-method files. A pyqtgraph panel's figure
+  (Fluorescence's Raw spectra) is not written, and figures on a sub-tab not on show are left out.
+
+## Experiment layout: File › Preferences…, the old dialog hosted (2026-12-24)
+- What it does: the Preferences gap of the parity table, part of moving the old window's functions into the layout
+  (the owner, 2026-12-23: "moved in rather than rewritten"). File › Preferences… opens the old window's dialog, built
+  by the same `prefsdialog.build` on the one preferences file both windows share; one dialog at a time. Every row is
+  in one of three buckets. (A) Followed already: State badges (the badges change at once), GISAXS raw counts (at
+  once), the ORSO header (File › Export…), the monitor rule (every reduction), Fits on worker processes (a change
+  starts or stops the program's pool). (B) Wired now: the patch method and the between-scan step error when a file
+  opens (the Patching strip follows), Foil prior, the low-background count and keep saturated points at
+  Reflectivity's next reduction, Save every reduction automatically at once; the tooltip says when. At the defaults
+  every recipe and number is as before; away from them the recipe names the setting (`foil_prior=False`,
+  `saturated='keep'`, `'low_background'` in `errors=`). (C) Greyed, with a clause in the tooltip: calibrated foils,
+  the known-ratio switch and its threshold, the patch output, the Save note, restoring a file's settings, the maps'
+  resampling, the line weight, legacy Sum All, legacy repeats, the PILATUS3 legacy reading (not followed yet), ngui
+  and the burn dialog's Legacy tab (the old GUI only). A greyed row still applies in the old GUI.
+- How: `expgui/prefs.py` (`LayoutPrefs`, the window the dialog is built on: `prefs`, `setPreference`, the reads
+  `refPatchMethod`, `refPatchOutput`, `lowBackground`; `GREYED`, `NOTES`, `ACTS`; `open_dialog`),
+  `ExperimentWindow.show_preferences` and `follow_auto_save`; `ReflModel.reset_file` and `follow_preferences`,
+  `reflectivity_kwargs`, `script_line`; `expgui.errors.model_of` takes `low_background`. `prefsdialog.build` has
+  optional `greyed`, `notes` and `parent`; without them the old window's dialog is as before.
+- Fix round (same day): opened from the old GUI, the layout's dialog reads that window's preferences and writes
+  through its `setPreference`, so the old window's next save keeps the change; opened alone, it reads the file at
+  each use. The patch method and step are seeded only when another file opens (Reload and Output folder… keep the
+  Patching choice). A failed save alone is said as a warning and nothing acts. The layout opened alone starts the
+  worker processes when the preference is on. The foil table shows every column whole, in both windows.
+- Caveat: opening another file resets Reflectivity's patch method and between-scan tick to the preferences (as
+  Fluorescence's fit settings were already). The layout opened on its own (python -m expgui) does not set the
+  PILATUS3 reading from the preferences; opened from the old GUI it shares that window's. The parity table's gap
+  `preferences` is gone: its greyed rows are gap `prefs-follow`, and the four MCA fit rows the dialog lost in #738
+  are gap `mca-fit-options`.
+
+## Experiment layout: the Tools menu moved in (2026-12-24)
+- What it does: the Tools gap of the parity table. The layout's Tools menu is the old window's: All tools… (the
+  catalogue), Studies…, the category submenus, then Compress frames to a copy… as before. A tool sees the SPEC file
+  open in the layout and opens files in it; its messages go to the Messages pane.
+- How: `ExperimentWindow.build_menus` calls `lss_toolbox.menu.install` as `MainWindow.initToolsMenu` does.
+  `install` takes an optional `choose(path)`: the layout keeps the Studies window's chosen clone through
+  `expgui.prefs.keep`, so the old window, when it is the parent, keeps it at its next save.
+- Caveat: the parity rows of the classic GID map's Form Factor overlay (`pdformfac`) were filed under Tools; they
+  are gap `gid-classic` now and come with the map (#884).
+
+## Experiment layout: the Help menu moved in (2026-12-24)
+- What it does: the Help gap of the parity table. The layout's Help menu holds the old window's items in its order:
+  Error contributions… (the old window's window, its examples on NX), Documentation (the quick-start guide, or its
+  page on GitHub in a packaged build), Addendum… and About (the version, the commit and its time, the copyright).
+- How: `views/helpmenu.py` holds what `MainWindow.showDocumentation` and `showAbout` did (`documentation_url`,
+  `open_documentation`, `about_text`); the old window calls it, with the same results, and so does the layout
+  (`ExperimentWindow.show_documentation`, `show_about`, `show_error_contributions`).
+- Caveat: Error contributions shows its NX examples in the layout; the loaded file's own result is the old window's
+  only (the layout's own errors are in its Errors pane).
+
+## The flip: the Experiment layout opens by default (2026-12-24)
+- What it does: the owner's decision of 2026-12-23, once the parts named were hosted. The reader opens in the
+  Experiment layout, maximized; the old main window is "the old GUI", which gets fixes only. It is reachable three
+  ways: Preferences › Layout › Starts in (Experiment layout or The old GUI), the layout's View › Switch to the old
+  GUI (and back with the old GUI's View › Switch to the Experiment layout; either switch keeps the choice for the
+  next start), and `--old-gui` on the command line (that start only, nothing stored). A switch opens the SPEC file
+  of the window left when the other has none or another. Closing the window on show ends the program, and both
+  windows' closing work runs once. A start never comes up blank: a layout that cannot be built or shown starts the
+  old GUI with a notice; an old window that cannot be built starts the layout alone with a notice.
+- How: `LSS_Reader.start` (`start_window`, `create_app(argv, ngui=)`, `show_start`, `start_layout_alone`);
+  `mainwindow.make_window` builds the old window as the program does (title, icon, error handler);
+  `MainWindow.switchToLayout` and `switchToOldGui`, `layoutOnShow` (what the error handler and start-up say goes to
+  the layout's Messages while the old window is hidden), `hiddenForLayout` and `closingNow` (its closeEvent closes
+  its layout first); `ExperimentWindow.switch_to_old_gui` and `closedSinceShown` (its closeEvent closes the old
+  window hidden for it); `expgui.window.start_alone` (shared with `python -m expgui`). The preference is
+  `start_window` ('layout' by default; any other value is 'layout').
+- Fix round (same day): the layout has no Qt parent; it keeps the old window as `oldWindow` (`expgui.prefs.
+  old_window`, the scan list's Whole series, the Timeline, the frame copy's messages and the close cascade read it).
+  As the old window's child, the layout was not counted by Qt while the old window was hidden, so closing the
+  Addendum or any dialog without a visible parent ended the program; a window of its own also has its own taskbar
+  button. `--self-test` builds the layout as a start does and fails when the old GUI had to start instead. With the
+  old window failing, the layout alone also says the missing packages and a missing log file; with both failing, a
+  box names the session log and the program exits with 1. A layout that fails while built or shown has its runs and
+  timers stopped before it is deleted (`ExperimentWindow.stop_work`).
+- Caveat: the old window is still built at every start, hidden, because the layout leans on it (the shared
+  preferences, its hooks, the PILATUS3 reading): a start takes as long as before plus the layout. The layout takes no
+  reader lock and writes its own workbook, in its output folder, so carrying a SPEC file across a switch meets no
+  lock.
+- A fresh start opens the layout with no file (no mock session; the Mock session button loads it); the prototype on
+  its own (`python -m expgui` with no file) still opens the mock session. The old window's View menu sits before
+  Tools and Help, as in the layout.
+
 ## Fit lines: another element's line is not the line asked for (2026-12-24, #762)
 - What it does: the owner's choice of 2026-12-24 on #762 ("Fix the line test, then ship"). Fit lines' sum test
   (and every per-element and series fit, one engine) refuses the line found in the sum when another element's line

@@ -79,7 +79,9 @@ def gapped_edges(x):
 
 
 class DynamicsTab(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, export=True):
+        """``export``: the Export button; the Experiment layout's GID Dynamics page has none (its run is written by
+        File › Export…, the owner, 2026-12-23: "move all exporting to a top level menu function")."""
         super().__init__(parent)
         self.setObjectName('dynamicsTab')
         self.res = None
@@ -110,10 +112,13 @@ class DynamicsTab(QWidget):
         addendumtip.tip(self.allCheckBox, 'Show every frame\'s line cut, not only the selected ones.',
                         'dynamics.all-cuts')
         top.addWidget(self.allCheckBox)
-        self.exportPushButton = QPushButton('Export', self)
-        self.exportPushButton.setObjectName('dynamicsExportPushButton')
-        addendumtip.tip(self.exportPushButton, 'Write the run as a text file, one row per exposure.', 'dynamics.export')
-        top.addWidget(self.exportPushButton)
+        self.exportPushButton = None
+        if export:
+            self.exportPushButton = QPushButton('Export', self)
+            self.exportPushButton.setObjectName('dynamicsExportPushButton')
+            addendumtip.tip(self.exportPushButton, 'Write the run as a text file, one row per exposure.',
+                            'dynamics.export')
+            top.addWidget(self.exportPushButton)
         self.infoLabel = QLabel('', self)
         self.infoLabel.setObjectName('dynamicsInfoLabel')
         top.addWidget(self.infoLabel, 1)
@@ -146,7 +151,8 @@ class DynamicsTab(QWidget):
         self.usePushButton.clicked.connect(lambda: self.runRequested and self.runRequested())
         self.shapeComboBox.currentIndexChanged.connect(lambda _i: self.res is not None and self.runRequested
                                                        and self.runRequested())
-        self.exportPushButton.clicked.connect(lambda: self.exportRequested and self.exportRequested())
+        if self.exportPushButton is not None:
+            self.exportPushButton.clicked.connect(lambda: self.exportRequested and self.exportRequested())
         self.axisComboBox.currentIndexChanged.connect(lambda _i: self.redraw())
         self.allCheckBox.stateChanged.connect(lambda _s: self.draw_cuts())
         self.frameListWidget.itemSelectionChanged.connect(self.draw_cuts)

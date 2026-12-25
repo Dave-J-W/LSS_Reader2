@@ -41,6 +41,7 @@ from lss_core import pileup
 from lss_core import residuals
 from views import plot as V
 from views import addendumtip
+from views import helpmenu       # Help > Documentation and About, shared with the Experiment layout
 from views import mcapresettips
 from views import scanlist as scanlistmod   # the scan list's series helpers, shared with the Experiment layout
 from views import heartbeat      # #743: a developer's instrument, off unless LSS_GUI_HEARTBEAT is set
@@ -276,7 +277,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     """MainWindow inherits QMainWindow, the burn test's methods from burntabs.BurnTabs and the Reflectivity tab's from
     reftab.RefTab (#525)"""
 
-    def __init__ (self, parent = None):
+    def __init__ (self, parent = None, ngui = True):
+        """``ngui`` False: the ngui prototype does not open with the window, whatever its preference (a start in the
+        Experiment layout, LSS_Reader.create_app)."""
         QMainWindow.__init__(self, parent)
         import mplwidget
         # the owner (2026-11-30, #299): the tabs at the menu bar's size. On Windows the menu bar has the system
@@ -402,7 +405,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.initStatusProgress()      # #398: the percent complete, left of the badges
         self.initStateBadges()
         self.nguiWindow=None
-        if self.prefs.get('ngui',False):
+        self.hiddenForLayout=False      # the flip: hidden while its Experiment layout is the window on show
+        self.closingNow=False           # in closeEvent: its layout's closeEvent does not close it again
+        if ngui and self.prefs.get('ngui',False):
             self.setNgui(True)
         # #743: where the window stalls during Fit lines, measured; nothing is made unless LSS_GUI_HEARTBEAT is set
         heartbeat.install(self,pending=self.heartbeatPending,labels=self.heartbeatLabels)
@@ -694,37 +699,17 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
 
 
 
-    DOCS_URL='https://github.com/Dave-J-W/LSS_Reader2/blob/main/docs/manual/quick_start.md'
+    DOCS_URL=helpmenu.DOCS_URL
 
     def showDocumentation(self):
-        """Help > Documentation: the quick-start guide, the first part of the
-        manual (owner, 2026-11-23, Q-UI-A12: "the scripting guide for now, the
-        manual when it exists"; 2.0's guide, 2026-11-26). The local file when
-        present, else its page on GitHub (a packaged build carries no docs
-        folder)."""
-        from PyQt5.QtGui import QDesktopServices
-        from PyQt5.QtCore import QUrl
-        path=resource(os.path.join('docs','manual','quick_start.md'))
-        url=QUrl.fromLocalFile(path) if os.path.exists(path) else QUrl(self.DOCS_URL)
-        if not QDesktopServices.openUrl(url):
-            self.notify('Could not open the documentation; it is at %s' % url.toString(),title='Documentation')
+        """Help > Documentation: the quick-start guide (views.helpmenu, shared with the Experiment layout's Help
+        menu since the Help gap, 2026-12-24)."""
+        helpmenu.open_documentation(resource,lambda text:self.notify(text,title='Documentation'))
 
     def showAbout(self):
-        import lss_core
-        from lss_core import buildinfo
-        # the commit and its time (owner, 2026-12-09); the file dates only when the commit can't be told
-        built = buildinfo.describe()
-        if built is not None:
-            when = 'Commit: ' + built
-        else:
-            cwd=os.path.dirname(resource('mainwindow.py'))
-            files=['mainwindow.py','mainwindow.ui','LSS_Reader.py','mca_routines.py','mplwidget.py','spec_routines.py','TwoDDetector.py','logo.png']
-            fname=[cwd+'/'+fname for fname in files if os.path.exists(cwd+'/'+fname)]
-            # a packaged build holds no .py files: date it by its .ui file and logo, or the executable
-            updateTime=max([os.path.getmtime(fn) for fn in fname] or [os.path.getmtime(sys.executable)])
-            when = 'Last Update: '+time.strftime("%m/%d/%Y %I:%M:%S %p",time.localtime(updateTime))
-        self.messageBox('LSS-Reader\n Version: '+lss_core.__version__+'\n'+when+'\nCopyright belongs to:\n\tWei Bu <weibu1977@gmail.com>\n\tMrinal K Bera <nayanbera@gmail.com>',title='About')
-        
+        """Help > About: the version, the commit and its time (views.helpmenu.about_text, shared with the layout)."""
+        self.messageBox(helpmenu.about_text(resource),title='About')
+
     def openSpecFile(self,fname=None):
         self.ui.statusBar.clearMessage()       
         self.ui.imagesLabel.setText('Detector:')
@@ -2911,19 +2896,95 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """File > Preferences, built from prefsdialog's table (#465 plan 3)."""
         return prefsdialog.build(self)
 
-    def showExperimentLayouts(self):
-        """Open the experiment-layout prototype (expgui/window.py) on the open SPEC file, or raise it."""
+    def showExperimentLayouts(self,maximized=False):
+        """Open the Experiment layout (expgui/window.py) on the open SPEC file, or raise it; ``maximized``: shown
+        maximized. It has no Qt parent (a window of its own: Qt counts it as a visible window when this one is
+        hidden, and it has its own taskbar button) and keeps this window as its ``oldWindow`` (the shared preferences,
+        its hooks); this window keeps it alive (experimentLayoutsWindow). With this window's icon. A layout that fails
+        while it is built or first shown is stopped and let go (dropExperimentLayouts), and the error raised again."""
         w=getattr(self,'experimentLayoutsWindow',None)
         if w is not None:
-            w.show()
+            w.showMaximized() if maximized else w.show()
             w.raise_()
             return w
-        from expgui.window import ExperimentWindow      # lazily: the prototype costs nothing until opened
+        from expgui.window import ExperimentWindow      # lazily: nothing is built until opened
         path=getattr(self,'specFileName',None)
         path=str(path) if path and os.path.exists(str(path)) else None
-        self.experimentLayoutsWindow=ExperimentWindow(self,path)
-        self.experimentLayoutsWindow.show()
-        return self.experimentLayoutsWindow
+        try:
+            w=self.experimentLayoutsWindow=ExperimentWindow(None,path,old_window=self)
+            if not self.windowIcon().isNull():
+                w.setWindowIcon(self.windowIcon())
+            w.showMaximized() if maximized else w.show()
+        except Exception:
+            self.dropExperimentLayouts()
+            raise
+        return w
+
+    def switchToLayout(self,keep=True):
+        """View > Switch to the Experiment layout (the flip, 2026-12-24: the layout is the default window): the choice
+        kept for the next start (Preferences' Starts in) unless ``keep`` is False (the start itself,
+        LSS_Reader.show_start), the layout shown maximized on this window's SPEC file (opened in it when it has none
+        or another), and this window hidden, built still: the layout's oldWindow, with the ngui prototype (a window of
+        its own, which would stay over the layout). Returns the layout."""
+        if keep:
+            self.setPreference('start_window','layout')
+        lay=self.showExperimentLayouts(maximized=True)
+        path=getattr(self,'specFileName',None)
+        if path and os.path.exists(str(path)) and not same_file(lay.spec_path,path):
+            lay.open_spec(str(path))
+        self.hiddenForLayout=True
+        self.hide()
+        ngui=getattr(self,'nguiWindow',None)
+        if ngui is not None:
+            ngui.hide()
+        lay.raise_()
+        lay.activateWindow()
+        return lay
+
+    def switchToOldGui(self):
+        """The layout's View > Switch to the old GUI, when this window is its oldWindow: the choice kept for the next
+        start, this window shown maximized on the layout's SPEC file (opened here when this window has none or
+        another), the ngui prototype opened or shown again, as at a start, when its preference is on. The layout hides
+        itself."""
+        self.setPreference('start_window','old')
+        lay=getattr(self,'experimentLayoutsWindow',None)
+        path=getattr(lay,'spec_path',None)
+        if path and os.path.exists(str(path)) and not same_file(getattr(self,'specFileName',None),path):
+            self.openSpecFileNamed(str(path))
+        self.hiddenForLayout=False
+        self.showMaximized()
+        self.raise_()
+        self.activateWindow()
+        if self.prefs.get('ngui',False):
+            self.setNgui(True)
+        return self
+
+    def layoutOnShow(self):
+        """The Experiment layout when it is the window on show (this one hidden, it visible), else None."""
+        lay=getattr(self,'experimentLayoutsWindow',None)
+        if lay is None or self.isVisible():
+            return None
+        try:
+            return lay if lay.isVisible() else None
+        except RuntimeError:              # its C++ side gone
+            return None
+
+    def dropExperimentLayouts(self):
+        """Let go of a layout that failed while built or shown (showExperimentLayouts, LSS_Reader.show_start): its
+        work stopped as its closeEvent stops it (ExperimentWindow.stop_work: runs, Compare presets, the frame copy,
+        timers), hidden and deleted, never closed (its closeEvent would close this window too)."""
+        lay=getattr(self,'experimentLayoutsWindow',None)
+        self.experimentLayoutsWindow=None
+        if lay is not None:
+            try:
+                lay.stop_work(timers=True)
+            except Exception:                 # noqa: BLE001 (a broken layout: it goes all the same)
+                self.log.info('the failed layout\'s work not stopped',exc_info=True)
+            try:
+                lay.hide()
+                lay.deleteLater()
+            except RuntimeError:
+                pass
 
     def setNgui(self,on):
         """Open (on) or close the ngui prototype window (F82), and keep the choice. The window is a child
@@ -5096,7 +5157,8 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         self.paneHost.addDockWidget(Qt.BottomDockWidgetArea,self.errorDock)
         self.paneHost.tabifyDockWidget(self.messageDock,self.errorDock)
         self.errorDock.hide()
-        view=self.ui.menuBar.addMenu('View')
+        view=QMenu('View',self.ui.menuBar)    # before Help, as in the Experiment layout (the flip, 2026-12-24)
+        self.ui.menuBar.insertMenu(self.ui.menuHelp.menuAction(),view)
         view.setObjectName('menuView')
         shown=set(self.prefs.get('panes_shown',[]) or [])
         for dock in (self.messageDock,self.scriptDock,self.errorDock):
@@ -5118,11 +5180,11 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         view.addAction(act)
         self.fitResidualsAction=act
         view.addSeparator()
-        exp=QAction('Experiment layouts (prototype)...',self)
+        exp=QAction('Switch to the Experiment layout',self)
         exp.setObjectName('actionExperimentLayouts')
-        addendumtip.tip(exp,'Opens the prototype of the layout by experiment type; nothing is reduced in it.',
-                        'main.experiment-layouts')
-        exp.triggered.connect(self.showExperimentLayouts)
+        addendumtip.tip(exp,'Shows the Experiment layout on this file instead of this window, and starts in it next '
+                        'time.','main.experiment-layouts')
+        exp.triggered.connect(lambda: self.switchToLayout())
         view.addAction(exp)
         self.experimentLayoutsAction=exp
         self.showErrorModel()
@@ -5351,6 +5413,9 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
         """Called by the process-wide exception handler (reader_log)."""
         # the traceback is logged separately; the error goes to the message row, its dot flashing (#301)
         self.notify(text,title='Error',level='info',show=True)
+        lay=self.layoutOnShow()         # the flip: this window hidden, its layout on show says it as well
+        if lay is not None:
+            lay.say(text,warning=True)
 
     def sessionContext(self):
         """What was loaded and selected; added to every logged exception."""
@@ -11550,6 +11615,21 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
             sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):
+        self.closingNow=True
+        try:
+            # the flip: its Experiment layout closes first, so the layout's own closeEvent runs (unless it has run
+            # since the layout was last shown); the layout does not close this window again (closingNow)
+            lay=getattr(self,'experimentLayoutsWindow',None)
+            if lay is not None and not getattr(lay,'closedSinceShown',False):
+                try:
+                    lay.close()
+                except RuntimeError:          # its C++ side gone
+                    pass
+            self.closeWork(event)
+        finally:
+            self.closingNow=False
+
+    def closeWork(self,event):
         task=(getattr(self,'backgroundTasks',None) or {}).get(self.COMPARE_LABEL)
         if task is not None and not task.done:          # #636: Compare presets ends at once, nothing kept
             self.mcaCompareClosing=True                 # its Cancelled then posts nothing to the closing window
@@ -16375,3 +16455,21 @@ class MainWindow (QMainWindow, BurnTabs, RefTab):
     
         
         
+
+
+def same_file(a,b):
+    """Whether two paths name one file (either may be None)."""
+    if not a or not b:
+        return False
+    return os.path.normcase(os.path.abspath(str(a)))==os.path.normcase(os.path.abspath(str(b)))
+
+
+def make_window(ngui=True):
+    """The old window as the program starts it (LSS_Reader.create_app; the Experiment layout's Switch to the old GUI
+    when it was opened alone): titled, its icon, and the process-wide error handler reporting to it (reader_log).
+    ``ngui``: as MainWindow's."""
+    w=MainWindow(ngui=ngui)
+    w.setWindowTitle('LSS-Reader')
+    w.setWindowIcon(QIcon(resource('logo.png')))
+    reader_log.install_excepthook(context=w.sessionContext,report=w.reportFailure)
+    return w

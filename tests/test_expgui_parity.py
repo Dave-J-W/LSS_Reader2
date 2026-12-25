@@ -96,9 +96,9 @@ EXPORT_WORDS = re.compile(r'export|save image|save as|save figure|write .*to (a 
 
 @pytest.mark.gui
 def test_no_write_out_on_a_page_but_the_pending_ones(layout):
-    """Write-outs go to File › Export… (the owner, 2026-12-23); until that menu is built (gap 4b, waiting on the
-    owner's export answers) the pages' own Export buttons are listed in EXPORT_PENDING, and the list may only
-    shrink: a name on it whose widget is gone fails too, so it is taken off when its button goes."""
+    """Write-outs go to File › Export… (the owner, 2026-12-23); until that menu was built (gap 4b) the pages' own
+    Export buttons were listed in EXPORT_PENDING, which may only shrink: a name on it whose widget is gone fails
+    too. Gap 4b emptied it (2026-12-24), so no page button may say export, save image or save as."""
     from PyQt5.QtWidgets import QAbstractButton
     from expgui import parity
     found = sorted({b.objectName() or repr(b.text()) for p in layout.pages.values()

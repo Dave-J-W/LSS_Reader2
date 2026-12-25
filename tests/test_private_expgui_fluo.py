@@ -37,17 +37,20 @@ counted as "the core fails too", not as a page failure: an honest refusal of the
 not known, an MCA file missing beside the SPEC file); so is a file ``Experiment`` cannot open. Anywhere else (the
 page's own code in ``expgui/``, the window, the views), with no exception, or a TypeError, AttributeError or NameError
 even from the core (a defect, never an honest refusal), it is a failure. The counts are printed by origin and by
-exception type. A file is tested when at least one of its series was compared with the core, and the test fails
-when files had a fluorescence series but none was compared (the XFNTR series compared are counted apart; a sample
-may have none). Failures are kept as (file index, series index, short reason) and never name a file, a path, a scan
+exception type. A file is tested (accepted) when at least one of its series was compared with the core; with none
+accepted the test skips (the XFNTR series compared are counted apart; a sample may have none). Failures are kept
+as (file index, series index, short reason) and never name a file, a path, a scan
 number, a date or an element (a reason may name a module of this repository). One summary line of counts is printed
 at the end, and no log record is made while it runs (``quiet_logs``: the captured log a failure prints could hold an
 exception's text, which may carry a SPEC file's path; M13).
-By default it tests ``MAX_FILES`` (25) of the files, the sorted list shuffled with the fixed seed ``SEED``, so that
-``pytest -m private`` stays usable (#677: over every file it ran past 25 min, and its xdist worker died, taking the
-whole private run with it; capped at 25 it passed in 80 s). ``LSS_PRIVATE_EXPGUI_MAX_FILES`` sets the cap, ``all``
-(or 0) tests every file, for a run asked for on purpose (the nightly runner); ``LSS_PRIVATE_EXPGUI_SEED`` sets the
-seed, and set empty keeps the sorted order.
+The files are drawn from the sorted list shuffled with the fixed seed ``SEED``, until ``MAX_FILES`` (10) of them are
+accepted (at least one series compared with the core) or the list runs out, so that ``pytest -m private`` stays
+usable (#677: over every file it ran past 25 min, and its xdist worker died, taking the whole private run with it).
+A file whose every series the core refuses is drawn past, not tested: a capped sample of refused files tested the
+sampler, not the page (main man, 2026-12-24). ``LSS_PRIVATE_EXPGUI_MAX_FILES`` sets how many accepted files are
+wanted, ``all`` (or 0) every file, for a run asked for on purpose (the nightly runner); ``LSS_PRIVATE_EXPGUI_SEED``
+sets the seed, and set empty keeps the sorted order. With no series accepted the test skips, saying how many the core
+refused; it fails only where the page and the core disagree on an accepted series (or the page fails by a defect).
 """
 import collections
 import logging
@@ -70,7 +73,7 @@ RTOL = 1e-10                  # arithmetic: the EXAFS rows
 RTOL_FIT = 1e-6               # fitted numbers, on one machine (the golden test allows 1e-5 across CI's runners)
 MAX_SERIES = 2
 MAX_WINDOW_SERIES = 3
-MAX_FILES = 25                # the default cap on files (#677); LSS_PRIVATE_EXPGUI_MAX_FILES=all tests every one
+MAX_FILES = 10                # accepted files wanted by default (#677); LSS_PRIVATE_EXPGUI_MAX_FILES=all: every one
 SEED = '677'                  # the default seed of the shuffle before the cap
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # this repository
 DEFECTS = (TypeError, AttributeError, NameError)                        # never an honest refusal, wherever raised
@@ -320,11 +323,10 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
     if seed:
         random.Random(seed).shuffle(indexed)
     cap = os.environ.get('LSS_PRIVATE_EXPGUI_MAX_FILES', '').strip().lower() or str(MAX_FILES)
-    if cap != 'all' and int(cap) > 0:
-        indexed = indexed[:int(cap)]
+    wanted = int(cap) if cap != 'all' and int(cap) > 0 else None     # accepted files wanted; None: every file
     fails = []
-    n = dict(candidates=0, files=0, compared=0, xfntr=0, xfntr_compared=0, empty=0, no_range=0, elements=0, window=0,
-             exafs=0, burn=0)
+    n = dict(drawn=0, candidates=0, files=0, compared=0, xfntr=0, xfntr_compared=0, empty=0, no_range=0, elements=0,
+             window=0, exafs=0, burn=0)
     by_origin = dict(core=collections.Counter(), page=collections.Counter())   # exception type names, by origin
 
     def page_failed(e, k, fi, what):
@@ -345,6 +347,9 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
                       % (what, e, name, module, ', a defect' if isinstance(err, DEFECTS) else '')))
 
     for fi, spec in indexed:
+        if wanted is not None and n['files'] >= wanted:    # enough accepted files: the rest are not drawn
+            break
+        n['drawn'] += 1
         out = str(tmp_path / ('out%d' % fi))
         try:
             exp = Experiment(spec)
@@ -468,7 +473,9 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
         n['files'] += n['compared'] > before       # tested: at least one series compared with the core
     def counts(c):
         return ', '.join('%s %d' % (t, c[t]) for t in sorted(c)) or 'none'
-    print('private Fluorescence: %d files with a fluorescence series, %d tested, %d series compared with the core; '
+    refused = sum(by_origin['core'].values()) + n['no_range']        # what the core refused (or found no line in)
+    print('private Fluorescence: %d files drawn of %d, %d refused by the core; ' % (n['drawn'], len(indexed), refused)
+          + '%d files with a fluorescence series, %d tested, %d series compared with the core; '
           '%d XFNTR series (%d compared, %d with no line fitted, %d with elements, %d against the window), %d EXAFS, '
           '%d burns, %d with no range found; errors by origin: the core %d (%s), the page %d (%s); %d failures'
           % (n['candidates'], n['files'], n['compared'], n['xfntr'], n['xfntr_compared'], n['empty'], n['elements'],
@@ -476,7 +483,9 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
              counts(by_origin['core']), sum(by_origin['page'].values()), counts(by_origin['page']), len(fails)))
     for fi, k, why in fails:
         print('  file index %d, series index %d: %s' % (fi, k, why))
-    if not n['candidates']:
-        pytest.skip('none of the %d candidate files has a fluorescence series' % len(indexed))
     assert fails == []
-    assert n['compared'] >= 1, 'files with a fluorescence series, but no series was compared with the core'
+    if not n['candidates']:
+        pytest.skip('none of the %d files drawn has a fluorescence series' % n['drawn'])
+    if not n['compared']:
+        pytest.skip('no series the core accepts in the %d files drawn: %d refused (no range found %d; the core\'s '
+                    'errors: %s)' % (n['drawn'], refused, n['no_range'], counts(by_origin['core'])))

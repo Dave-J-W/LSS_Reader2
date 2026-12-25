@@ -53,7 +53,7 @@ def test_the_parts_are_sized_from_their_font_not_in_fixed_pixels(qapp):
     from PyQt5.QtGui import QFont
     from PyQt5.QtWidgets import QApplication
     import statusprogress
-    app = qapp  # the fixture makes one; QApplication.instance() is None when this test runs first on a worker (main f0cb0abb)
+    app = qapp  # the fixture: instance() is None when this test runs first on a worker (main f0cb0abb)
     saved = app.font()
     try:
         for px in (saved.pointSizeF() * 1.0, saved.pointSizeF() * 2.0):

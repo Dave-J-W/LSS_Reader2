@@ -24,26 +24,30 @@ A.)
   and EXAFS curves compared, optionally normalised at Qc. See `docs/notes/2026-12-10-expgui-fluorescence.md`.
 - **GID is functional too** (#399 part 3, `expgui/gid.py`): Raw data (the frames fixed in 2θ, the usable pinhole
   columns, Monc), Reduce & fit (the map, the Qxy cut over the whole map with its peaks fitted, the rod at the
-  strongest peak, d and the coherence length, Save, Export), Dynamics (the peaks against time, the burn test) and
+  strongest peak, d and the coherence length, Save), Dynamics (the peaks against time, the burn test) and
   Compare (cuts overlaid, peak positions by sample position). See `docs/notes/2026-12-12-expgui-gid.md`.
 - **GIXOS & diffuse is functional too** (#399 (the issue that makes every experiment of the layout work), part 4: GIXOS & diffuse; `expgui/gixos.py`): Raw data (the mean frame, the direct beam, the
   band dragged on it), Reduce & fit (the GIOXS profiles with the background taken out, the summed diffuse cut against
-  β − α, Save, Export), Dynamics (the band's intensity against time, its trend test) and Compare (saved profiles or
+  β − α, Save), Dynamics (the band's intensity against time, its trend test) and Compare (saved profiles or
   diffuse cuts overlaid). See `docs/notes/2026-12-12-expgui-gixos.md`.
 - **GISAXS is functional too** (#399 part 5, `expgui/gisaxs.py`; the last experiment): Raw data (the frame, raw counts or per
   Monc, the direct beam, the Geometry group), Reduce & fit (the q map, a qy cut in a Qz band and a qz cut in a Qxy band, bands
-  typed or dragged, Save, Export, and a card naming what waits for a method: the Yoneda-band finder, the DWBA refraction
+  typed or dragged, Save, and a card naming what waits for a method: the Yoneda-band finder, the DWBA refraction
   correction and the beam-stop mask, F104), Dynamics (a band's intensity and centroid against time, with its trend test) and
   Compare (saved qy and qz cuts overlaid by direction, with a ratio to the first ticked). The map moved out of the main
   window into `lss_core.gisaxs` unchanged, and two defects of the window's cuts were fixed (the band's last bin, the cut's
   error). See `docs/notes/2026-12-15-expgui-gisaxs.md`. No experiment is mock now.
+- **File › Export…** (gap 4b, #795, 2026-12-24; `expgui/exportdialog.py`): every write-out of the layout in one
+  dialog, the owner's "move all exporting to a top level menu function, leaving only save results buttons". It
+  lists each experiment's runs on show and saved results, writes the pages' files, the saved results' formats, the
+  figures of the page on show and a workbook copy into extracted_data beside the SPEC file. The pages keep Save.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
   another series in the Data dock, the one selector (owner, 2026-12-23). Every change of a setting reduces again
   after a short pause.
   Each result is saved by itself in `<SPEC file>_reader.xlsx` in the output folder (default
-  `~/.lss_reader/experiment_layout/<SPEC file>/`, never beside the data). Export writes `_ref.txt`, `_rrf.txt`
-  and their covariance sidecars. Its five pages:
+  `~/.lss_reader/experiment_layout/<SPEC file>/`, never beside the data). File › Export… writes `_ref.txt`,
+  `_rrf.txt` and their covariance sidecars. Its five pages:
   - Raw: a frame movie with the ROI boxes, the counts against Qz, Monc and the absorber;
   - Patching (#882, the owner, 2026-12-23: "patching first"): the patch method and the between-scan step error, the
     patched curve with its joins shaded, the joins table with the selected join's close-up (a double-click opens the

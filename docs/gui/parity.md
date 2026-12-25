@@ -4,7 +4,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 - **hosted:** the layout does its job; the layout widgets that do it are named (a control may be hosted in more than one place while the two windows overlap).
 - **gap:** the layout lacks it yet; the gap says which piece of work brings it in.
-- **to File › Export…:** it writes to a file; all write-outs move to one top-level menu.
+- **to File › Export…:** it writes to a file, and File › Export… does not do it yet; all write-outs move to that one top-level menu (one it does is hosted by `expExportAction`).
 - **old GUI only:** it only means something in the old window.
 
 `tests/test_expgui_parity.py` fails when a control has no row, when a hosted widget is gone, and when a write-out sits on a layout page that is not on the pending list.
@@ -13,9 +13,9 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 162 |
-| gap | 431 |
-| to File › Export… | 29 |
+| hosted | 228 |
+| gap | 385 |
+| to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
 
@@ -24,18 +24,15 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| panes | 22 | gap 4g: one dock across the bottom of the window, Script, Messages and Errors side by side (#679 idea 1) |
-| preferences | 31 | the Preferences dialog |
-| tools | 10 | the Tools catalogue and Studies |
-| help | 2 | the Help menu: documentation and About |
-| badges | 12 | gap 4f: the status-bar badges, a core set on every page then each page's own (#679 idea 2) |
+| prefs-follow | 14 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
+| normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
-| gid-classic | 37 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
+| gid-classic | 45 | #884: the classic GID map and line/area cuts, moved in whole as "Map & cuts (classic)" with Map and Cuts sub-tabs |
 | plot-options | 103 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
 | movie | 1 | the frame movie's loop tick |
 | peak-fit | 36 | the peak fit panel, its limits and its options |
-| mca-fit-options | 37 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
+| mca-fit-options | 41 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
 | mca-elements | 22 | choosing the MCA detector elements, and the Elements, Sum, Combined and Ratio views |
 | mca-input | 5 | typed or file energy calibration, and the monitor MCA spectra are divided by |
 | mca-integral | 7 | the MCA integral rows: edit, delete, and merge rows by an x window |
@@ -43,7 +40,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | burn | 36 | the old burn-test dock's controls that the Dynamics pages lack |
 | frames | 9 | the old left panel's frame list under the scan list (frames with S#, F#, Qz; Select All, Sum All, outlier rejection) and its background list (scale factor, ignore negative, removing single frames) |
 | files | 20 | plain text files from disk: the old Plot and 2D_Plot tabs (Session, Files in the layout plan) |
-| scan-plot | 4 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
+| scan-plot | 5 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
 | roi-manual | 10 | hand analysis of one Qz point: Analyze, Accept, a typed ROI centre, the search window, comments, the point lists |
 | bad-pixels | 4 | typed ROI and whole-frame bad-pixel factors, and the list of corrected pixels |
 | subphase | 3 | the old Reflectivity bottom row: the subphase for Qc, the Qoff mode, R_F with resolution |
@@ -51,7 +48,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | scan-details | 3 | the Scan Details dialog |
 | align-typed-centres | 2 | typed instead of fitted centres in the g_l2 and g_l3 calculations |
 
-Write-out buttons still on layout pages, until File › Export… is built: `alignExportButton`, `dynamicsExportPushButton`, `fluoExportPushButton`, `fluoRawSpectraSaveImagePushButton`, `gidReduceExportPushButton`, `gisaxsReduceExportPushButton`, `gixosReduceExportPushButton`, `reflExportPushButton`.
+No write-out button is left on a layout page: File › Export… writes them all (gap 4b).
 
 
 ## compare
@@ -76,7 +73,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `cutOffsetLineEdit` | 1.0 | Line/Area Cuts | gap | gid-classic — no offset factor between cuts |
 | `cutErrorbarCheckBox` | Errorbar | Line/Area Cuts | gap | plot-options — no error-bar tick on cuts |
 | `cutClearGraphPushButton` | Clear Graph | Line/Area Cuts | gap | plot-options — no Clear Graph on cuts |
-| `cutExportPushButton` | Export | Line/Area Cuts | to File › Export… | writes each cut as a text file |
+| `cutExportPushButton` | Export | Line/Area Cuts | hosted | `expExportAction` — File › Export… writes the cuts on show of GID, GIXOS and GISAXS Reduce & fit, and saved line cuts as columns (.txt) |
 | `cutSaveWorkbookPushButton` | Save | Line/Area Cuts | gap | gid-classic — no Save of hand-made cuts into the workbook |
 | `cutPlotMplWidget` |  | Line/Area Cuts | gap | gid-classic — no multi-cut plot of the selected frames |
 | `cutLogXCheckBox` | LogX | Line/Area Cuts | gap | plot-options — no log-x tick on cuts |
@@ -91,13 +88,13 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
-| `preferencesDialog` | Preferences | Preferences | gap | preferences — no Preferences in the layout yet |
-| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
-| `prefFoilTable` |  | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
-| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | preferences — no Preferences in the layout yet |
-| `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox` — Patch method combo of Reflectivity > Patching |
+| `preferencesDialog` | Preferences | Preferences | hosted | `expPreferencesAction` — File › Preferences… opens the same dialog on the shared preferences |
+| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | prefs-follow — greyed: the layout's reductions always take the calibrated foils where they apply |
+| `prefFoilTable` |  | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foil table of File › Preferences…, read-only as in the old GUI |
+| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | prefs-follow — greyed with the calibrated foils, whose energy range it is |
+| `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
+| `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
+| `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox`, `expPreferencesAction` — Patch method combo of Reflectivity > Patching; File › Preferences… sets it for each file opened |
 | `prefMcaChannel1CheckBox` | 1 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaChannel2CheckBox` | 2 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaChannel3CheckBox` | 3 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
@@ -107,33 +104,33 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `prefMcaChannel7CheckBox` | 7 | Preferences > Fluorescence detector | gap | mca-elements — no choice of detector elements |
 | `prefMcaAllPushButton` | All | Preferences > Fluorescence detector | gap | mca-elements — no All elements button |
 | `prefMcaCentrePushButton` | Centre | Preferences > Fluorescence detector | gap | mca-elements — no Centre element button |
-| `prefSaveNoteCheckBox` | Ask for a note on every Save | Preferences > Saving | gap | preferences — no Preferences in the layout yet |
-| `prefAutoSaveCheckBox` | Save every reduction automatically | Preferences > Saving | gap | preferences — no Preferences in the layout yet |
-| `prefRestoreSettingsCheckBox` | Restore a file's settings when it is opened | Preferences > Saving | gap | preferences — no Preferences in the layout yet |
-| `prefNguiCheckBox` | ngui (new layout, prototype) | Preferences > Layout | old GUI only | opens the older ngui prototype from the old window |
-| `prefSumAllLegacyCheckBox` | Sum All: average of normalised frames (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefRepeatsLegacyCheckBox` | Ref Patch repeats: average (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaFitLegacyCheckBox` | Fluorescence fit: legacy Fit dialog | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaPymcaCheckBox` | Fit lines: PyMca beside (SNIP 15) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefMcaPymcaEachCheckBox` | PyMca beside: each spectrum alone | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
+| `prefSaveNoteCheckBox` | Ask for a note on every Save | Preferences > Saving | gap | prefs-follow — greyed: the layout's Save asks for no note |
+| `prefAutoSaveCheckBox` | Save every reduction automatically | Preferences > Saving | hosted | `expPreferencesAction` — every experiment's auto-save follows it, at once and when a file opens |
+| `prefRestoreSettingsCheckBox` | Restore a file's settings when it is opened | Preferences > Saving | gap | prefs-follow — greyed: opening a file in the layout applies no workbook settings |
+| `prefNguiCheckBox` | ngui (new layout, prototype) | Preferences > Layout | old GUI only | opens the older ngui prototype from the old window; greyed in the layout's Preferences |
+| `prefSumAllLegacyCheckBox` | Sum All: average of normalised frames (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the old frame list's Sum All (gap frames) |
+| `prefRepeatsLegacyCheckBox` | Ref Patch repeats: average (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout merges no repeated scans |
+| `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | hosted | `expPreferencesAction` — GISAXS's reductions and frames follow it, at once (follow_preference) |
+| `prefMcaFitLegacyCheckBox` | Fluorescence fit: legacy Fit dialog | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
+| `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout's Fit lines takes it when a file opens |
+| `prefMcaPymcaCheckBox` | Fit lines: PyMca beside (SNIP 15) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
+| `prefMcaPymcaEachCheckBox` | PyMca beside: each spectrum alone | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
 | `prefMcaFitRecommendedCheckBox` | Choose the fit method from the conditions (experimental) | Preferences > Reduction options | hosted | `fluoRecommendedCheckBox` — From the conditions box of Fluorescence > Reduce & fit |
-| `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | gap | badges — no state badges to show or hide |
-| `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox` — between-scan step error box of Reflectivity > Patching |
-| `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | preferences — no Preferences in the layout yet |
-| `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | gap | preferences — no Preferences in the layout yet |
-| `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
-| `prefMapExportComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
-| `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | preferences — no Preferences in the layout yet |
-| `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | gap | preferences — no Preferences in the layout yet |
-| `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | gap | preferences — no Preferences in the layout yet |
-| `prefOrsoAffiliationLineEdit` | ORSO header: Affiliation | Preferences > ORSO header | gap | preferences — no Preferences in the layout yet |
-| `prefClosePushButton` | Close | Preferences | gap | preferences — no Preferences in the layout yet |
+| `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | prefs-follow — greyed: the old burn dialog's Legacy tab |
+| `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | hosted | `expPreferencesAction` — the layout's status-bar badges follow it, at once |
+| `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when off |
+| `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox`, `expPreferencesAction` — between-scan step error box of Reflectivity > Patching; File › Preferences… sets it for each file opened |
+| `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch gives the stitched curve |
+| `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when not 3.5 |
+| `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
+| `prefMapExportComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
+| `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's figures keep their own line widths |
+| `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout does not set the PILATUS3 reading |
+| `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when on |
+| `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | hosted | `expPreferencesAction` — the layout's reductions use the program's worker processes, which the layout opened alone starts when it is on; a change starts or stops them |
+| `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
+| `prefOrsoAffiliationLineEdit` | ORSO header: Affiliation | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
+| `prefClosePushButton` | Close | Preferences | hosted | `expPreferencesAction` — the Close button of File › Preferences… |
 | `refpatchsamescan` | Dialog | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.mergePushButton` | Merge | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
 | `refpatchsamescan.dropPushButton` | Drop | Dialog (identical scans) | gap | patching — merging or dropping identical scans before a patch is not in the layout |
@@ -180,7 +177,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `burnRowsLineEdit` |  | Burn test dock > Trends | gap | burn — no burn test dock options in the layout |
 | `burnAnalysePushButton` | Analyse | Burn test dock > Trends | hosted | `reflBurnPushButton`, `fluoDynamicsRunPushButton` — Burn test and Run buttons of the Dynamics pages |
 | `burnSavePushButton` | Save | Burn test dock > Trends | gap | burn — Reflectivity > Dynamics does not save the burn test |
-| `burnExportPushButton` | Export | Burn test dock > Trends, left of Save | to File › Export… | writes the burn values over time to text files |
+| `burnExportPushButton` | Export | Burn test dock > Trends, left of Save | to File › Export… | File › Export… writes a saved burn test's columns (.txt, under Other), not the _burn.txt and _burn_trends.txt pair, and no burn test on show |
 | `burnTrendPlotWidget` |  | Burn test dock > Trends | hosted | `reflectivity/dynamics:can`, `fluorescence/dynamics:can` — trend plot of the Dynamics pages |
 | `burnResultLabel` |  | Burn test dock > Trends | hosted | `reflBurnVerdictLabel` — verdict card of Reflectivity > Dynamics & burn |
 | `pdburn.plotWidget` |  | Burn test dock > Legacy | gap | burn — no Legacy burn plot |
@@ -223,19 +220,19 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `gidWorksheetPatchPushButton` | Patch | GID patching worksheet | hosted | `gidReduceReducePushButton` — the Reduce button of GID > Reduce |
 | `gidDefaultsPushButton` | Defaults | GID patching worksheet | gap | gid-classic — GID worksheet setting not offered in the layout (map is made at defaults) |
 | `gidClosePushButton` | Close | GID patching worksheet | old GUI only | closes the worksheet window; the layout has no such window |
-| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
-| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | tools — form-factor minima overlay is a Tools item, not in the layout |
+| `pdformfac` | Dialog | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.sphCheckBox` | Sphere | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.sphLineEdit` | r (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.ellCheckBox` | Ellipsoid | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.ellXYLineEdit` | r_xy (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.ellZLineEdit` | r_z (angstrom) | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.updatePushButton` | Update Plot | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
+| `pdformfac.okPushButton` | OK | Dialog (Pilatus GID Form Factor Setup) | gap | gid-classic — Form Factor overlay of the classic GID map |
 | `pdgioxs` | Dialog | Dialog (GIOXS) | hosted | `gixosReducePage` — GIXOS > Reduce & fit makes the same profiles |
 | `pdgioxs.frameLineEdit` | ave frames | Dialog (GIOXS) | hosted | `gixosReduceAveFrameLineEdit` — Average frames box |
 | `pdgioxs.pointLineEdit` | ave points | Dialog (GIOXS) | hosted | `gixosReduceAvePointSpinBox` — Average points box |
 | `pdgioxs.runPushButton` | RUN | Dialog (GIOXS) | hosted | `gixosReduceReducePushButton` — the Reduce button |
-| `pdgioxs.savePushButton` | Export | Dialog (GIOXS) | to File › Export… | writes the profiles to text files |
+| `pdgioxs.savePushButton` | Export | Dialog (GIOXS) | hosted | `expExportAction` — File › Export… writes GIXOS Reduce & fit's profiles on show (_gio.txt, _bg_gio.txt) |
 | `pdgioxs.closePushButton` | CLOSE | Dialog (GIOXS) | old GUI only | closes the dialog; the profiles are a page of the layout |
 | `pdgioxs.plotWidget` |  | Dialog (GIOXS) | hosted | `gixos/reduce:canG` — the GIOXS profiles plot |
 | `mcamerge` | Dialog | Dialog (Merge window) | gap | mca-integral — merging integral rows by an x window is not in the layout |
@@ -259,7 +256,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaFitEscapeComboBox` | Si escapes | Fluorescence line fit options | gap | mca-fit-options — line width, noise and escape choices are not editable in the layout |
 | `cutFitResultLabel` |  | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `cutFitNowPushButton` | Fit now | Peak fit options / Fluorescence line fit options | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `cutFitSavePushButton` | Export results... / Save to workbook | Peak fit options / Fluorescence line fit options | to File › Export… | writes the fit results to files (its workbook save is the Save buttons) |
+| `cutFitSavePushButton` | Export results... / Save to workbook | Peak fit options / Fluorescence line fit options | hosted | `expExportAction` — File › Export… writes GID Reduce & fit's peak table on show (_peaks.txt); its workbook save is the Save buttons |
 | `peakfit` | Dialog | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.peakTypeComboBox` | Peak type | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.numberOfPeakSpinBox` | Number of Peak | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
@@ -270,8 +267,8 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `peakfit.bgTW` | bg Parameters | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.chiLineEdit` | Chi_Sqaure | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakfit.fitPushButton` | Fit | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
-| `peakfit.exportFitPushButton` | Export Fit | Dialog (Peak Fit Panel) | to File › Export… | writes the fit to a text file |
-| `peakfit.exportParaPushButton` | Export Para | Dialog (Peak Fit Panel) | to File › Export… | writes the fit to a text file |
+| `peakfit.exportFitPushButton` | Export Fit | Dialog (Peak Fit Panel) | to File › Export… | the peak fit panel is gap peak-fit: File › Export… has no write-out of its fit |
+| `peakfit.exportParaPushButton` | Export Para | Dialog (Peak Fit Panel) | to File › Export… | the peak fit panel is gap peak-fit: File › Export… has no write-out of its parameters |
 | `peakfit.closePushButton` | Close | Dialog (Peak Fit Panel) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakpara` | Dialog | Dialog (Limits Setup) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
 | `peakpara.minCB` | Min: | Dialog (Limits Setup) | gap | peak-fit — peak fit options and panel are not in the layout (it fits with defaults) |
@@ -333,17 +330,17 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `plotOptCurveResetPushButton` | Curve as drawn | Plot options > This plot > Curves | gap | plot-options — plot style, scale and limits dialogs are not in the layout |
 | `plotOptPlotResetPushButton` | Plot as drawn | Plot options > This plot | gap | plot-options — plot style, scale and limits dialogs are not in the layout |
 | `plotOptAllTabsPushButton` | Copy to all tabs | Plot options | gap | plot-options — plot style, scale and limits dialogs are not in the layout |
-| `exportAllDialog` | Export all | File > Export all... | to File › Export… | Export all writes saved results to files |
-| `exportAllFolderLabel` | Into <folder>/extracted_data | Export all > top | to File › Export… | Export all writes saved results to files |
-| `exportAllListWidget` | R0003   reflectivity   S# 6,7,8,9   R   v2   ... | Export all | to File › Export… | Export all writes saved results to files |
-| `exportAllSelectAllPushButton` | Select all | Export all > under the list | to File › Export… | Export all writes saved results to files |
-| `exportAllShownPushButton` | The one on show | Export all > under the list | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatRefCheckBox` | _ref.txt | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatRrfCheckBox` | _rrf.txt | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatOrtCheckBox` | .ort (ORSO) | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatCovCheckBox` | + covariance | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllFormatTxtCheckBox` | columns (.txt) | Export all > Formats | to File › Export… | Export all writes saved results to files |
-| `exportAllButtonBox` | Export \| Cancel | Export all > bottom | to File › Export… | Export all writes saved results to files |
+| `exportAllDialog` | Export all | File > Export all... | hosted | `expExportAction` — File › Export…, grown from Export all |
+| `exportAllFolderLabel` | Into <folder>/extracted_data | Export all > top | hosted | `expExportAction` — File › Export…'s Into line: extracted_data beside the SPEC file |
+| `exportAllListWidget` | R0003   reflectivity   S# 6,7,8,9   R   v2   ... | Export all | hosted | `expExportAction` — File › Export…'s tree lists the saved results under their experiments |
+| `exportAllSelectAllPushButton` | Select all | Export all > under the list | hosted | `expExportAction` — ticking an experiment in File › Export…'s tree ticks all its items |
+| `exportAllShownPushButton` | The one on show | Export all > under the list | hosted | `expExportAction` — File › Export… starts with the run on show of the experiment on show ticked |
+| `exportAllFormatRefCheckBox` | _ref.txt | Export all > Formats | hosted | `expExportAction` — File › Export…'s _ref.txt tick |
+| `exportAllFormatRrfCheckBox` | _rrf.txt | Export all > Formats | hosted | `expExportAction` — File › Export…'s _rrf.txt tick |
+| `exportAllFormatOrtCheckBox` | .ort (ORSO) | Export all > Formats | hosted | `expExportAction` — File › Export…'s .ort (ORSO) tick |
+| `exportAllFormatCovCheckBox` | + covariance | Export all > Formats | hosted | `expExportAction` — File › Export…'s + covariance tick |
+| `exportAllFormatTxtCheckBox` | columns (.txt) | Export all > Formats | hosted | `expExportAction` — File › Export…'s columns (.txt) tick |
+| `exportAllButtonBox` | Export \| Cancel | Export all > bottom | hosted | `expExportAction` — File › Export…'s Export and Close |
 | `prefMcaElementsCheckBox` | Per-element fits | Preferences > Fluorescence detector | hosted | `fluoElementsCheckBox` — Per element box of Fluorescence > Reduce & fit |
 | `mcaPresetComboBox` | Preset | Fit options (MCA), top | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPresetSavePushButton` | Save... | Fit options (MCA), under the preset | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
@@ -376,8 +373,8 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaPreset_background_scatter_rate_blur` | rate blur | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPresetDetectorComboBox` | Detector | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPreset_background_scatter_other_lines` | Other lines | Fit options (MCA) > Background (per-element fits) | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
-| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `fluoExafsLevelComboBox` — Monitor rule level of the EXAFS box |
-| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | gap | preferences — no Preferences in the layout yet |
+| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `fluoExafsLevelComboBox`, `expPreferencesAction` — Monitor rule level of the EXAFS box; File › Preferences…'s level, which every reduction of the layout takes |
+| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | hosted | `expPreferencesAction` — the monitor rule's tests and thresholds of File › Preferences…, which every reduction of the layout takes |
 
 ## dynamics
 
@@ -388,7 +385,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `dynamicsAxisComboBox` | clock (min) | Dynamics > top, after x | hosted | `dynamicsAxisComboBox` — the time or dose axis box of GID Dynamics & burn |
 | `dynamicsShapeComboBox` | Gaussian | Dynamics > top, after Peak | hosted | `dynamicsShapeComboBox` — the peak shape box of GID Dynamics & burn |
 | `dynamicsAllCutsCheckBox` | All cuts | Dynamics > top | hosted | `dynamicsAllCutsCheckBox` — the all-cuts tick of GID Dynamics & burn |
-| `dynamicsExportPushButton` | Export | Dynamics > top | to File › Export… | writes the run as _dynamics.txt |
+| `dynamicsExportPushButton` | Export | Dynamics > top | hosted | `expExportAction` — File › Export… writes GID Dynamics' run on show (_dynamics.txt); the layout runs no MCA Dynamics run |
 | `dynamicsSaveWorkbookPushButton` | Save | Dynamics > top, after Export | hosted | `gidDynamicsPage` — GID Dynamics saves each run into the workbook by itself |
 | `dynamicsInfoLabel` | 5 GID steps (30 frames), 4 MCA steps (16 spectra); 2 peaks; line 6.405 keV | Dynamics > top, right | hosted | `dynamicsInfoLabel` — the info line of GID Dynamics & burn |
 | `dynamicsCutsPlotWidget` |  | Dynamics > left | hosted | `dynamicsCutsPlotWidget` — the cuts plot of GID Dynamics & burn |
@@ -413,7 +410,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
-| `specFileLabel` | SpecFile: <name> | Left panel | gap | badges — the open file name only shows in a passing status message |
+| `specFileLabel` | SpecFile: <name> | Left panel | hosted | `expSpecFileLabel` — the open file's name at the status bar's right |
 | `speUpSpeFilePushButton` | Update Specfile | Left panel | hosted | `expReloadAction` — File > Reload reads the new scans |
 | `liveCheckBox` | Live | Left panel | gap | live — the layout does not watch the file for new scans; Reload only |
 | `scansLineEdit` | Scans: | Left panel | hosted | `expScanListWidget` — the Data dock's scan list, the one selector (the owner, 2026-12-23: "Dock only, wider"): scans are chosen there, not typed |
@@ -444,7 +441,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaSpectraHomePushButton` | Home | MCA > Spectra (the panel's bar) | hosted | `fluoRawSpectraHomePushButton` — Home button of the Raw data spectra bar |
 | `mcaSpectraBackPushButton` | Back | MCA > Spectra (the panel's bar) | hosted | `fluoRawSpectraBackPushButton` — Back button of the Raw data spectra bar |
 | `mcaSpectraShowAllPushButton` | Show all | MCA > Spectra (the panel's bar) | hosted | `fluoRawSpectraShowAllPushButton` — Show all button of the Raw data spectra bar |
-| `mcaSpectraSaveImagePushButton` | Save image… | MCA > Spectra (the panel's bar) | to File › Export… | writes the plot to an image file |
+| `mcaSpectraSaveImagePushButton` | Save image… | MCA > Spectra (the panel's bar) | to File › Export… | File › Export… writes matplotlib figures only: the spectra panel (pyqtgraph, Fluorescence › Raw data) has no image write-out |
 | `mcaCalibCheckBox` | Calib= | MCA > right | gap | mca-input — no choice of file or typed energy calibration in the layout |
 | `mcaCalibConLineEdit` | 0 | MCA > right | gap | mca-input — no typed calibration terms in the layout |
 | `mcaCalibLinLineEdit` | 1 | MCA > right | gap | mca-input — no typed calibration terms in the layout |
@@ -458,7 +455,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaLegendCheckBox` | Legend | MCA > right | gap | plot-options — legend on or off is not offered |
 | `mcaLegendLocComboBox` |  | MCA > right | gap | plot-options — legend position is not offered |
 | `mcaLinesComboBox` | No lines | MCA > right, after the legend's place | hosted | `fluoRawElementComboBox` — Lines of: marks an element's lines and the scatter on Raw data |
-| `mcaExportPushButton` | Export Spectrum | MCA > right | to File › Export… | writes each normalised spectrum to text files |
+| `mcaExportPushButton` | Export Spectrum | MCA > right | to File › Export… | File › Export… has no write-out of the normalised spectra |
 | `mcaSpectraSaveWorkbookPushButton` | Save | MCA > right, beside Export Spectrum | hosted | `fluoSavePushButton` — Save of Reduce & fit puts the result in the workbook |
 | `mcaFitPushButton` | Fit | MCA > right | gap | peak-fit — no legacy peak fit panel on one spectrum |
 | `mcaFitAllPushButton` | Fit All | MCA > right | gap | peak-fit — no legacy peak fit panel for every spectrum |
@@ -470,7 +467,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `mcaXAxisComboBox` | X-axis | MCA > right | hosted | `fluoXComboBox` — x of Reduce & fit: Frame, Qz or Energy |
 | `mcaDelPushButton` | Delete | MCA > right | gap | mca-integral — no editable list of integral rows |
 | `mcaMergePushButton` | Merge | MCA > right | gap | mca-integral — no merge of close points |
-| `mcaExportIntPushButton` | Export Integral | MCA > right | to File › Export… | writes the integral as a text file |
+| `mcaExportIntPushButton` | Export Integral | MCA > right | to File › Export… | the MCA integral rows (gap mca-integral) have no write-out in File › Export… |
 | `mcaSaveWorkbookPushButton` | Save | MCA > right | hosted | `fluoSavePushButton` — Save of Reduce & fit puts the integral and fits in the workbook |
 | `mcaDataListWidget` |  | MCA > right | gap | mca-integral — no table of the integral rows (x, intensity, error) |
 | `mcaIntPlotMplWidget` |  | MCA > bottom | hosted | `fluorescence/reduce:canI` — the I against x plot of Reduce & fit |
@@ -501,67 +498,67 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 |---|---|---|---|---|
 | `menuFile` | File | Menu bar | hosted | `expOpenAction` — the layout has its own File menu |
 | `actionOpen_Spec_File` | Open Spec File | Menu bar > File | hosted | `expOpenAction` — File > Open SPEC file |
-| `actionExportAll` | Export all... | Menu bar > File | to File › Export… | writes every saved result to files |
-| `actionPreferences` | Preferences... | Menu bar > File | gap | preferences — no Preferences in the layout yet |
+| `actionExportAll` | Export all... | Menu bar > File | hosted | `expExportAction` — File › Export… lists the saved results and writes them in the formats ticked |
+| `actionPreferences` | Preferences... | Menu bar > File | hosted | `expPreferencesAction` — File › Preferences… of the layout |
 | `actionQuit` | Quit | Menu bar > File | hosted | `ExperimentLayoutWindow` — File > Close closes the layout window |
 | `menuCalculations` | Calculations | Menu bar | hosted | `alignG_l2Button`, `alignG_l3Button`, `alignAbsorberButton` — the three calculations are buttons of Alignment > Reduce & fit |
 | `actionG_l2` | g_l2 | Menu bar > Calculations | hosted | `alignG_l2Button` — g_l2 button of Alignment > Reduce & fit |
 | `actionG_l3` | g_l3 | Menu bar > Calculations | hosted | `alignG_l3Button` — g_l3 button of Alignment > Reduce & fit |
 | `actionAbs_ratio` | abs ratio | Menu bar > Calculations | hosted | `alignAbsorberButton` — Absorber ratio button of Alignment > Reduce & fit |
-| `menuTools` | Tools | Menu bar | gap | tools — the Tools menu only holds Compress frames |
-| `actionToolsWindow` | All tools… | Menu bar > Tools | gap | tools — no Tools catalogue |
+| `menuTools` | Tools | Menu bar | hosted | `expToolsMenu` — the layout's Tools menu: the catalogue, Studies and Compress frames |
+| `actionToolsWindow` | All tools… | Menu bar > Tools | hosted | `actionToolsWindow` — Tools › All tools… of the layout |
 | `menuHelp` | Help | Menu bar | hosted | `expHelpMenu` — the layout has its own Help menu |
-| `actionDocumentation` | Documentation | Menu bar > Help | gap | help — Help holds only the Addendum, no Documentation |
-| `actionAbout` | About | Menu bar > Help | gap | help — no About |
+| `actionDocumentation` | Documentation | Menu bar > Help | hosted | `expDocumentationAction` — Help › Documentation of the layout |
+| `actionAbout` | About | Menu bar > Help | hosted | `expAboutAction` — Help › About of the layout |
 | `menuView` | View | Menu bar | hosted | `expViewMenu` — the layout has its own View menu |
-| `messageDock_toggleViewAction` | Messages | Menu bar > View | gap | panes — no Messages pane to show |
-| `scriptDock_toggleViewAction` | Script | Menu bar > View | gap | panes — no Script pane to show |
-| `errorDock_toggleViewAction` | Errors | Menu bar > View | gap | panes — no Errors pane to show |
+| `messageDock_toggleViewAction` | Messages | Menu bar > View | hosted | `expPaneAction_messages` — View > Messages of the layout |
+| `scriptDock_toggleViewAction` | Script | Menu bar > View | hosted | `expPaneAction_script` — View > Script of the layout |
+| `errorDock_toggleViewAction` | Errors | Menu bar > View | hosted | `expPaneAction_errors` — View > Errors of the layout (the pane holds no settings yet) |
 | `actionGiveUpWriteAccess` | Give up the workbook's write access | Menu bar > File | gap | write-access — no giving up of the workbook write access |
 | `actionAskWriteAccess` | Ask for the workbook's write access | Menu bar > File; the yellow light's right-click menu | gap | write-access — no asking for the workbook write access |
 | `actionFitResiduals` | Residuals above fits | Menu bar > View | gap | plot-options — no switch for residual panels above fits |
-| `actionExperimentLayouts` | Experiment layouts (prototype)... | Menu bar > View | old GUI only | opens the layout from the old window |
+| `actionExperimentLayouts` | Switch to the Experiment layout | Menu bar > View | old GUI only | switches from the old GUI to the layout, the default window since the flip; the layout's View › Switch to the old GUI goes back |
 
 ## panes
 
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
 | `PlotWidget` | SpecPlot \| Pilatus \| Reflectivity \| Line/Area Cuts \| MCA \| Plot \| 2D_Plot \| Compare \| Timeline | Main window (right of the left panel) | old GUI only | the old window's own tab bar; the layout has its own main tabs |
-| `messageDock` | Messages | Bottom dock (tabbed with Script and Errors) | gap | panes — no Messages pane |
-| `messageDotLabel` |  | Status bar, left of the badges | gap | panes — no red dot for new warnings |
-| `lastMessageLabel` | (the latest warning) | Status bar, left of the badges | gap | panes — no latest-warning line in the status bar |
-| `messagesToolButton` | Messages ▴ | Status bar, left of the badges | gap | panes — no Messages button in the status bar |
+| `messageDock` | Messages | Bottom dock (tabbed with Script and Errors) | hosted | `expPanesDock`, `expPane_messages` — the Messages pane of the bottom dock |
+| `messageDotLabel` |  | Status bar, left of the badges | hosted | `expMessageDotLabel` — the red dot of the layout's status bar |
+| `lastMessageLabel` | (the latest warning) | Status bar, left of the badges | hosted | `expLastMessageLabel` — the latest warning in the layout's status bar |
+| `messagesToolButton` | Messages ▴ | Status bar, left of the badges | hosted | `expMessagesToolButton` — the Messages button of the layout's status bar |
 | `statusProgressCancelButton` | Cancel | Status bar, right of the progress bar, left of the Messages button | hosted | `gidReduceStopPushButton`, `gixosReduceStopPushButton`, `gisaxsReduceStopPushButton`, `fluoFitPushButton` — Stop buttons of the reduce pages end a running task |
-| `messageView` |  | Messages pane | gap | panes — no Messages pane |
-| `scriptDock` | Script | Bottom dock (tabbed with Messages and Errors) | gap | panes — no Script pane |
-| `scriptView` |  | Script pane | gap | panes — no Script pane |
-| `errorDock` | Errors | Bottom dock (tabbed with Messages and Script) | gap | panes — no Errors pane |
-| `errorModeComboBox` | Error model | Errors pane | hosted | `reflErrorsComboBox` — Errors combo of Reflectivity > Reduce & fit |
-| `countingScaleLineEdit` | Counting scale | Errors pane | gap | panes — no counting scale setting (Errors pane) |
-| `excessFractionLineEdit` | Excess fraction (%) | Errors pane | gap | panes — no excess fraction setting (Errors pane) |
-| `monitorKindComboBox` | Monitor model | Errors pane | gap | panes — no monitor model setting (Errors pane) |
-| `errorModel_sigma` | Monitor sigma (%) | Errors pane | gap | panes — no monitor sigma setting (Errors pane) |
-| `errorModel_sigma_scan` | Scan scatter (%) | Errors pane | gap | panes — no scan scatter setting (Errors pane) |
-| `errorModel_width` | t width | Errors pane | gap | panes — no t width setting (Errors pane) |
-| `errorModel_nu` | t nu | Errors pane | gap | panes — no t nu setting (Errors pane) |
-| `errorModel_f` | Floor f | Errors pane | gap | panes — no floor setting (Errors pane) |
-| `errorModel_sigma_dark` | Dark sigma | Errors pane | gap | panes — no dark sigma setting (Errors pane) |
-| `errorModel_g` | Quanta per count g | Errors pane | gap | panes — no quanta per count setting (Errors pane) |
-| `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | gap | panes — no description of the error model in the Errors pane |
-| `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | gap | badges — no error model badge |
-| `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | gap | badges — no normalisation badge |
-| `normMenu` |  | Status bar, from the norm badge | gap | badges — no normalisation badge menu |
-| `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | gap | badges — no normalisation badge menu |
-| `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | gap | badges — no normalisation badge menu |
-| `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | gap | badges — no normalisation badge menu |
-| `normSpecAction` | Normalize | Norm badge menu > SpecPlot | gap | badges — no normalisation badge menu |
-| `normPerSecondAction` | per s | Norm badge menu > SpecPlot | gap | badges — no normalisation badge menu |
-| `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | gap | badges — no patch method badge |
+| `messageView` |  | Messages pane | hosted | `expPaneView_messages` — the Messages pane's text |
+| `scriptDock` | Script | Bottom dock (tabbed with Messages and Errors) | hosted | `expPane_script` — the Script pane of the bottom dock |
+| `scriptView` |  | Script pane | hosted | `expPaneView_script` — the Script pane's text: the recipe of the result on show |
+| `errorDock` | Errors | Bottom dock (tabbed with Messages and Script) | hosted | `expPaneView_errors` — the Errors pane at the bottom: the experiment on show's model |
+| `errorModeComboBox` | Error model | Errors pane | hosted | `expErrorsModelComboBox`, `reflErrorsComboBox` — Model of the Errors pane, each experiment's own (also Reflectivity > Reduce & fit) |
+| `countingScaleLineEdit` | Counting scale | Errors pane | hosted | `expErrorsCountingScale` — Counting scale of the Errors pane |
+| `excessFractionLineEdit` | Excess fraction (%) | Errors pane | hosted | `expErrorsExcessFraction` — Excess X of the Errors pane |
+| `monitorKindComboBox` | Monitor model | Errors pane | hosted | `expErrorsMonitorKind` — the monitor's model, one for every experiment |
+| `errorModel_sigma` | Monitor sigma (%) | Errors pane | hosted | `expErrorsMonitor_sigma` — the monitor's sigma, every experiment's |
+| `errorModel_sigma_scan` | Scan scatter (%) | Errors pane | hosted | `expErrorsMonitor_sigma_scan` — the monitor's scan scatter, shared |
+| `errorModel_width` | t width | Errors pane | hosted | `expErrorsMonitor_width` — the monitor's width, every experiment's |
+| `errorModel_nu` | t nu | Errors pane | hosted | `expErrorsMonitor_nu` — the monitor's nu, every experiment's |
+| `errorModel_f` | Floor f | Errors pane | hosted | `expErrorsMonitor_f` — the monitor's f, every experiment's |
+| `errorModel_sigma_dark` | Dark sigma | Errors pane | hosted | `expErrorsMonitor_sigma_dark` — the monitor's dark sigma, shared |
+| `errorModel_g` | Quanta per count g | Errors pane | hosted | `expErrorsMonitor_g` — the monitor's g, every experiment's |
+| `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | hosted | `expErrorsDescribe` — the model in words, under the Errors pane |
+| `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | hosted | `expBadgeBar` — the page's error model badge, and the shared monitor's on every page; a click opens the Errors pane |
+| `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | hosted | `expBadgeBar` — the norm badge, a core badge on every experiment's page |
+| `normMenu` |  | Status bar, from the norm badge | gap | normalisation — the norm badge names the normalisation; the layout has no menu to set it |
+| `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's monitor row only; the other recipes fix Monc |
+| `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's per-photon tick only; the other recipes fix Monc |
+| `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's gain tick only; the other recipes fix the gain |
+| `normSpecAction` | Normalize | Norm badge menu > SpecPlot | hosted | `alignMonitorComboBox` — the monitor choice of Alignment divides y by a monitor |
+| `normPerSecondAction` | per s | Norm badge menu > SpecPlot | gap | scan-plot — no counts-per-second tick |
+| `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | hosted | `expBadgeBar` — Reflectivity's patch badge; a click shows its control |
 | `readOnlyLightLabel` | read-only | Status bar, right of the state badges | gap | write-access — no read-only light for the workbook |
 | `worksheetDock` | GID patching worksheet | Main window, right of the tab area, tabbed with the fit options | gap | patching — no GID patching worksheet |
 | `cutfitDock` | Peak fit options | Main window, right of the tab area, tabbed with the others | gap | peak-fit — no peak fit options dock |
 | `mcafitDock` | Fluorescence line fit options | Main window, right of the tab area, tabbed with the others | gap | mca-fit-options — no line fit options dock |
-| `statusBar` |  | Bottom of the window | gap | badges — the layout's status bar holds no state badges or live notices |
+| `statusBar` |  | Bottom of the window | hosted | `expBadgeBar`, `expMessagesToolButton` — the badges and Messages; live notices come with Live |
 
 ## pilatus
 
@@ -584,7 +581,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `pilRoiCuesLabel` | off centre 30 % · clipped 2 % | Pilatus > ROI close-up | hosted | `reflectivity/reduce:atlasWidget.roiCues` — the ROI checks line of the atlas close-up |
 | `pilHomePushButton` | Home | Pilatus (image toolbar) | gap | plot-options — no Home button on the frame views |
 | `pilFitAllPushButton` | Fit all | Pilatus (image toolbar) | gap | plot-options — no Fit all button on the frame views |
-| `pilSaveImagePushButton` | Save image… | Pilatus (image toolbar) | to File › Export… | saves the frames as an image file |
+| `pilSaveImagePushButton` | Save image… | Pilatus (image toolbar) | hosted | `expExportAction` — File › Export…'s Figures writes the figures of the page on show, a GID, GIXOS or GISAXS Raw page's frame among them (PNG, SVG, PDF) |
 | `pilAutoScalePushButton` | Auto scale | Pilatus, after the Max field (the colour scale's row) | gap | plot-options — no colour-scale limits to reset |
 | `pilFullScalePushButton` | Full scale | Pilatus, after Auto scale | gap | plot-options — no colour-scale limits to set to full range |
 | `pilLogIntCheckBox` | Log Int | Pilatus | hosted | `reflRawLogCheckBox`, `gidRawLogCheckBox`, `gisaxsRawLogCheckBox`, `gixosRawLogCheckBox` — the log tick of each Raw data page |
@@ -633,7 +630,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `plotRSPushButton` | Rescale | Plot | gap | plot-options — no Plot Scale (factor, offset) table |
 | `plotPFPushButton` | Peak Fit | Plot | gap | peak-fit — no legacy Peak Fit panel |
 | `graPushButton` | Gradient | Plot | gap | files — no derivative plot of text files |
-| `savegraPushButton` | Export Gradient | Plot | to File › Export… | writes the derivative as a text file |
+| `savegraPushButton` | Export Gradient | Plot | to File › Export… | File › Export… has no write-out of a derivative |
 | `plotSaveWorkbookPushButton` | Save | Plot, right of Export Gradient | gap | files — no Save of plotted text files into the workbook |
 | `plotLogXCheckBox` | LogX | Plot | gap | plot-options — no log-x tick |
 | `plotLogYCheckBox` | LogY | Plot | gap | plot-options — no log-y tick |
@@ -703,10 +700,10 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `refNormRefListWidget` | Norm Ref | Reflectivity > bottom > Norm Ref | gap | roi-manual — no list of the normalised curve points |
 | `refRefDataPlotwidget` |  | Reflectivity > bottom | hosted | `reflAtlasCanvas` — the atlas draws R or R/RF against Qz |
 | `refProvenanceLabel` | joint patch · legacy errors · calibrated foils · scans 6, 7, 8, 9 · 2 points dropped · saved v3 | Reflectivity > under the result plot | hosted | `reflProvenanceLabel` — the provenance line under the atlas |
-| `refExportPushButton` | Export | Reflectivity > bottom | to File › Export… | writes _ref.txt and _rrf.txt |
-| `refCovarianceCheckBox` | + covariance | Reflectivity > bottom, after Save | to File › Export… | a tick of what the export writes (covariance files) |
-| `refOrsoCheckBox` | + ORSO | Reflectivity > bottom, after + covariance | to File › Export… | a tick of what the export writes (ORSO file) |
-| `refLegacyCheckBox` | + legacy | Reflectivity > bottom, after + ORSO | to File › Export… | a tick of what the export writes (legacy files) |
+| `refExportPushButton` | Export | Reflectivity > bottom | hosted | `expExportAction` — File › Export… writes Reflectivity's run on show (_ref.txt, _rrf.txt, the covariance) and its saved results |
+| `refCovarianceCheckBox` | + covariance | Reflectivity > bottom, after Save | hosted | `expExportAction` — File › Export…'s + covariance tick; a run on show always gets its sidecars |
+| `refOrsoCheckBox` | + ORSO | Reflectivity > bottom, after + covariance | hosted | `expExportAction` — File › Export…'s .ort (ORSO) tick, for saved reflectivities |
+| `refLegacyCheckBox` | + legacy | Reflectivity > bottom, after + ORSO | to File › Export… | File › Export… writes no legacy-method files (_ref_legacy.txt, _rrf_legacy.txt) |
 | `refSaveWorkbookPushButton` | Save | Reflectivity > bottom | hosted | `reflSavePushButton` — Save into the workbook on Reduce & fit |
 | `refQcLineEdit` | Qc: | Reflectivity > bottom | hosted | `reflQcSpinBox` — the Qc box of Reduce & fit |
 | `refQoffLineEdit` | Qoff: | Reflectivity > bottom | hosted | `reflQoffSpinBox` — the Qoff box of Reduce & fit |
@@ -741,7 +738,7 @@ Write-out buttons still on layout pages, until File › Export… is built: `ali
 | `spLegendCheckBox` | Legend | SpecPlot | gap | plot-options — no legend tick |
 | `spPointLabelsCheckBox` | Point # | SpecPlot | gap | scan-plot — no point number labels |
 | `spLegendLocComboBox` |  | SpecPlot | gap | plot-options — no legend position |
-| `spExportPushButton` | Export | SpecPlot | to File › Export… | writes one text file per scan |
+| `spExportPushButton` | Export | SpecPlot | to File › Export… | one text file per raw scan: the layout has no scan export |
 | `specSaveWorkbookPushButton` | Save | SpecPlot | gap | scan-plot — no Save of the plotted scan curves into the workbook from Raw data |
 
 ## timeline

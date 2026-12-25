@@ -171,6 +171,9 @@ DEFAULTS = {
     # Experiment layout: the Data dock shows the series routed by experiment instead of the old GUI's scan list (the
     # owner, 2026-12-23: the old sequential list is preferred for now, the series selector an option beside it)
     'expgui_series_selector': False,
+    # the window a start opens (the flip, the owner 2026-12-23; 2026-12-24): 'layout', the Experiment layout, or
+    # 'old', the old GUI; any other value is 'layout' (LSS_Reader.start_window; --old-gui overrides it once)
+    'start_window': 'layout',
 }
 
 # Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.
@@ -188,6 +191,9 @@ OPTIONAL = {
     # the user's own MCA fit presets: name -> full preset dict (lss_core.mcapresets.save_user), absent until one is
     # saved (#636)
     'mca_presets': dict,
+    # the Experiment layout's monitor model, one for every experiment (the owner, 2026-12-23, mockup e2): the kind and
+    # the fields it uses (expgui.errors.monitor_value); absent, lss_core.errors.MonitorModel()
+    'exp_monitor_model': dict,
     # the burn test's scatter against counting (#716; mainwindow.plotBurnScatter): the quantity the Trends tab's lower
     # panel shows, absent until chosen under "Scatter of" (then the intensity, or the burn's first quantity)
     'burn_scatter_quantity': str,

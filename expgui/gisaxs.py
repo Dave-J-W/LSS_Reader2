@@ -1,10 +1,10 @@
 """The experiment layout's GISAXS experiment, functional (#399, part 5; the owner, 2026-12-10: every experiment of the
 layout functional, GISAXS fifth). Its pages share one model (``GISAXSModel``) whose every number is an lss_core call
 made in a worker thread (expgui/base.py's Worker). This module holds the model, the Background box, the
-Raw data page and Reduce & fit (the q map, the qy and qz cuts with their bands typed or dragged, the Geometry, Save,
-Export and the card of what waits for a method), and Dynamics (the band's intensity and position per frame
-against time), and Compare (the saved cuts overlaid, qy and qz cuts on axes of their own, with a ratio to the first
-ticked of each direction).
+Raw data page and Reduce & fit (the q map, the qy and qz cuts with their bands typed or dragged, the Geometry, Save
+and the card of what waits for a method; File › Export… writes the files), and Dynamics (the band's intensity and
+position per frame against time), and Compare (the saved cuts overlaid, qy and qz cuts on axes of their own, with a
+ratio to the first ticked of each direction).
 
 - Scans: the GISAXS series the identification found (lss_core.series kind 'gisaxs') are routed here; series and
   scans are chosen in the window's Data dock, the one selector (the owner, 2026-12-23: "Dock only, wider"). The
@@ -26,10 +26,11 @@ import re
 
 import numpy as np
 from PyQt5.QtCore import Qt, QTimer, pyqtSlot
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                              QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui.errors import errors_kw
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -58,7 +59,7 @@ def map_kwargs(exp, st):
     dist = st.get('distance')
     return dict(raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
                 db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
-                background=background_points(exp, st.get('background')))
+                background=background_points(exp, st.get('background')), **errors_kw(st))
 
 
 def parse_distance(text):
@@ -223,8 +224,9 @@ class GISAXSModel(ExperimentModel):
         return out
 
     def export_stem(self):
-        """The stem Export offers: '<SPEC name>_S<scans>' in the output folder (never beside the data, nor in the
-        working directory): ``out_dir``, else the layout's own folder for the file (base.default_out_dir).
+        """The stem the page's Export… offered before it moved to File › Export… (#795), kept for scripts:
+        '<SPEC name>_S<scans>' in the output folder (never beside the data, nor in the working directory): ``out_dir``,
+        else the layout's own folder for the file (base.default_out_dir).
         ValueError, with a sentence, with no file open."""
         if not self.spec:
             raise ValueError('open a SPEC file first: there is no output folder')
@@ -716,12 +718,14 @@ WAITING_SHORT = 'What the GISAXS feature request asks for and no method has been
 EXPORT_ENDINGS = ('_gisaxs.txt', '_sumcut.txt', '_cut.txt')
 
 
-class ReducePage(QWidget):
+class ReducePage(base.ExportsOnShow, QWidget):
     """GISAXS › Reduce & fit: the q map (Experiment.gisaxs) on a log colour scale with the two bands drawn, the qy cut
     (a Qz band, summed along Qxy) and the qz cut (a Qxy band, summed along Qz), each band typed in a field or dragged
-    on the map (the same setting), the Geometry the map is made with, Reduce and Stop, Save and Export, and a card
-    naming what waits for a method (F104). Saved by itself once per series, settings and file. Nothing is computed
-    here: the map and the cuts are the model's job (``gisaxs_job``)."""
+    on the map (the same setting), the Geometry the map is made with, Reduce and Stop, Save, and a card naming what
+    waits for a method (F104). Saved by itself once per series, settings and file. Nothing is computed here: the map
+    and the cuts are the model's job (``gisaxs_job``). File › Export… writes the result on show (``export_to``)."""
+
+    EXPORT_WHAT = 'the GISAXS map and cuts'
 
     def __init__(self, model):
         super().__init__()
@@ -812,12 +816,7 @@ class ReducePage(QWidget):
         self.saveButton.setObjectName('gisaxsReduceSavePushButton')
         addendumtip.tip(self.saveButton, 'Save the map and each cut into the workbook as your own copy.',
                         'exp.gisaxs.save')
-        self.exportButton = QPushButton('Export…')
-        self.exportButton.setObjectName('gisaxsReduceExportPushButton')
-        addendumtip.tip(self.exportButton, 'Write the map and each cut as text files, in the output folder.',
-                        'exp.gisaxs.export')
         f.addRow(self.saveButton)
-        f.addRow(self.exportButton)
         lv.addWidget(box)
         self.provenance = QLabel('')
         self.provenance.setObjectName('gisaxsReduceProvenanceLabel')
@@ -867,7 +866,6 @@ class ReducePage(QWidget):
         self.reduceButton.clicked.connect(model.reduce)
         self.stopButton.clicked.connect(model.stop_clicked)
         self.saveButton.clicked.connect(self.save)
-        self.exportButton.clicked.connect(self.export)
         self._dbl = self.canQ.mpl_connect('button_press_event', self.map_double_clicked)
         model.reduced.connect(self.show_result)
         model.busy.connect(self.show_state)
@@ -1042,33 +1040,12 @@ class ReducePage(QWidget):
         self.band_msg[self.target] = ''
         self.model.change(**{BAND_KEY[self.target]: None})
 
-    # ---- Save and Export
+    # ---- Save, and File › Export… (base.ExportsOnShow; the page's Export… moved there, #795)
     def save(self):
         try:
             self.model.save(auto=False)
         except Exception as e:                     # noqa: BLE001 (said)
             self.status.setText('Not saved: %s' % e)
-
-    def export(self):
-        try:
-            start = self.model.export_stem()
-        except ValueError as e:
-            self.status.setText('Not exported: %s' % e)
-            return
-        stem = QFileDialog.getSaveFileName(self, 'Export the map and the cuts (a stem)', start)[0]
-        if stem:
-            self.export_to(stem)
-
-    def export_to(self, stem):
-        try:
-            os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
-            paths = self.model.export(stem)
-        except Exception as e:                     # noqa: BLE001 (said)
-            self.status.setText('Not exported: %s' % e)
-            return []
-        self.status.setText('Exported %d file%s: %s' % (len(paths), '' if len(paths) == 1 else 's',
-                                                        ', '.join(os.path.basename(p) for p in paths)))
-        return paths
 
     # ---- the state and the drawing
     def show_provenance(self, *_a):
@@ -1084,7 +1061,6 @@ class ReducePage(QWidget):
         self.stopButton.setEnabled(bool(m.running) and not m.stopping())
         self.reduceButton.setEnabled(m.exp is not None and bool(m.scans))
         self.saveButton.setEnabled(r is not None)
-        self.exportButton.setEnabled(r is not None)
         self.show_provenance()
         if r is None:
             self.draw_map()
