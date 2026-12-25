@@ -184,8 +184,9 @@ at all. It may also be another element's line, or the scatter peak: when another
 the line found as the energy asked for does, and the sum shows that element by another of its lines (the
 height the line table gives it, against a flat background), the line found is that element's. Mn Kβ then
 does not pass as Fe Kα or Dy Lα, nor Fe Kβ as Er Lα, and the fallback below fits that element's lines in the
-Range beside the line asked for, so the element asked for reads only what is there. This happens near the
-detection limit, or when the element is absent. Fit lines then still gives a number for every spectrum:
+Range beside the line asked for, so the element asked for reads only what is there. It keeps them only where
+they fit the sum better by its BIC (the χ² plus a cost for each line); otherwise it fits the line asked for
+alone, and its note says why. This happens near the detection limit, or when the element is absent. Fit lines then still gives a number for every spectrum:
 
 - **The fallback.** Each spectrum is fitted with the line at the detector's width, centred at the energy
   asked for, over the whole Range. The area can be negative; its error is honest when "Detector noise" is

@@ -3432,14 +3432,20 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   the line that showed the element, at the detector's width, its area free. The element asked for then reads what is
   there: near zero, with its error, where it is absent (on synthetic spectra a Gd spectrum's Cr box read Cr at +8
   sigma with the refusal alone, now within 1 sigma of zero), and found where it is there too. The note lists the lines
-  fitted.
+  fitted. They stay only where they lower the sum's BIC (chi2 + k ln n on the same channels) against the same
+  fallback without them; elsewhere the fallback is the refusal alone and the note says so (card s127 (7): on 4 of
+  the 5 census lines where they raised it, the box lay between two of that element's strong lines and the background
+  bent below zero between them).
 - How: `fluorescence.other_element_match` (the words: `other_element_line`), `band_net`, `band_centroid`,
-  `other_lines_options` and `other_lines_words`, called by `elements._line_test` after `credible_line`; `OTHER_PART`,
-  `OTHER_APART`, `OTHER_REL`, `OTHER_SIGMA`, `OTHER_RATIO`, `OTHER_SCATTER`, `OTHER_FIT`, `OTHER_SHIFT`, `OTHER_SHARE`.
+  `other_lines_options`, `other_lines_words`, `sum_bic`, `other_lines_kept` and `plain_fallback`, called by
+  `elements._line_test` after `credible_line`; `OTHER_PART`, `OTHER_APART`, `OTHER_REL`, `OTHER_SIGMA`, `OTHER_RATIO`,
+  `OTHER_SCATTER`, `OTHER_FIT`, `OTHER_SHIFT`, `OTHER_SHARE`, `OTHER_BIC`.
   `tests/test_line_test_other_element.py` (synthetic spectra; a series without a beam energy refuses nothing).
 - Caveat: a near line alone is not enough, since a Dy sample with no Mn would lose its line to Mn Kbeta half the
   time; the evidence test decides. Two families whose lines coincide can still name the wrong one in the note (the
   refusal is the same). A wide hump nearer the line asked for than any other element's line still passes. Lines just
   outside the Range are not fitted, so a strong one's flank still adds a little (Fe beside Eu: Eu Lalpha just below
   the Fe Range). Where the element asked for is the stronger, the line test passes and nothing of the other element is
-  fitted: the line found is the two together, as before.
+  fitted: the line found is the two together, as before. Where the element asked for is there too, the fallback
+  with the other element's lines finds it but can overstate it (synthetic: real Fe beside Eu found at 7.6 sigma
+  but 59 % high, 106 against 67; the refusal alone 171).
