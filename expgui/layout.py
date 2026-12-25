@@ -37,10 +37,15 @@ STAGES = [   # (id, name, what it is for)
 ]
 # A stage only some experiments have: experiment -> [(id, name, what it is for, the shared stage it goes before)].
 # Reflectivity's Patching (the owner, 2026-12-23, #882: "Proposed, patching first"): Reduce & fit's joins, split off.
+# GID's Map & cuts (classic) (#884, the owner, 2026-12-23: "a tab in gid just for the old style gid map and line cuts";
+# on mockups m884a-b, Map and Cuts sub-tabs, after Reduce & fit): the old GUI's own pages, borrowed (expgui/gidclassic).
+CLASSIC_TIP = ('The old GUI\'s own map and cuts, which select this series there too; GID › Reduce & fit shows the '
+               'same map from the layout\'s own patch.')
 EXTRA_STAGES = {
     'reflectivity': [('patching', 'Patching', 'Join the scans into one curve and check each join: the joins table, '
                                               'their factors against the foils, a join\'s close-up and its dialog',
                       'reduce')],
+    'gid': [('classic', 'Map & cuts (classic)', CLASSIC_TIP, 'dynamics')],
 }
 EXP_IDS = [e[0] for e in EXPERIMENTS]
 STAGE_IDS = [s[0] for s in STAGES]          # the stages every experiment has
@@ -200,6 +205,15 @@ CELLS = {
                  ('gid_cut', 'Qxy cut with its peak fits'),
                  ('gid_rod', 'Qz cut along a Bragg rod'),
                  ('gid_params', 'd-spacing and coherence length of each peak')]),
+    ('gid', 'classic'): dict(
+        groups=[_g('Input', ('The GID series on show, its scans and all their frames', 'Scan list, Select All')),
+                _g('Map', ('GID Patch, Worksheet…, Form Factor, the cut direction and range',
+                           'Pilatus tab; Experiment layout, GID › Map & cuts (classic), moved in whole')),
+                _g('Cuts', ('Line/Area cuts of the map, Fit peaks',
+                            'Line/Area Cuts tab; Experiment layout, GID › Map & cuts (classic), moved in whole')),
+                _g('Save', ('Save result', 'GID menu Save to workbook, the cuts\' Save'))],
+        figures=[('gid_map', 'The classic GID map'),
+                 ('gid_cut', 'Line/Area cuts')]),
     ('gid', 'dynamics'): dict(
         groups=[_g('Input', ('Burn scans; interleaved GID and MCA runs',
                              'Burn test window, Dynamics tab (F115); Experiment layout, GID › Dynamics (Series)')),
@@ -317,9 +331,10 @@ SESSION = dict(
 # today's main tabs -> where their functions go: (experiment or 'session', stage or '')
 FROM_TABS = {
     'SpecPlot': [('alignment', 'raw'), ('alignment', 'reduce')],
-    'Pilatus': [('reflectivity', 'raw'), ('gid', 'raw'), ('gixos', 'raw'), ('gisaxs', 'raw'), ('gisaxs', 'reduce')],
+    'Pilatus': [('reflectivity', 'raw'), ('gid', 'raw'), ('gixos', 'raw'), ('gisaxs', 'raw'), ('gisaxs', 'reduce'),
+                ('gid', 'classic')],
     'Reflectivity': [('reflectivity', 'reduce'), ('reflectivity', 'raw')],
-    'Line/Area Cuts': [('gid', 'reduce'), ('gixos', 'reduce'), ('gisaxs', 'reduce')],
+    'Line/Area Cuts': [('gid', 'reduce'), ('gixos', 'reduce'), ('gisaxs', 'reduce'), ('gid', 'classic')],
     'MCA': [('fluorescence', 'raw'), ('fluorescence', 'reduce')],
     'Plot': [('session', ''), ('reflectivity', 'compare')],
     '2D_Plot': [('session', '')],

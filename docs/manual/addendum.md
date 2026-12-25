@@ -2113,6 +2113,20 @@ The Qz band (lo:hi, 1/Å) summed into the Qxy cut. Empty: the whole map (the lay
 
 Save the map, the Qxy cut with its fits and the rod into the workbook in the output folder again, as your own copy (each result is saved by itself once per series and settings already), each with its recipe.
 
+<a id="exp.gid.classic-line-cut"></a>
+### Line cut (GID Map & cuts (classic))
+<!-- key: exp.gid.classic-line-cut; controls: gidClassicLineCutBox -->
+*Experiment layout › GID › Map & cuts (classic) › Map*
+
+The shared line-cut band on the old GUI's GID map (#679, the owner, 2026-12-23: every 2-D image has a band dragged on it and its range typed beside it, kept in step): drag it on the map or type its range, and the old range box beside Line/Area Cuts follows, "lo:hi" as it writes it; type in the old box, or choose a cut direction, and the band follows. It runs along the old cut direction: Q H Cut a band in Qz, Q V Cut a band in Qxy, with the map in Q axes; the pixel cuts have none. Line/Area Cuts makes the cut, as in the old GUI. Given back to the old GUI, the band leaves the map (the old GUI gets fixes only).
+
+<a id="exp.gid.classic-save"></a>
+### Save result (GID Map & cuts (classic))
+<!-- key: exp.gid.classic-save; controls: gidClassicSaveMapPushButton -->
+*Experiment layout › GID › Map & cuts (classic) › Map › Result*
+
+The old GUI's own Save to workbook of the GID map (its GID menu): the map with its settings and recipe, saved into the old GUI's workbook as a new version. On Cuts, Save result is the old cuts page's own Save. Write-outs to files go through File › Export…, which offers the classic map's files, the map as an image and the cuts once the old GUI has them.
+
 <a id="exp.gid.raw-frame"></a>
 ### The frame, fixed in 2θ
 <!-- key: exp.gid.raw-frame; controls: gidRawFrameCard -->
