@@ -50,6 +50,10 @@ ELEMENTS_OFF = 'per-element fits are off (Fit setup › Checks and output › Pe
 LIVE_NOT_YET = 'not fitted yet (%s)'     # #743: the Elements page while Fit lines runs, at a spectrum still to come
 
 
+NOTE_COLOUR = '#b91c1c'     # panel (a)'s note where the sum's model goes below zero (#762's follow-up)
+NOTE_RISE = 16.0            # points above the frame: over the title (its pad and its small type)
+
+
 def _empty(ax, text):
     ax.text(0.5, 0.5, text, transform=ax.transAxes, ha='center', va='center', color='0.4', wrap=True)
 
@@ -114,6 +118,11 @@ def _panel_sum(axes, st, k):
     ax.set_xlabel(st['xlabel'])
     ax.set_ylabel('Intensity (sum)')
     ax.set_title('(a) the sum, fit windows shaded', fontsize='small')
+    if st.get('sum_note'):              # #762's follow-up: the sum's model below zero (fitlines.check_fits): outside
+        #   the frame, a line above the title at its right end, where it covers no data, no marker's label and
+        #   not the title, which spans nearly the panel's width at the window's size; the sentence is in Messages
+        ax.annotate(st['sum_note'], (1.0, 1.0), xycoords='axes fraction', xytext=(0, NOTE_RISE),
+                    textcoords='offset points', ha='right', va='bottom', fontsize='x-small', color=NOTE_COLOUR)
     _legend(ax, 'lower left')
 
 

@@ -849,6 +849,7 @@ class Outcome:
     limits: object = None         # (limits, step) when there is one per row (#366), else None
     width_err: object = None      # ([error from the sum's width per row], step) (#420), else None
     fallback: str = ''            # #407
+    sum_dips: object = None       # where the sum's model goes below zero (fluorescence.sum_dips; #762's follow-up)
     command: str = ''
     tooltip: str = ''             # the recommender's choice and why ('' for the reader's fit)
     notices: list = dataclasses.field(default_factory=list)  # (text, level) after the fit
@@ -1023,6 +1024,8 @@ def outcome(plan, both, frames, pars, scans):
     out.width_err = (([float(v) for v in werr], float(step))
                      if werr is not None and len(werr) == len(out.rows) else None)
     out.fallback = both.get('fallback') or ''       # #407: flagged on its rows, in the header
+    out.sum_dips = both.get('sum_dips')             # #762's follow-up: said in the header, the Messages pane and
+    #                                                 the Fit check (the fallback's words say it too)
     pu = plan.pileup
     if pu is not None:      # #421: every intensity times its spectrum's pile-up factor, after the fit (lss_core.pileup)
         from . import pileup as pileup_mod
@@ -1070,6 +1073,10 @@ def outcome(plan, both, frames, pars, scans):
         out.command += ', ' + fluorescence.recommended_command(both)
     if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
         out.command += ', fallback: ' + both['fallback']
+    dip_words = fluorescence.dip_words(out.sum_dips, bool((both.get('escape') or {}).get('used'))) \
+        if out.sum_dips else ''
+    if dip_words and dip_words not in out.command:     # a line that passed: the header says it (#762's follow-up)
+        out.command += ', ' + dip_words
     if plan.preset:         # #636: every fit names its preset, what differs from its built-in, and what waits
         out.command += ', ' + mcapresets.summary(plan.preset)
         edited = mcapresets.edits(plan.preset)
@@ -1098,6 +1105,8 @@ def outcome(plan, both, frames, pars, scans):
     esc_fit = both.get('escape')
     if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
         out.notices.append(('Fit lines, Si escape (%s): %s' % (both.get('escape_mode', ''), esc_fit['why']), 'info'))
+    if dip_words:                               # #762's follow-up: never an unreported negative model
+        out.notices.append(('Fit lines: %s%s.' % (dip_words[0].upper(), dip_words[1:]), 'warning'))
     if out.limits and both.get('fallback'):     # #407: never refuse
         n_lim = sum(1 for v in out.limits[0] if v['limit'])
         out.notices.append((
@@ -1676,7 +1685,7 @@ def check_base(spectra, frames, qz, scans, k=1000.0, beam_kev=None, qc=None, str
     return st
 
 
-def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None, target=None):
+def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None, target=None, sum_dips=None):
     """The Fit check's state after Fit lines (``st``: check_base's, filled in and returned): the fits ``each`` and
     the line index ``j`` (none: says to run Fit lines), the fit window and the line marked, the result ``rows``
     ([frame, qz, energy, I, dI, I_xeray, dI_xeray]) with a side-band window sum beside them (check_x: against the
@@ -1684,11 +1693,14 @@ def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None, targ
     errors) or None; partner_areas) in windows of ±``half_kev``, and the view. ``target``: a pinned Target's family
     (#738 A2, the result's ``lines_fit['target']``): its partner, from the line table, in place of the one nearest the
     line fitted (``fluorescence.partner_line``); where its main line lies more than 0.15 keV from the line fitted,
-    ``st['partner_note']`` says so."""
+    ``st['partner_note']`` says so. ``sum_dips``: the result's ``Outcome.sum_dips``; where the sum's model goes
+    below zero, ``st['sum_note']`` is panel (a)'s short note on it (``fluorescence.dip_note``; #762's follow-up)."""
     from .fitcore import xrf_lines
     if not each or j is None:
         st['partner_why'] = 'run Fit lines (the reader\'s fit) for the ratio'
         return st
+    if sum_dips:
+        st['sum_note'] = fluorescence.dip_note(sum_dips)
     st['fits'] = each
     st['j'] = j                     # the line's index in each fit (the Fit check's extra panels, #738 Task 7b)
     main = each[0].peaks[j]
