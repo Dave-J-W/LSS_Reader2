@@ -276,6 +276,16 @@ class AtlasWidget(QWidget):
                                        'background.', 'ref.roi-closeup')
         self.roiImage.setMinimumSize(240, 160)
         self.roiImage.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.roiImage.fit_bar_axis()                # the colour bar's tick labels whole at the side's right edge
+        # the frame's title over the image as a label of its own: on the plot it set the panel's least width wider
+        # than the side, and the colour bar's labels were cut at the right edge
+        self.roiTitle = QLabel('')
+        self.roiTitle.setObjectName('reflAtlasRoiTitleLabel')
+        self.roiTitle.setWordWrap(True)
+        self.roiTitle.setAlignment(Qt.AlignHCenter)
+        self.roiTitle.setStyleSheet('color: %s;' % MUTED)
+        self.roiTitle.setToolTip('The frame on show: its scan, point and Qz')
+        v.addWidget(self.roiTitle)
         v.addWidget(self.roiImage, 3)
         from views.linecut import LineCut           # the owner's 2026-12-23 rule (#679): every 2-D image has one
         self.lineCut = LineCut.for_panel(self.roiImage, ('column', 'row'), ('px', 'px'), 'y', 'reflAtlasRoiCut', self)
@@ -313,7 +323,7 @@ class AtlasWidget(QWidget):
         # one title line on the image and no bar label (the units are said in the point's numbers): the second line
         # ran over the image
         self.roi = RoiPanel(self.roiImage, self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog,
-                            wide=False, units_on_panel=False)
+                            wide=False, units_on_panel=False, title_label=self.roiTitle)
         self.roi.numbers_key, self.roi.cues_key = 'exp.ref.roi-sums', 'exp.ref.roi-checks'
         self.roi.clear(NO_POINT)
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))

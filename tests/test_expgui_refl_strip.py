@@ -351,10 +351,70 @@ def test_the_points_frame_side_is_readable(page, qapp, recorder):
     assert w.roiTexts.horizontalScrollBarPolicy() == R.Qt.ScrollBarAlwaysOff and w.roiTexts.widgetResizable()
     assert w.pointLabel.objectName() == 'reflAtlasPointLabel' and w.pointLabel.toolTip()
     assert 'the frame in counts / Monc' in w.pointLabel.text()              # the units, off the image's title
+    # the title is a label of its own above the image (on the plot it set the panel's least width wider than the
+    # side, and the colour bar's labels were cut): one line, over the image, nothing on the plot
     tile = w.roiImage._tiles[0]
-    assert '<br>' not in tile.title and tile.title.startswith('S# ')
-    title = tile.plot.titleLabel.item.sceneBoundingRect()
-    assert not title.intersects(tile.vb.sceneBoundingRect()), (title, tile.vb.sceneBoundingRect())
+    assert tile.title == '' and w.roiTitle.text().startswith('S# ') and '<br>' not in w.roiTitle.text()
+    assert w.roiTitle.geometry().bottom() <= w.roiImage.geometry().top()
+    assert recorder.exceptions == []
+
+
+def _bar_labels(qapp, panel):
+    """(the colour bar axis's tick labels as drawn: [(text, scene rect)], the panel's visible scene rect, the
+    axis's scene rect), from the axis's own draw specs while the scene is rendered (twice, so that the axis has
+    grown to its labels)."""
+    from PyQt5.QtCore import QRectF
+    from PyQt5.QtGui import QImage, QPainter
+    glw, ax = panel.glw, panel._bar.axis
+    seen = []
+    draw = ax.drawPicture
+
+    def record(p, axis_spec, tick_specs, text_specs):
+        seen[:] = list(text_specs)
+        return draw(p, axis_spec, tick_specs, text_specs)
+    ax.drawPicture = record
+    try:
+        vis = glw.mapToScene(glw.viewport().rect()).boundingRect()
+        for _ in range(2):
+            ax.picture = None
+            img = QImage(glw.viewport().size(), QImage.Format_ARGB32)
+            p = QPainter(img)
+            glw.scene().render(p, QRectF(img.rect()), vis)
+            p.end()
+            for _ in range(10):
+                qapp.processEvents()
+            vis = glw.mapToScene(glw.viewport().rect()).boundingRect()
+    finally:
+        del ax.drawPicture
+    return [(text, ax.mapRectToScene(rect)) for rect, _f, text in seen], vis, ax.sceneBoundingRect()
+
+
+@needs_nx
+def test_the_colour_bars_tick_labels_are_whole(page, qapp, recorder):
+    """The frame's colour bar stands at the side's right edge: every tick label it draws lies inside the panel's
+    visible area and its own axis, at the page's font and at a larger one (16 pt, as a scaled screen's)."""
+    from PyQt5.QtWidgets import QApplication
+    w = page.atlasWidget
+    w.show_point(len(w.atlas.qz) // 2)
+    for _ in range(10):
+        qapp.processEvents()
+    font = QApplication.font()
+    try:
+        for size in (None, 16.0):
+            if size is not None:
+                big = QApplication.font()
+                big.setPointSizeF(size)
+                QApplication.setFont(big)
+                w.roi._scale = None
+                w.show_point(len(w.atlas.qz) // 2)
+                for _ in range(10):
+                    qapp.processEvents()
+            labels, vis, axis = _bar_labels(qapp, w.roiImage)
+            assert labels, 'no tick label drawn'
+            for text, r in labels:
+                assert vis.contains(r) and axis.contains(r), (size, text, r, vis, axis)
+    finally:
+        QApplication.setFont(font)
     assert recorder.exceptions == []
 
 
@@ -381,6 +441,17 @@ def test_the_roi_panel_keeps_its_units_on_the_old_tabs(page, qapp):
         if on:
             assert st['frames'][0]['title'] == '%s<br>%s' % (view['title'], view['units'])
             assert st['scale']['unit'] == view['units']
+            assert panel._bar.axis.fixedWidth == 45                     # pyqtgraph's bar width, as before
         else:
             assert st['frames'][0]['title'] == view['title'] and st['scale']['unit'] == ''
         panel.deleteLater()
+    panel, title = ImagePanel(), QLabel()                              # the atlas's: the title in a label of its own
+    panel.fit_bar_axis()
+    roi = RoiPanel(panel, FigureCanvasQTAgg(Figure()), QLabel(), QLabel(), QLabel(), log, units_on_panel=False,
+                   title_label=title)
+    roi.show(view)
+    assert panel.state()['frames'][0]['title'] == '' and title.text() == view['title']
+    assert panel._bar.axis.fixedWidth is None                          # the bar's axis fits its labels
+    roi.clear('gone')
+    assert title.text() == ''
+    panel.deleteLater()

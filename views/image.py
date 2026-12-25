@@ -187,6 +187,7 @@ class ImagePanel(QtWidgets.QWidget):
         lay.addWidget(self.glw)
         self._colorbar = bool(colorbar)
         self._bar = None
+        self._fit_bar = False           # fit_bar_axis: the bar's axis as wide as its labels (off: pyqtgraph's 45 px)
         self._bar_off = False           # clear hid the colour bar, and no frame has been set since
         self._band = None               # (lo, hi) in the band axis's units, or None
         self._band_axis = 'y'           # 'y': a horizontal band (lo, hi in y); 'x': a vertical one (in x)
@@ -242,6 +243,8 @@ class ImagePanel(QtWidgets.QWidget):
             self._bar.setSizePolicy(sp)
             self.glw.addItem(self._bar, row=1, col=cols, rowspan=rows)
             self._bar.setVisible(not self._bar_off)  # still hidden after a clear, until a frame comes
+            if self._fit_bar:
+                self._bar.axis.setWidth(None)
         self._cols = cols
         for t in self._tiles:
             for item in (t.band, t.band_x):
@@ -287,6 +290,14 @@ class ImagePanel(QtWidgets.QWidget):
             self._bar.axis.setLabel(s['unit'])
         for t in self._tiles:
             t.image.setLookupTable(self._lut)
+
+    def fit_bar_axis(self, on=True):
+        """The colour bar's axis as wide as the tick labels it draws (pyqtgraph's own text space, grown at each
+        paint), instead of pyqtgraph's fixed 45 px, which cuts a label such as "0.0001" at a large font. Off by default
+        (the old GUI's panels); the Experiment layout's atlas close-up turns it on."""
+        self._fit_bar = bool(on)
+        if self._bar is not None:
+            self._bar.axis.setWidth(None if self._fit_bar else 45)
 
     # ---- frames
     def set_frame(self, k, data, extent, title=None):

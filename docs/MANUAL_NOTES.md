@@ -3669,5 +3669,8 @@ escan its own series) a click reads one escan's file, not every escan of the fil
   72 px.
 - The point's frame made readable (main man, before #911 merged): the side takes a third of the atlas's width and
   never less than 430 px (`SIDE_MIN`), the image the largest share of its height; the image's title is one line
-  (the units, which ran over the image as a second line, are said under the numbers; `RoiPanel(units_on_panel=False)`,
-  the atlas's alone); the sums, the checks and the point's numbers sit in one scroll area, word-wrapped, none cut.
+  in a label of its own above the image (the units, which ran over the image as a second line, are said under the
+  numbers; `RoiPanel(units_on_panel=False, title_label=...)`, the atlas's alone: a title on the plot also set the
+  panel's least width wider than the side, which cut the colour bar's labels); the colour bar's axis is as wide as its
+  labels (`ImagePanel.fit_bar_axis`, pyqtgraph's fixed 45 px elsewhere); the sums, the checks and the point's numbers
+  sit in one scroll area, word-wrapped, none cut.
