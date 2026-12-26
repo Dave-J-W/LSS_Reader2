@@ -21,6 +21,7 @@ spread evenly over the files. On them:
   +0.33e-4 to +1.66e-4, docs/studies/qoff_resolution_real §4);
 - and R/R_F divided by R_F smeared by that width ('R_F with resolution') is smoother through the edge, at the joint
   fit's Qoff, than with the sharp R_F, on most of those edges."""
+import collections
 import os
 import warnings
 
@@ -264,3 +265,74 @@ def test_the_run_median_on_the_owners_runs():
     assert 2.5e-4 < np.median(s) < 7e-4                               # the beamline's range (studies: 2.8-5.4e-4)
     assert np.all((s > 1.5e-4) & (s < 1.2e-3))
     assert np.median(span) <= 0.6                                      # the studies' spread within a run (±15 %)
+
+
+LAYOUT_TRIED = 12              # edges with frames the Experiment layout's Reflectivity model is run on (each: four
+#                                reductions of one scan and the fits); edges whose frames are absent are passed over
+
+
+def test_the_experiment_layout_sets_qoff_by_itself_on_the_owners_edges(qapp, monkeypatch):
+    """#864 carried over into the Experiment layout (the owner, 2026-12-25: "And do the 864 carryover too"): its
+    Reflectivity model, on real edges (one scan each, reduced as the layout reduces it), sets Qoff by itself to what the
+    old GUI's way gives on the same curve (the Qres and Qoff joint fit, falling back to the sharp edge fit), makes its
+    result with it, and records it in the settings its recipe remakes the result with; where that way gives none, it
+    keeps the Qoff in the box. Every edge is held to that, one by one. How many edges get a Qoff at all is the claim of
+    test_qoff_and_the_resolution_on_the_owners_edges, over up to 150 edges: here, on 12, one edge whose plateau gives no
+    Qoff either way would fail a bound of nine in ten (5 of 6 on the first run, 2026-12-26, with every edge agreeing).
+    The run's median is not worked out here (it reduces every edge of a file; test_the_run_median_on_the_owners_runs
+    covers it)."""
+    from expgui import refl as R
+    from lss_core import fresnel, orso, qoff_auto as QA
+    from lss_core.experiment import Experiment
+    monkeypatch.setattr(R.ReflModel, 'start_run_res', lambda self, st: None)
+    qc = fresnel.QC_WATER
+    edges = _edges(_spec_files(), qc)
+    if not edges:
+        pytest.skip('no private reflectivity edges here')
+    step = max(1, len(edges) // LAYOUT_TRIED)       # spread over the files: every step-th edge, then the next ones
+    order = [e for k in range(step) for e in edges[k::step]]
+    exps, refused = {}, collections.Counter()
+    tried = set_ = kept = read = 0
+    qoffs = []
+    for spec, n in order:
+        if tried >= LAYOUT_TRIED:
+            break
+        exp = exps.get(spec) or exps.setdefault(spec, Experiment(spec))
+        m = R.ReflModel()
+        m.exp, m.spec, m.scans, m.auto_save = exp, spec, [n], False
+        m.follow_preferences()
+        st = dict(m.settings)
+        try:
+            first = exp.reflectivity([n], **R.reflectivity_kwargs(st))    # the curve before Qoff: the old GUI's input
+            out = m.job(exp, [n], st, **m.job_kwargs())
+        except Exception as e:                                            # noqa: BLE001 (counted by its kind)
+            refused[_refusal(e)] += 1
+            continue
+        tried += 1
+        m._reduced(out, exp, spec, [n], m.settings_key(st), st)
+        assert m.error is None and not isinstance(m.auto, Exception), m.auto
+        ref = np.asarray(first.ref, float)
+        ok = np.isfinite(ref[:, 1]) & np.isfinite(ref[:, 2]) & (ref[:, 1] > 0) & (ref[:, 2] > 0)
+        energy = float(first.energy_kev) if first.energy_kev else 10.0
+        joint = fresnel.propose_qoff(ref[ok, 0], ref[ok, 1], ref[ok, 2], qc=qc, method='qres_qoff',
+                                     bootstrap=orso.SQZ_BOOTSTRAP, beta=QA.beta_of(qc, energy), energy_kev=energy)
+        read += QA.usable(joint.edge_fit)
+        if not joint.ok:
+            kept += 1
+            assert m.settings['qoff'] == 0.0 and m.auto.qoff is None
+            continue
+        set_ += 1
+        qoffs.append(m.settings['qoff'])
+        assert m.settings['qoff'] == m.made_settings['qoff'] == round(joint.qoff, 5) + 0.0
+        assert np.array_equal(np.asarray(m.result.ref, float)[:, 0], ref[:, 0])        # ref keeps the raw Qz
+        assert np.allclose(np.sort(np.asarray(m.result.rrf, float)[:, 0]),            # R/R_F at the raw Qz + Qoff
+                           np.sort(ref[:, 0] + m.settings['qoff']))
+        again = exp.reflectivity([n], **R.reflectivity_kwargs(m.made_settings))
+        assert np.allclose(np.asarray(again.ref, float), np.asarray(m.result.ref, float), rtol=1e-12, atol=0,
+                           equal_nan=True)
+    q = np.percentile(qoffs, [25, 50, 75]) if qoffs else [np.nan] * 3
+    warnings.warn('#864 Experiment layout on the owner\'s edges: %d tried, %d set Qoff by itself (median %+.2e, '
+                  'quartiles %+.2e to %+.2e 1/A; it was 0 by default before), %d kept it (no way gave one), %d read '
+                  'sigma_Q; not reduced: %s' % (tried, set_, q[1], q[0], q[2], kept, read, dict(refused) or 'none'))
+    assert tried, 'no edge could be reduced'
+    assert set_, 'no edge got a Qoff: the case is not there'          # each edge agreed with the old GUI's way above

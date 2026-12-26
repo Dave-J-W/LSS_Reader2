@@ -106,6 +106,57 @@ def reflectivity_kwargs(st):
         kw['foil_prior'] = False
     if st.get('keep_saturated'):
         kw['saturated'] = 'keep'
+    if st.get('rf_smear'):                 # #864: 'R_F with resolution', with the sigma_Q fitted at the edge
+        kw['rf_smear'] = dict(st['rf_smear'])
+    return kw
+
+
+def made_with(st, again):
+    """The settings ``st`` with what ``auto_qoff`` set by itself (``again``); a smeared R_F that went (None)
+    leaves the settings."""
+    out = dict(st, **again)
+    if out.get('rf_smear') is None:
+        out.pop('rf_smear', None)
+    return out
+
+
+def auto_qoff(r, st, qoff_auto=None, force=False):
+    """#864 (``lss_core.qoff_auto``; the owner, 2026-12-21: "get q offset as best as we can, along with the resolution
+    of q, don't scale by any bogus factors, and do these things without user input"): Qoff and sigma_Q at the edge of
+    the reflectivity ``r`` made with the settings ``st``, as the old GUI's Reflectivity tab sets them.
+    ``qoff_auto``: the last Qoff set by itself (a Qoff in the box away from it was typed, and stays); ``force``: the
+    way was just chosen. Returns (the ``AutoQoff``, {setting: value} of what differs from ``st``: 'qoff', and
+    'rf_smear' under 'R_F with resolution', None where no sigma_Q can be had)."""
+    from lss_core import qoff_auto as QA
+    ref = np.asarray(r.ref, float)
+    qoff, qc = float(st['qoff']), float(st['qc'])
+    ok = np.isfinite(ref[:, 1]) & np.isfinite(ref[:, 2]) & (ref[:, 1] > 0) & (ref[:, 2] > 0)
+    energy = float(r.energy_kev) if getattr(r, 'energy_kev', None) else 10.0
+    # ``r.ref`` keeps the raw Qz whatever the Qoff (it enters R/R_F only: reflectivity.finish), so the fit takes it as
+    # it is, and reads the same Qoff whichever Qoff the curve was reduced with
+    a = QA.decide(ref[ok, 0], ref[ok, 1], ref[ok, 2], qc, st.get('qoff_mode', QA.DEFAULT_MODE), qoff, qoff_auto,
+                  force, energy, QA.beta_of(qc, energy))
+    again = {}
+    if a.qoff is not None and abs(a.qoff - qoff) > QA.TYPED_TOL:
+        again['qoff'] = a.qoff
+    sm = QA.smear(a.fit) if st.get('rrf_resolution') else None
+    if sm != st.get('rf_smear'):
+        again['rf_smear'] = sm
+    return a, again
+
+
+def run_reduce(st):
+    """What the run's edges are reduced with for its median sigma_Q (#864, ``Experiment.qres_run``): the settings
+    that hold for any scan (the ROI, the background's offset and side, the low-Qz slit, the ROI bad-pixel pass, the
+    error model), as the old GUI's refRunReduceArgs; a series' own (drops, factors, the patch) are not theirs."""
+    kw = dict(slit=parse_slit(st['slit']), bg_offset=float(st['bg_offset']), direction=st['direction'])
+    if st.get('low_qz_slit'):
+        kw['low_qz_slit'] = True
+    if st.get('roi_bad_pixel'):
+        kw['roi_bad_pixel_factor'] = ROI_BAD_PIXEL_FACTOR
+    errors = errors_model(st)
+    if errors is not None:
+        kw['errors'] = errors
     return kw
 
 
@@ -137,6 +188,8 @@ class ReflModel(ExperimentModel):
     burnDone = pyqtSignal()
     autoReduceChanged = pyqtSignal(bool)   # the "Reduce as settings change" tick, on both result boxes (#882)
     joinRequested = pyqtSignal(int)        # a join clicked in the atlas: Patching opens it (#882)
+    noted = pyqtSignal(str)                # #864: a line for Messages (the Qoff set by itself, or why it was kept)
+    runResChanged = pyqtSignal()           # #864: the run's median sigma_Q is being worked out, or arrived
 
     KINDS = ('reflectivity', 'burn-ref')
     NAME = 'reflectivity'
@@ -154,6 +207,12 @@ class ReflModel(ExperimentModel):
         self.drop_before = None          # (the atlas before, the join, the drops) until the drop's reduction lands
         self.drop_said = ''              # what the last drop changed (expgui.atlas.drop_effect), on both boxes
         self.seeded_for = False          # the SPEC file the patch method and step were last seeded for (reset_file)
+        self.auto = None                 # #864: lss_core.qoff_auto.AutoQoff of the result on show, or its exception
+        self.qoff_auto = None            # the last Qoff set by itself: a Qoff in the box away from it was typed
+        self.qoff_force = False          # the way was just chosen: the next reduction sets Qoff over a typed one
+        self.last_noted = None           # the last line said in Messages (said again only when it changes)
+        self.run_res = None              # #864: (key, lss_core.qres_run.RunResolution) of the run, for its median
+        self.run_task = None             # (key, its Worker) while the run's median is worked out
 
     def set_auto_reduce(self, on):
         """The "Reduce as settings change" tick of either result box: both follow (``autoReduceChanged``)."""
@@ -186,23 +245,28 @@ class ReflModel(ExperimentModel):
         """Preferences' Foil prior, low-background count and keep saturated points set in the settings as a reduction
         starts (as follow_monitor_doubt), each only while away from its default: at the defaults the settings, their
         key and the recipe are as before."""
-        from lss_core import preferences
+        from lss_core import preferences, qoff_auto as QA
         from .prefs import low_background
         p = preferences.load()
+        # #864: how Qoff is set and 'R_F with resolution' are the old GUI's preferences, so the two windows agree
         for key, value, default in (('foil_prior', bool(p.get('patch_foil_prior', True)), True),
                                     ('low_background', low_background(p), _errmod.LOW_BACKGROUND),
-                                    ('keep_saturated', bool(p.get('ref_keep_saturated', False)), False)):
+                                    ('keep_saturated', bool(p.get('ref_keep_saturated', False)), False),
+                                    ('qoff_mode', QA.mode_of(p.get('ref_qoff_method')), QA.DEFAULT_MODE),
+                                    ('rrf_resolution', bool(p.get('rrf_resolution', False)), False)):
             if value == default:
                 self.settings.pop(key, None)
             else:
                 self.settings[key] = value
+        if not self.settings.get('rrf_resolution'):
+            self.settings.pop('rf_smear', None)
 
     def reset(self):
         """The base's reset (the result, error and what it was made with), then Reflectivity's own: the join
         checks, the atlas, and a join's choices, which belong to its series."""
         super().reset()
         self.settings['drops'] = self.settings['factors'] = None
-        self.checks, self.atlas = [], None
+        self.checks, self.atlas, self.auto = [], None, None
 
     def reflectivity_series(self):
         return [s for s in self.series if s['kind'] == 'reflectivity']
@@ -217,9 +281,21 @@ class ReflModel(ExperimentModel):
     def busy_text(self, scans, settings):
         return 'Reducing %s (%s, %d scans)…' % (series_label(scans), settings['method'], len(scans))
 
-    def job(self, exp, scans, settings):
-        """``Experiment.reflectivity``, its join checks and its atlas (#449), in the Worker thread."""
+    def job_kwargs(self):
+        """#864: the last Qoff set by itself, and whether the way was just chosen (taken once)."""
+        force, self.qoff_force = self.qoff_force, False
+        return dict(qoff_auto=self.qoff_auto, force=force)
+
+    def job(self, exp, scans, settings, qoff_auto=None, force=False):
+        """``Experiment.reflectivity``, Qoff and sigma_Q set by themselves at its edge (#864, ``auto_qoff``: reduced
+        again where they change what it is made with), its join checks and its atlas (#449), in the Worker thread."""
         r = exp.reflectivity(scans, **reflectivity_kwargs(settings))
+        try:
+            auto, again = auto_qoff(r, settings, qoff_auto, force)
+        except Exception as e:                     # noqa: BLE001 (Messages says so; the result stands)
+            auto, again = e, {}
+        if again:
+            r = exp.reflectivity(scans, **reflectivity_kwargs(made_with(settings, again)))
         try:
             checks = exp.join_checks(scans, result=r)
         except Exception:                          # noqa: BLE001 (the checks are a report; the result stands)
@@ -229,13 +305,85 @@ class ReflModel(ExperimentModel):
             at = atlas.atlas(exp, r, checks=checks, label=series_label(scans))
         except Exception as e:                     # noqa: BLE001 (the page says so; the result stands)
             at = e
-        return r, checks, at
+        return r, checks, at, auto, again
+
+    def _reduced(self, out, exp, spec, scans, key, st):
+        """The base's, with what the job set by itself folded into the settings the result was made with (#864),
+        so that its recipe, its save and ``current`` name the Qoff and the R_F it was made with."""
+        if isinstance(out, tuple) and len(out) == 5 and out[4]:
+            st = made_with(st, out[4])
+            key = self.settings_key(st)
+        super()._reduced(out, exp, spec, scans, key, st)
 
     def accept(self, out, scans=None, settings=None):
-        self.result, self.checks, self.atlas = out
+        from lss_core import qoff_auto as QA
+        self.result, self.checks, self.atlas, self.auto, again = out
+        if again:                                  # #864: the settings on show take what was set by itself
+            st = made_with(self.settings, again)
+            self.settings.clear()
+            self.settings.update(st)
+        if isinstance(self.auto, QA.AutoQoff) and self.auto.qoff is not None:
+            self.qoff_auto = self.auto.qoff
+        if again:
+            self.settingsChanged.emit()
+        text = (self.auto.message() if isinstance(self.auto, QA.AutoQoff) else
+                'Qoff and sigma_Q not fitted: %s' % self.auto if self.auto is not None else None)
+        if text and text != self.last_noted:
+            self.last_noted = text
+            self.noted.emit('Reflectivity: ' + text)
+        self.start_run_res(settings or self.settings)
 
     def reject(self, err):
-        self.error, self.result, self.checks, self.atlas = err, None, [], None
+        self.error, self.result, self.checks, self.atlas, self.auto = err, None, [], None, None
+
+    # ---- #864: the run's median sigma_Q (the owner, 2026-12-22: "Add per-run median")
+    def run_res_key(self, st):
+        """What the run's median is made of: the SPEC file, Qc and the run's reduction settings (``run_reduce``);
+        None where there is no file or the settings do not read."""
+        if self.exp is None or not self.spec:
+            return None
+        try:
+            return (os.path.abspath(self.spec), round(float(st['qc']), 7), repr(sorted(run_reduce(st).items())))
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def run_res_now(self):
+        """The run's median for the settings on show (lss_core.qres_run.RunResolution), or None."""
+        k = self.run_res_key(self.settings)
+        return self.run_res[1] if self.run_res is not None and k is not None and self.run_res[0] == k else None
+
+    def start_run_res(self, st):
+        """Work out the run's median for ``st`` on a thread (``Experiment.qres_run``): not again while one for the
+        same key is under way, nor once made; the edges fitted before are not fitted again (qres_run's cache)."""
+        key = self.run_res_key(st)
+        if key is None or (self.run_res is not None and self.run_res[0] == key):
+            return
+        if self.run_task is not None and self.run_task[0] == key:
+            return
+        exp, qc, kw = self.exp, float(st['qc']), run_reduce(st)
+        w = Worker(lambda: exp.qres_run(qc=qc, **kw))
+        w.key = key
+        w.done.connect(self._run_res_done)
+        self.run_task = (key, w)
+        w.start()
+        self.runResChanged.emit()
+
+    def _run_res_done(self, out):
+        w = self.sender()
+        key = getattr(w, 'key', None)
+        if self.run_task is not None and self.run_task[0] == key:
+            self.run_task = None
+        if isinstance(out, Exception):
+            self.noted.emit('Reflectivity: the run\'s median sigma_Q was not worked out: %s' % out)
+        elif key is not None:
+            self.run_res = (key, out)
+            self.noted.emit('Reflectivity: ' + out.summary(self.run_energy()))
+        self.runResChanged.emit()
+
+    def run_energy(self):
+        """The energy of the result on show (keV), at which the run's median is read; None without one."""
+        r = self.result
+        return float(r.energy_kev) if r is not None and getattr(r, 'energy_kev', None) else None
 
     def script_text(self):
         """The Script pane's recipe of the result on show (``script_line``, as ``save`` stores it)."""
@@ -1197,6 +1345,7 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         self.qoffSpin.setSuffix(' 1/Å')
         self.qoffSpin.setToolTip('A Qz offset added before R/RF (the Reflectivity tab\'s Qoff)')
         add('Qoff', self.qoffSpin)
+        self._qoff_box(row)
         row.addSpacing(12)
         self.normCheck = QCheckBox('÷ by')
         self.normCheck.setObjectName('reflNormCheckBox')
@@ -1237,6 +1386,86 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
         for w in (self.normCheck, self.lowCheck, self.badCheck):
             w.toggled.connect(self.settings_changed)
         self.normCheck.toggled.connect(self.normSpin.setEnabled)
+
+    def _qoff_box(self, row):
+        """#864, carried over from the old GUI's Reflectivity tab: how Qoff is set by itself (the way, the old GUI's
+        preference, so the two windows agree), the Qz resolution sigma_Q fitted with it at the edge and its median
+        over the run, and 'R_F with resolution' (off by default)."""
+        from lss_core import preferences, qoff_auto as QA
+        p = preferences.load()
+        self.qoffModeCombo = QComboBox()
+        self.qoffModeCombo.setObjectName('reflQoffModeComboBox')
+        for key, text in QA.MODES:
+            self.qoffModeCombo.addItem(text, key)
+        self.qoffModeCombo.setCurrentIndex(max(self.qoffModeCombo.findData(QA.mode_of(p.get('ref_qoff_method'))), 0))
+        addendumtip.tip(self.qoffModeCombo, 'How Qoff is set by itself after each reduction, or Manual.',
+                        'ref.qoff-mode')
+        row.addWidget(self.qoffModeCombo)
+        self.sigmaQLabel = QLabel('σQ –')
+        self.sigmaQLabel.setObjectName('reflSigmaQLabel')
+        addendumtip.tip(self.sigmaQLabel, 'The Qz resolution (Gaussian sigma, 1/Å) fitted with Qoff at this edge, '
+                                          'then its median over the run\'s edges.', 'ref.sigma-q')
+        row.addWidget(self.sigmaQLabel)
+        self.rrfResCheck = QCheckBox('R_F with resolution')
+        self.rrfResCheck.setObjectName('reflRrfResolutionCheckBox')
+        self.rrfResCheck.setChecked(bool(p.get('rrf_resolution', False)))
+        addendumtip.tip(self.rrfResCheck, 'Divide R/R_F by R_F smeared by the fitted Qz resolution.',
+                        'ref.rrf-resolution')
+        row.addWidget(self.rrfResCheck)
+        self.qoffModeCombo.currentIndexChanged.connect(self.qoff_mode_chosen)
+        self.rrfResCheck.toggled.connect(self.rrf_resolution_toggled)
+        self.model.settingsChanged.connect(self.follow_qoff)
+        self.model.reduced.connect(self.follow_qoff)
+        self.model.runResChanged.connect(self.show_sigma_q)
+
+    def qoff_mode_chosen(self, _i=None):
+        """A way picked: kept as the preference (the old GUI's too), and Qoff set at once by it over a typed one
+        (Manual: nothing is set)."""
+        from .prefs import keep
+        mode = self.qoffModeCombo.currentData()
+        keep(self.window(), 'ref_qoff_method', mode)
+        self.model.qoff_force = mode != 'manual'
+        if self.model.scans:
+            self.model.reduce()
+
+    def rrf_resolution_toggled(self, on):
+        """'R_F with resolution' ticked or not: kept as the preference (the old GUI's too), and R/R_F made again."""
+        from .prefs import keep
+        keep(self.window(), 'rrf_resolution', bool(on))
+        if self.model.scans:
+            self.model.reduce()
+
+    def follow_qoff(self):
+        """The Qoff box, the way and the tick follow the settings (a Qoff set by itself; the old GUI's preferences),
+        quietly; then the sigma_Q label."""
+        from lss_core import qoff_auto as QA
+        st = self.model.settings
+        for w, set_ in ((self.qoffSpin, lambda: self.qoffSpin.setValue(float(st['qoff']))),
+                        (self.qoffModeCombo, lambda: self.qoffModeCombo.setCurrentIndex(max(
+                            self.qoffModeCombo.findData(QA.mode_of(st.get('qoff_mode'))), 0))),
+                        (self.rrfResCheck, lambda: self.rrfResCheck.setChecked(bool(st.get('rrf_resolution'))))):
+            w.blockSignals(True)
+            set_()
+            w.blockSignals(False)
+        self.show_sigma_q()
+
+    def show_sigma_q(self):
+        """'σQ x · run y 1/Å': the curve's own sigma_Q (a dash where none was read: Messages says why), then the
+        run's median at the curve's energy ('…' while it is worked out, a dash where no edge read a width there)."""
+        from lss_core import qoff_auto as QA
+        m = self.model
+        fit = getattr(m.auto, 'fit', None)
+        parts = ['σQ %.2e' % fit.sigma_q if QA.usable(fit) else 'σQ –']
+        run = m.run_res_now()
+        if run is not None:
+            med = run.at(m.run_energy())
+            parts.append('run %.2e' % med.sigma_q if med is not None else 'run –')
+        elif m.run_task is not None:
+            parts.append('run …')
+        shown = [i for i, t in enumerate(parts) if t[-1].isdigit()]
+        if shown:                                     # the unit once, after the last number shown
+            parts[shown[-1]] += ' 1/Å'
+        self.sigmaQLabel.setText(' · '.join(parts))
 
     def follow_errors(self):
         """The Errors combo follows the setting when the Errors pane changed it."""

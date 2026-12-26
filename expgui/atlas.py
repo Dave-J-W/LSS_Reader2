@@ -68,8 +68,9 @@ def drop_effect(before, after, j, drops):
         left.append('%s at Qz %.4f' % (side[1], q))
         qs.append(q)
     said = ['Join %d: left out %s.' % (j + 1, ', '.join(left))]
-    qb, rb = np.asarray(before.qz, float), np.asarray(before.r, float)
-    qa, ra = np.asarray(after.qz, float), np.asarray(after.r, float)
+    # the joins' Qz are raw; the atlas's are with the Qoff in use (lss_core.atlas), which may differ before and after
+    qb, rb = np.asarray(before.qz, float) - float(getattr(before, 'qoff', 0.0) or 0.0), np.asarray(before.r, float)
+    qa, ra = np.asarray(after.qz, float) - float(getattr(after, 'qoff', 0.0) or 0.0), np.asarray(after.r, float)
     gone, moved = [], []
     for q in qs:
         ia, ib = np.nonzero(np.abs(qa - q) < QZ_SAME)[0], np.nonzero(np.abs(qb - q) < QZ_SAME)[0]
@@ -342,9 +343,11 @@ class AtlasWidget(QWidget):
         return (getattr(m, 'spec', None), tuple(getattr(m, 'scans', ()) or ()))
 
     def point_of(self, i):
-        """Point ``i`` of the atlas on show as itself, not its index: (its first (scan, frame), its scan, its Qz)."""
+        """Point ``i`` of the atlas on show as itself, not its index: (its first (scan, frame), its scan, its raw Qz,
+        before the Qoff in use, which a new reduction may change)."""
         a = self.atlas
-        return (tuple(a.frames[i][0]) if a.frames[i] else None, int(a.scan[i]), float(a.qz[i]))
+        return (tuple(a.frames[i][0]) if a.frames[i] else None, int(a.scan[i]),
+                float(a.qz[i] - (getattr(a, 'qoff', 0.0) or 0.0)))
 
     @staticmethod
     def find_point(atlas, kept):
@@ -359,7 +362,8 @@ class AtlasWidget(QWidget):
         same = np.nonzero(np.asarray(atlas.scan) == scan)[0]
         if not len(same):
             return None
-        return int(same[np.argmin(np.abs(np.asarray(atlas.qz, float)[same] - qz))])
+        raw = np.asarray(atlas.qz, float) - float(getattr(atlas, 'qoff', 0.0) or 0.0)
+        return int(same[np.argmin(np.abs(raw[same] - qz))])
 
     def set_atlas(self, atlas):
         """Draw ``atlas`` and show a point's frame beside it: the first point of a series new here (the owner,

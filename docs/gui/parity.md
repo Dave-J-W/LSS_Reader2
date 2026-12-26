@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 296 |
-| gap | 317 |
+| hosted | 298 |
+| gap | 315 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -42,7 +42,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | scan-plot | 5 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
 | roi-manual | 10 | hand analysis of one Qz point: Analyze, Accept, a typed ROI centre, the search window, comments, the point lists |
 | bad-pixels | 4 | typed ROI and whole-frame bad-pixel factors, and the list of corrected pixels |
-| subphase | 3 | the old Reflectivity bottom row: the subphase for Qc, the Qoff mode, R_F with resolution |
+| subphase | 1 | the old Reflectivity bottom row: the subphase menu that sets Qc |
 | absorber-ratio | 2 | the typed absorber ratio and its from-energy tick of the old left panel |
 | scan-details | 3 | the Scan Details dialog |
 | align-typed-centres | 2 | typed instead of fitted centres in the g_l2 and g_l3 calculations |
@@ -707,10 +707,10 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `refQcLineEdit` | Qc: | Reflectivity > bottom | hosted | `reflQcSpinBox` — the Qc box of Reduce & fit |
 | `refQoffLineEdit` | Qoff: | Reflectivity > bottom | hosted | `reflQoffSpinBox` — the Qoff box of Reduce & fit |
 | `refQcSubphaseToolButton` | Subphase | Reflectivity > bottom, right of Qc | gap | subphase — no subphase menu that sets Qc |
-| `refQoffModeComboBox` | Qres and Qoff joint fit / Edge fit, sharp / Roughness / Edge fit + SPEC file (not yet) / Manual | Reflectivity > bottom, right of Qoff | gap | subphase — no choice of how Qoff is set by itself; the atlas edge inset shows proposals |
-| `refSigmaQLabel` | σQ – | Reflectivity > bottom, right of the Qoff way | hosted | `reflAtlasLayersToolButton` — the atlas Edge inset layer shows the fitted sigma Q |
+| `refQoffModeComboBox` | Qres and Qoff joint fit / Edge fit, sharp / Roughness / Edge fit + SPEC file (not yet) / Manual | Reflectivity > bottom, right of Qoff | hosted | `reflQoffModeComboBox` — the way Qoff is set by itself, right of the Qoff box of Reduce & fit (#864; the old GUI's preference) |
+| `refSigmaQLabel` | σQ – | Reflectivity > bottom, right of the Qoff way | hosted | `reflSigmaQLabel`, `reflAtlasLayersToolButton` — sigma Q of the curve and the run's median beside the way; the atlas Edge inset layer shows the fit too |
 | `refRRFCheckBox` | R/RF | Reflectivity > bottom | hosted | `reflAtlasRrfCheckBox` — the R/R_F tick of the atlas |
-| `refRrfResolutionCheckBox` | R_F with resolution | Reflectivity > bottom, right of R/RF | gap | subphase — no R_F-with-resolution choice |
+| `refRrfResolutionCheckBox` | R_F with resolution | Reflectivity > bottom, right of R/RF | hosted | `reflRrfResolutionCheckBox` — R_F with resolution, right of sigma Q on Reduce & fit (#864; the old GUI's preference) |
 | `refLogYCheckBox` | LogY | Reflectivity > bottom | gap | plot-options — no log-y tick on the atlas curve |
 | `refQzSqrCheckBox` | Qz^2 | Reflectivity > bottom | gap | plot-options — no Qz-squared axis choice |
 | `refLegendCheckBox` | Legend | Reflectivity > bottom | gap | plot-options — no legend tick on the atlas |

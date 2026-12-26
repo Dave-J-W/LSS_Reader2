@@ -26,6 +26,23 @@ def nx():
 
 
 @needs_nx
+def test_a_qoff_other_than_zero_keeps_every_point_with_its_frames_and_shifts_the_qz(nx):
+    """``result.ref`` keeps the raw Qz whatever the Qoff (it enters R/R_F only, ``reflectivity.finish``); the atlas's
+    Qz is with the Qoff in use, as R/R_F's. Found by #864's carryover into the Experiment layout, which sets Qoff by
+    itself: before, the atlas took ``ref``'s Qz as already shifted and matched no point to its frame (87 of 87 on these
+    scans) and scaled no join, for any Qoff but 0."""
+    exp, r0, a0 = nx
+    qoff = -0.00029                                            # the NX edge's sharp-edge Qoff
+    r = exp.reflectivity([6, 7, 8, 9], qoff=qoff)
+    assert np.array_equal(np.asarray(r.ref, float)[:, 0], np.asarray(r0.ref, float)[:, 0])   # ref: the raw Qz
+    a = A.atlas(exp, r)
+    assert a.qoff == qoff and np.allclose(a.qz, a0.qz + qoff, rtol=0, atol=1e-12)
+    assert a.frames == a0.frames and all(a.frames)
+    assert [j.scale for j in a.joins] == pytest.approx([j.scale for j in a0.joins])
+    assert a.parts is not None and not [n for n in a.notes if 'matched no frame' in n or 'other points' in n]
+
+
+@needs_nx
 def test_every_point_has_its_scans_and_frames(nx):
     exp, r, a = nx
     assert len(a.qz) == len(r.ref) and all(a.scans)

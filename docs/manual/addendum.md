@@ -1487,8 +1487,8 @@ In the Experiment layout (Reflectivity › Reduce & fit, under the atlas) the li
 
 <a id="ref.qoff-mode"></a>
 ### Qoff set by (way)
-<!-- key: ref.qoff-mode; controls: refQoffModeComboBox, refQoffLineEdit -->
-*Main window › Reflectivity tab, right of Qoff*
+<!-- key: ref.qoff-mode; controls: refQoffModeComboBox, refQoffLineEdit, reflQoffModeComboBox -->
+*Main window › Reflectivity tab, right of Qoff; also Experiment layout › Reflectivity › Reduce & fit, right of Qoff*
 
 How Qoff is set by itself, for every Ref Patch result and again whenever Qc changes (owner, 2026-12-03, #429; 2026-12-21, #864: "get q offset as best as we can, along with the resolution of q, don't scale by any bogus factors, and do these things without user input"). Picking a way sets Qoff at once, over a typed value; the Propose button this box replaced went in #864, since the box holds the other ways.
 
@@ -1498,10 +1498,12 @@ Edge fit, sharp: the model fit of the plateau and the drop with a sharp R_F (the
 
 A Qoff typed into the field is kept until a way is picked again. The value set, its error over the counting errors and the fit's chi2/dof are in the Messages pane: no error is widened by the misfit (owner, 2026-12-18: "I don't believe the sqrt(chi-squared/dof) is legit statistics"). Qoff moves by about 8e-5 1/A between the series of one run on the owner's data, more than its counting error; the covariance sidecar gives that spread as its error.
 
+In the Experiment layout the same box sits right of Qoff on Reduce & fit's strip, and does the same after each reduction (lss_core.qoff_auto): the series is reduced, Qoff and σ_Q are fitted at its edge, and where the way's Qoff differs from the one in the box the series is reduced again with it, so that the result, its recipe and its save all name the Qoff it was made with. The way is the old GUI's preference, so the two windows agree.
+
 <a id="ref.sigma-q"></a>
 ### σQ (the fitted Qz resolution)
-<!-- key: ref.sigma-q; controls: refSigmaQLabel -->
-*Main window › Reflectivity tab, right of the box that sets Qoff*
+<!-- key: ref.sigma-q; controls: refSigmaQLabel, reflSigmaQLabel -->
+*Main window › Reflectivity tab, right of the box that sets Qoff; also Experiment layout › Reflectivity › Reduce & fit, right of the box that sets Qoff*
 
 The Qz resolution of the reflectivity on show, fitted with Qoff at the critical edge for every Ref Patch result (#864, owner 2026-12-21): the standard deviation σ_Q, in 1/A, of a Gaussian smearing in Qz. Messages gives it with its FWHM (2.355 σ_Q), the angle spread it means, σ_Q/(4π/λ), its error over the counting errors and the fit's chi2/dof. A dash means no width was fitted: an Analyze curve before a way is picked, or a fit that could not separate a width from the offset (Messages says why).
 
@@ -1511,8 +1513,8 @@ After the dot comes the run's median (#864, owner 2026-12-22: "Add per-run media
 
 <a id="ref.rrf-resolution"></a>
 ### R_F with resolution
-<!-- key: ref.rrf-resolution; controls: refRrfResolutionCheckBox -->
-*Main window › Reflectivity tab, the result plot's options, right of R/RF*
+<!-- key: ref.rrf-resolution; controls: refRrfResolutionCheckBox, reflRrfResolutionCheckBox -->
+*Main window › Reflectivity tab, the result plot's options, right of R/RF; also Experiment layout › Reflectivity › Reduce & fit, right of σQ*
 
 Divide R/R_F by R_F smeared by the fitted Qz resolution, with the subphase's absorption, instead of the sharp R_F (#864; owner, 2026-12-21: "Make fresnel normalization with resolution an option, off by default"). Off by default; the legacy files' R/R_F stays the sharp one unless this is ticked.
 
