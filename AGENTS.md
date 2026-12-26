@@ -13,8 +13,10 @@ the work it governs. The owner's rulings on private data are in `docs/PRIVACY.md
 - Reader 2.1.8 is released (tag `v2.1.8`, 2026-12-15). Tags are the owner's to set.
 - The work list is the GitHub issues labelled `task`; those labelled `parked` wait. Rules 12 and 13 are paused
   (`docs/rules_paused.md`).
-- The eventual window is the Experiment layout (`expgui/`); #795, the plan for the move, waits on the owner. Until
-  then, new features go into the main window only, and the other windows get fixes only.
+- The Experiment layout (`expgui/`) is the window that opens at start since #906 (2026-12-25); the old main window
+  is "the old GUI", one switch away. New features go into the layout only, as modules of their own where they can
+  be; the old GUI and `ngui/` get bug fixes only (owner, 2026-12-23, #795). What the layout still lacks is a gap in
+  `docs/gui/parity.md`; files are written only through File › Export….
 
 ## Rules of the house
 
