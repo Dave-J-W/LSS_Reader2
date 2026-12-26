@@ -34,7 +34,7 @@ says why it did not do something. The log beside the SPEC file (`<SPEC file>.rea
 | Live is ticked, and you did not tick it | Live is on by default when a file opens. Untick it once and the next files open without it |
 | Nothing is saved, and a yellow light is on | Another reader has the workbook. **File → Ask for the workbook's write access** ([chapter 1](01_window.md#two-readers-on-one-file)). A reader that crashed loses the lock after 3 minutes |
 | A saved result says it is out of date | Its scans have grown since. Redo it, or use Live mode, which remakes it |
-| The absorber field keeps its value after selecting a scan | from E knows the aluminium foils' factor only at 10.52 keV and below (the copper foils at 30 keV have no known thickness); type the factor ([chapter 2](02_normalisation.md#absorbers)) |
+| The absorber field keeps its value after selecting a scan | from E knows the aluminium foils' factor only at 15 keV and below (the copper foils at 30 keV have no known thickness); type the factor ([chapter 2](02_normalisation.md#absorbers)) |
 | "Abs=?" in the frame list | The absorber setting of that scan cannot be read from the file |
 | An axis will not go log | Nothing positive to show on it; the status bar says so |
 | A burn's dose is "in photons", not per mm² | No beam height was found; type it ([chapter 9](09_burn_tests.md#dose)) |

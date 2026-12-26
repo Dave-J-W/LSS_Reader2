@@ -62,7 +62,7 @@ stack equivalent to n units, and n = 0 means no absorber. The reader multiplies 
 left panel.
 
 - **from E** (ticked by default) sets absfac from the energy of the selected scans (`#W`):
-  - up to 10.52 keV (the aluminium foils), from the **calibrated foils**: each of the six foils' own
+  - up to 15 keV (the aluminium foils; 10.52 keV until 2026-12-11), from the **calibrated foils**: each of the six foils' own
     thickness (54.7, 112.2, 218.0, 432.1, 862.7 and 1725.1 µm of aluminium), measured from hundreds of joins
     of real reflectivity data at 10 keV, with aluminium's attenuation at the scan's energy. The field then
     reads "cal". The thicknesses were measured at 10 keV; energy scans with absorbers in confirm them at
@@ -77,7 +77,10 @@ left panel.
 A frame whose absorber setting cannot be read shows "Abs=?" in the frame list.
 
 GID frames are divided by the monitor but not multiplied by absfac: a GID set is taken at one absorber
-setting, and the joins between scans absorb any difference.
+setting, and the joins between scans absorb any difference. Cuts from GID sets taken at different settings
+then differ by their absorbers' ratio: the GID patching worksheet's **Normalise** box (Settings) takes the
+absorbers out ("absorbers out") or gives photons per incident photon, and a map that mixes settings per
+monitor carries a warning.
 
 For fluorescence, a spectrum's absorber is the last `#A` above its scan.
 
