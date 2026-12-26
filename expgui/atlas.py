@@ -69,8 +69,8 @@ def drop_effect(before, after, j, drops):
         qs.append(q)
     said = ['Join %d: left out %s.' % (j + 1, ', '.join(left))]
     # the joins' Qz are raw; the atlas's are with the Qoff in use (lss_core.atlas), which may differ before and after
-    qb, rb = np.asarray(before.qz, float) - float(before.qoff or 0.0), np.asarray(before.r, float)
-    qa, ra = np.asarray(after.qz, float) - float(after.qoff or 0.0), np.asarray(after.r, float)
+    qb, rb = np.asarray(before.qz, float) - float(getattr(before, 'qoff', 0.0) or 0.0), np.asarray(before.r, float)
+    qa, ra = np.asarray(after.qz, float) - float(getattr(after, 'qoff', 0.0) or 0.0), np.asarray(after.r, float)
     gone, moved = [], []
     for q in qs:
         ia, ib = np.nonzero(np.abs(qa - q) < QZ_SAME)[0], np.nonzero(np.abs(qb - q) < QZ_SAME)[0]
@@ -346,7 +346,8 @@ class AtlasWidget(QWidget):
         """Point ``i`` of the atlas on show as itself, not its index: (its first (scan, frame), its scan, its raw Qz,
         before the Qoff in use, which a new reduction may change)."""
         a = self.atlas
-        return (tuple(a.frames[i][0]) if a.frames[i] else None, int(a.scan[i]), float(a.qz[i] - (a.qoff or 0.0)))
+        return (tuple(a.frames[i][0]) if a.frames[i] else None, int(a.scan[i]),
+                float(a.qz[i] - (getattr(a, 'qoff', 0.0) or 0.0)))
 
     @staticmethod
     def find_point(atlas, kept):
@@ -361,7 +362,7 @@ class AtlasWidget(QWidget):
         same = np.nonzero(np.asarray(atlas.scan) == scan)[0]
         if not len(same):
             return None
-        raw = np.asarray(atlas.qz, float) - float(atlas.qoff or 0.0)
+        raw = np.asarray(atlas.qz, float) - float(getattr(atlas, 'qoff', 0.0) or 0.0)
         return int(same[np.argmin(np.abs(raw[same] - qz))])
 
     def set_atlas(self, atlas):
