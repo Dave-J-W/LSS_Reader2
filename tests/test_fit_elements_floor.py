@@ -57,7 +57,7 @@ SANE = [0.2, 5.235, 0.15, 0.3, 0.0]
 def test_a_seed_below_the_floor_leaves_it_for_the_fit_a_sane_seed_finds(seed):
     m, n, lo, hi = _case(seed, line=4.0)                  # a line, so that the fit has one optimum
     assert E._floored(m, n, np.array(TRAPPED), every=True)
-    th, cov, chi2, dof, at, ok, share = E._poisson_map(m, n, TRAPPED, lo, hi, None)
+    th, cov, chi2, dof, at, ok, share, _live = E._poisson_map(m, n, TRAPPED, lo, hi, None)
     assert ok and not E._floored(m, n, th)
     ref = E._poisson_map(m, n, SANE, lo, hi, None)        # the same data from a start above the floor
     a, err = E._area_and_error(th, cov, 1.0, m)
@@ -69,7 +69,7 @@ def test_a_seed_below_the_floor_leaves_it_for_the_fit_a_sane_seed_finds(seed):
 def test_with_no_line_the_seed_below_the_floor_still_leaves_it_and_its_error_does_not_collapse(seed):
     """Below the edge, as on the real scan: no line, so the area is near 0 with a broad error."""
     m, n, lo, hi = _case(seed)
-    th, cov, chi2, dof, at, ok, share = E._poisson_map(m, n, TRAPPED, lo, hi, None)
+    th, cov, chi2, dof, at, ok, share, _live = E._poisson_map(m, n, TRAPPED, lo, hi, None)
     assert ok and not E._floored(m, n, th) and chi2 < 5    # a fit, not chi2/dof near 1e9 on the floor
     a, err = E._area_and_error(th, cov, 1.0, m)
     assert err > 1e-2 and abs(a) < 3 * err                # on the floor it was about 3e-6

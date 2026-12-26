@@ -49,6 +49,17 @@ with the per element and consider holding that."
    was sized far above the data from above the beam, and the line and the background cancelled it: chi2/dof up to
    5e12, with an error 1e-5 of the area. The guard picks a model; it never scales an error by sqrt(chi2/dof) (the
    owner's ruling of 2026-12-18, #799).
+   - **What it judges** (#810, card s113's option (d); the owner, 2026-12-23: "yes, build the live-channel guard now,
+     study the floor right after"; cards s113 and s124 in the private trail): Pearson's chi2/dof over the channels where
+     the model is above the engine's floor (``_FLOOR``, 1e-9 counts), on the fit's own dof (the result's ``chi2_live``;
+     the reported chi2/dof is unchanged). One count where the model is held at the floor adds 1e9 to the reported sum,
+     so a model a little below zero at a window's edge read as degenerate: on card s113's census 495 of the guard's 625
+     widenings were made so, and on card s124's the fits it stops widening keep errors about 18 times smaller, on lines
+     at a median 18 of them. The information already leaves those channels out (#705). Where the held scatter is the
+     cause (below) the reported chi2/dof judges, as before: a fit that cancels a held scatter above the data puts
+     channels on the floor of its own (``_judged``). Where the floor's channels alone lift the reported chi2/dof above
+     the level, the point's words say so and its error is its own (``_floor_word``). The linear path's chi2/dof has no
+     such floor (its model is floored at a tenth of a count, ``peaks.solve_linear``), so it is judged as reported.
    - **The held scatter is the cause** where its sum over the window is above the data's counts there by more than
      ``GUARD_HELD_SIGMA`` (5) of the window's noise (sqrt of the counts, each channel at least one count): a model
      whose parts are each at least zero cannot have one above all of the data. The point is then refitted without
@@ -1258,7 +1269,9 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     Poisson's), the chi2/dof the weighted one.
     ``shape_prior``: None, or [(index, target, width)] pulls on freed shape parameters (``ElementsOptions.shape_pull``),
     added the same way. Returns (theta, covariance, chi2/dof (Pearson), dof, [indices at a bound], converged, the
-    prior's share of the centre's and of the FWHM's information). A model with its FWHM held (``m.held_w``, #739 step
+    prior's share of the centre's and of the FWHM's information, the chi2/dof over the live channels: Pearson's over
+    the channels whose model is above the floor, on the same dof, #810's live-channel guard; the weighted one with
+    ``sig``). A model with its FWHM held (``m.held_w``, #739 step
     3) leaves the FWHM out: theta holds the held value there, the covariance's row and column are 0, the dof count
     one parameter fewer, and the prior pulls the centre only. A held centre (``m.held_c``, #739 step 7) is left out
     the same way, and the prior pulls the FWHM only."""
@@ -1350,8 +1363,13 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
     dof = max(len(n) - len(th) + (held_w is not None) + (held_c is not None), 1)
     if sig is not None:
         chi2 = float(np.sum(((n - raw) / sig) ** 2) / dof)
+        chi2_live = chi2
     else:
         chi2 = float(np.sum((n - mu) ** 2 / mu) / dof)
+        # #810, the live-channel guard: one count where the model is held at the floor adds 1/_FLOOR (1e9) to Pearson's
+        # sum; the guard
+        # judges the channels above it, as the information does (#705)
+        chi2_live = chi2 if live.all() else float(np.sum((n[live] - mu[live]) ** 2 / mu[live]) / dof)
     at = [i for i in range(len(th)) if span[i] > 0 and (th[i] - lo[i] < 1e-5 * span[i] or hi[i] - th[i] < 1e-5 * span[i])]
     for i, t, _sw in shape_prior or ():          # #773: ended on the bound its pull's target sits on (module docs, 5)
         if i in at and ((th[i] - lo[i] < 1e-5 * span[i] and t - lo[i] < 1e-5 * span[i]) or
@@ -1371,7 +1389,7 @@ def _poisson_map(m, n, th0, lo, hi, prior, shape_prior=None, sig=None):
         cov[1, :] = 0.0
         cov[:, 1] = 0.0
         at = [i for i in at if i != 1]
-    return th, cov, chi2, dof, at, ok, share
+    return th, cov, chi2, dof, at, ok, share, chi2_live
 
 
 def _floored(m, n, th, every=False):
@@ -1494,7 +1512,8 @@ def _area_and_error(th, cov, k, m=None):
     return a * h * w * k, math.sqrt(max(float(g @ cov @ g), 0.0)) * k
 
 
-def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=0.0, held=None, escape=None):
+def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=0.0, held=None, escape=None,
+            chi2_live=None):
     area, area_err = _area_and_error(th, cov, k, m)
     area_err = math.sqrt(area_err ** 2 + extra_err ** 2)
     sp = m.shape_of(th)
@@ -1509,14 +1528,14 @@ def _result(m, th, cov, chi2, dof, k, x0, xs, window, words, options, extra_err=
     args = ([p] + more, m.background_coef(th) * k, x0, xs, chi2, tuple(window), int(len(m.x)), True, '; '.join(words),
             options)
     if m.plain and m.fixed is None and m.tmpl is None:
-        return peaks.FitResult(*args)
+        return peaks.FitResult(*args, chi2_live=chi2_live)
     extra = {} if m.fixed is None else dict(held=(np.asarray(m.x, float), m.fixed * k), scatter=dict(held or {}))
     if m.tmpl is not None:                              # #739 step 5: the escape's term, in the spectrum's units
         t = m.t_idx
         extra['escape'] = dict(x=np.asarray(m.x, float), y=float(th[t]) * m.tmpl * k, size=m.esc_size(th),
                                error=math.sqrt(max(float(cov[t, t]), 0.0)) / m.t_scale,
                                shift=float((escape or {}).get('shift', 0.0)))
-    return ShapedFitResult(*args, line_shape=sp, **extra)
+    return ShapedFitResult(*args, line_shape=sp, chi2_live=chi2_live, **extra)
 
 
 def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 1), core='gaussian', held_w=None,
@@ -1556,7 +1575,7 @@ def _fit_shape(x, n, window, shape, c0, w0, fwhm_bounds, fixed=None, powers=(0, 
     for st in starts:
         m = _Model(xw, u, 'own', shape=shape, free=free, fixed=fw, powers=powers, core=core, held_w=held_w,
                    comp=comp, others=others, tmpl=tw)
-        th, cov, chi2, dof, at, ok, share = _poisson_map(m, nw, [h0, c0, w0] + bs + st + ex, lo, hi, None)
+        th, cov, chi2, dof, at, ok, share, _live = _poisson_map(m, nw, [h0, c0, w0] + bs + st + ex, lo, hi, None)
         mu = np.maximum(m.mu(th), _FLOOR)
         dev = float(2 * np.sum(mu - nw + np.where(nw > 0, nw * np.log(np.maximum(nw, _FLOOR) / mu), 0.0)))
         if np.isfinite(dev) and np.all(np.isfinite(th)):
@@ -3155,9 +3174,9 @@ def _pull_targets(opt, s, first, f):
 
 
 #: The guard on a degenerate point fit (module docs, 7; LSS_Reader2 #810, card s104): a point's fit whose chi2/dof is
-#: above this is flagged, and the guard picks a model. It never scales an error. On the 65-scan census of real scans
-#: (455 fits, 2026-12-19) no built-in preset's fit came near it: 3.3e3 at most at an element's point, 3.5e3 at the
-#: sum's; #789's "wide" reached 5e12.
+#: above this (over its live channels since card s124: module docs, 7, what it judges) is flagged, and the guard picks a
+#: model. It never scales an error. On the 65-scan census of real scans (455 fits, 2026-12-19) no built-in preset's fit
+#: came near it: 3.3e3 at most at an element's point, 3.5e3 at the sum's; #789's "wide" reached 5e12.
 GUARD_CHI2_DOF = 1e4
 #: The held scatter is a degenerate fit's cause where its sum over the window is above the data's counts there by more
 #: than this many of the window's noise (module docs, 7).
@@ -3200,8 +3219,36 @@ def below_edge(line_kev, beam_kev, n_points, family=None):
 
 
 def _degenerate(res):
-    """Whether a point's fit is degenerate (module docs, 7): its chi2/dof above ``GUARD_CHI2_DOF`` (NaN is not)."""
-    return bool(float(res.chi2_dof) > GUARD_CHI2_DOF)
+    """Whether a point's fit is degenerate (module docs, 7): its chi2/dof over the live channels (``chi2_live``) above
+    ``GUARD_CHI2_DOF``, or its reported one where it carries none (the linear path, or a held scatter that is the
+    cause: ``_judged``). NaN is not."""
+    live = getattr(res, 'chi2_live', None)
+    return bool(float(res.chi2_dof if live is None else live) > GUARD_CHI2_DOF)
+
+
+def _judged(res, fixed, n):
+    """``res`` as the guard judges it (module docs, 7, what it judges): where its held scatter ``fixed`` is the cause
+    against the data ``n`` (``_held_is_the_cause``), its live chi2/dof dropped (None), so that the reported one judges
+    it: a fit that cancels a held scatter above the data puts channels on the floor of its own (#810's real scan,
+    card s104). Otherwise ``res`` as it is."""
+    if getattr(res, 'chi2_live', None) is not None and _held_is_the_cause(fixed, n):
+        return replace(res, chi2_live=None)
+    return res
+
+
+def _floor_made(res):
+    """Whether only channels at the engine's floor lift ``res``'s reported chi2/dof above ``GUARD_CHI2_DOF``: its live
+    chi2/dof is not above it (#810, card s113)."""
+    live = getattr(res, 'chi2_live', None)
+    return live is not None and float(res.chi2_dof) > GUARD_CHI2_DOF and not float(live) > GUARD_CHI2_DOF
+
+
+def _floor_word(res):
+    """The words of a fit whose reported chi2/dof only the floor lifts above the guard's level (``_floor_made``)."""
+    return ("chi2/dof %.3g comes from channels where the model is at the engine's floor (%.0e counts, #705); over the "
+            "live channels it is %.3g, under the guard's %.0e: not degenerate, the error is the fit's own (#810, the "
+            "live-channel guard)"
+            % (float(res.chi2_dof), _FLOOR, float(res.chi2_live), GUARD_CHI2_DOF))
 
 
 def _held_excess(fixed, n):
@@ -3310,13 +3357,15 @@ def _point(k, d, els_k, opt, s):
         prior = None if pr is None else (shape[0], shape[1], pr[0], pr[1])
         th0 = [h0, shape[0], min(max(shape[1], opt.fwhm_bounds[0]), opt.fwhm_bounds[1])] + bs
         th0 += [sp_t[nm] for nm in free] + ex
-        ths, cov, chi2, dof, at, ok, share = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
+        ths, cov, chi2, dof, at, ok, share, live_t = _poisson_map(ms, n, th0, lo, hi, prior, _shape_prior(
             opt, free, 3 + nb_t, sp_t, _point_targets(s, 'total', k)), sig=sig_t)
         words = _words(at, names['own'] + _extra_names(ms), ok, share, opt.pull_share) + list(
             info_t[k].get('words', []))
-        rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc)
+        rt = _result(ms, ths, cov, chi2, dof, kt, x0, xs, s['window'], words, o, held=info_t[k], escape=esc,
+                     chi2_live=live_t)
         return ms, ths, cov, chi2, dof, words, rt
     ms, ths, cov, chi2, dof, words, rt = fit_sum(ft)
+    rt = _judged(rt, ft, n)
     if _degenerate(rt) and not s.get('guard_off'):       # the guard (#810; module docs, 7; off: (d))
         r1 = fit_sum(None) if _held_is_the_cause(ft, n) else None
         if r1 is not None and not _degenerate(r1[-1]):
@@ -3325,6 +3374,10 @@ def _point(k, d, els_k, opt, s):
             ft = None                                    # the side bands below take the sum as refitted
         else:
             rt, _, word = _misfit_error(rt, None, None if r1 is None else r1[-1])
+        words = words + [word]
+        rt = _with_word(rt, word)
+    elif _floor_made(rt):                                # #810: the floor's channels alone, said (card s124)
+        word = _floor_word(rt)
         words = words + [word]
         rt = _with_word(rt, word)
     xn = _extra_names(ms)
@@ -3398,8 +3451,8 @@ def _point(k, d, els_k, opt, s):
                 lo_e[me.t_idx] = 0.0
             sh_e = _shape_prior(opt, free, 3 + {'own': nb_t, 'scale': 1, 'held': 0}[kind], sp_e[e],
                                 _point_targets(s, e, k))
-            the, cove, chi2e, dofe, ate, oke, sharee = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e,
-                                                                    sig=sig_e)
+            the, cove, chi2e, dofe, ate, oke, sharee, live_e = _poisson_map(me, ne, t0, lo_e, hi_e, prior_e, sh_e,
+                                                                            sig=sig_e)
             extra, dd = 0.0, None
             if kind == 'held':
                 a_e = _area_and_error(the, cove, ke, me)[0]
@@ -3414,9 +3467,10 @@ def _point(k, d, els_k, opt, s):
             we_words = _words(ate, names[kind] + xn, oke, sharee, opt.pull_share) + list(
                 info_e[e][k].get('words', []))
             re_ = _result(me, the, cove, chi2e, dofe, ke, x0, xs, s['window'], we_words, o, extra_err=extra,
-                          held=info_e[e][k], escape=esc)
+                          held=info_e[e][k], escape=esc, chi2_live=live_e)
             return the, chi2e, dofe, dd, we_words, re_, _area_and_error(the, cove, ke, me)[1]
         the, chi2e, dofe, dd, we_words, re_, stat = fit_el(fe_)
+        re_ = _judged(re_, fe_, ne)
         if _degenerate(re_) and not s.get('guard_off'):  # the guard (#810; module docs, 7; off: (d))
             r1 = fit_el(None) if _held_is_the_cause(fe_, ne) else None
             if r1 is not None and not _degenerate(r1[5]):
@@ -3424,6 +3478,10 @@ def _point(k, d, els_k, opt, s):
                 the, chi2e, dofe, dd, we_words, re_, stat = r1
             else:
                 re_, stat, word = _misfit_error(re_, stat, None if r1 is None else r1[5])
+            we_words = we_words + [word]
+            re_ = _with_word(re_, word)
+        elif _floor_made(re_):                           # #810: the floor's channels alone, said (card s124)
+            word = _floor_word(re_)
             we_words = we_words + [word]
             re_ = _with_word(re_, word)
         if dd is not None:
