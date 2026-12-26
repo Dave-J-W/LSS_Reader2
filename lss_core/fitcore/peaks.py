@@ -172,7 +172,11 @@ class FitResult:
     polynomial in (x − ``x0``) / ``xs``; ``chi2_dof`` (weighted fits:
     against the given σ); ``window`` the x range fitted; ``points`` used;
     ``ok`` and ``message``; ``found``: what the search found (centre,
-    height, fwhm, prominence in σ)."""
+    height, fwhm, prominence in σ); ``chi2_live``: the per-element engine's
+    Pearson chi2/dof over the channels where its model is above its floor, on
+    the same dof (LSS_Reader2 #810, the live-channel guard; ``fitcore.elements``
+    module docs, 7),
+    or None where the guard judges the reported chi2/dof (every other fit)."""
     peaks: list
     background: np.ndarray
     x0: float
@@ -184,6 +188,7 @@ class FitResult:
     message: str = ''
     options: FitOptions = None
     found: list = field(default_factory=list)
+    chi2_live: float = None
 
     def background_at(self, x):
         x = np.asarray(x, float)

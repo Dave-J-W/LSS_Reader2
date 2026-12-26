@@ -15,9 +15,19 @@ is set aside and the start is the line asked for, so no point there is degenerat
 - On row 0 under "wide" C1 sets the sum's line aside and says so; every point's line stays within Fit lines'
   CENTRE_TOLERANCE of the detector's width of the line asked for, and no point is above the guard's level.
 - The default preset on row 0 is untouched: the guard never acts, and chi2/dof stays below its level.
+
+Since card s124 (#810's live-channel guard; the owner, 2026-12-23: "yes, build the live-channel guard now, study the
+floor right after") the guard judges the chi2/dof over the channels where the model is above the engine's floor, and
+the reported one where the held scatter is the cause. A fit whose reported chi2/dof only the floor's channels lift
+above the level keeps its own error and says so. On these scans and on ``tests/test_private_mca_elements.py``'s energy
+scans, each fit's action is compared with the guard as it was (the reported chi2/dof judging every fit): nothing the old
+guard left alone is widened now, a fit widened now is degenerate over its live channels (or its held scatter is the
+cause), and on a scan where the old guard never acted every fit is the same to the bit.
 """
+import collections
 import json
 import os
+import warnings
 from dataclasses import replace
 
 import numpy as np
@@ -93,16 +103,19 @@ def _points(fc):
 def test_wide_never_reports_a_small_error_from_a_degenerate_fit():
     from lss_core.fitcore import elements as E
     fc = _fit(_case(1), wide=True)
-    acted = 0
+    acted = floor = 0
     for r, words in _points(fc):
         said = [w for w in words if 'the guard (#810)' in w]
         acted += bool(said)
-        if r.chi2_dof > E.GUARD_CHI2_DOF:
-            assert said, (r.chi2_dof, r.peaks[0].area, r.peaks[0].area_err)
+        if E._degenerate(r):            # over its live channels, or the reported where the held scatter is the cause
+            assert said, (r.chi2_dof, r.chi2_live, r.peaks[0].area, r.peaks[0].area_err)
             assert any('#799 item 10' in w for w in said)           # kept and widened (R2)
             assert r.peaks[0].area_err >= abs(r.peaks[0].area) * (1 - 1e-12)
+        elif r.chi2_dof > E.GUARD_CHI2_DOF and not said:            # the floor's channels alone (card s124): said
+            assert any("the engine's floor" in w for w in words), (r.chi2_dof, r.chi2_live)
+            floor += 1
         assert np.isfinite(r.peaks[0].area) and r.peaks[0].area_err > 0
-    assert acted                                                    # the case is there: the guard acts on this scan
+    assert acted + floor                                            # the case is there: the scan reaches the level
 
 
 def test_wide_keeps_the_line_at_the_line_asked_for_on_s104s_scan():
@@ -124,3 +137,98 @@ def test_the_default_is_untouched():
     for r, words in _points(fc):
         assert not [w for w in words if 'the guard (#810)' in w]
         assert r.chi2_dof < E.GUARD_CHI2_DOF
+
+
+# ---- card s124: the live-channel guard against the guard as it was, on real scans ----
+
+ACTIONS = (('w', '#799 item 10'), ('r', 'refitted without it'), ('f', "the engine's floor"))
+
+
+def _action(words):
+    """A point fit's guard action from its words: 'w' widened, 'r' refitted without the held scatter, 'f' the floor's
+    words (card s124), '' none."""
+    for a, key in ACTIONS:
+        if any(key in w for w in words):
+            return a
+    return ''
+
+
+def _old_judgment(m):
+    """The guard as it was before card s124: the reported chi2/dof judges every fit (``m``: a monkeypatch)."""
+    from lss_core.fitcore import elements as E
+    m.setattr(E, '_degenerate', lambda res: bool(float(res.chi2_dof) > E.GUARD_CHI2_DOF))
+    m.setattr(E, '_floor_made', lambda res: False)
+
+
+def _same(a, b):
+    return (a.peaks[0].area == b.peaks[0].area and a.peaks[0].area_err == b.peaks[0].area_err and
+            a.chi2_dof == b.chi2_dof)
+
+
+def _compare(after, before, label):
+    """Every point fit's action now (``after``) against the guard as it was (``before``), both ``_points`` lists:
+    the invariants of card s124, and the counts said (a warning, so that the runner's log keeps them)."""
+    from lss_core.fitcore import elements as E
+    assert len(after) == len(before)
+    moves = collections.Counter()
+    for (ra, wa), (rb, wb) in zip(after, before):
+        a, b = _action(wa), _action(wb)
+        moves[b + '>' + a] += 1
+        if a == 'w':                                    # widened now: degenerate as the guard judges it now
+            assert E._degenerate(ra), (label, ra.chi2_dof, ra.chi2_live)
+        if a == 'f':                                    # the floor's words: its own error, under the level where it lives
+            assert not [w for w in wa if 'the guard (#810)' in w] and ra.chi2_live <= E.GUARD_CHI2_DOF
+        assert not (b == '' and a == 'w'), label        # nothing the old guard left alone is widened now
+    if not any(_action(wb) for _, wb in before):        # the old guard never acted: nothing moves, to the bit
+        assert all(_same(ra, rb) for (ra, _), (rb, _) in zip(after, before)), label
+    warnings.warn('#810 live-channel guard (card s124), %s: %d fits, before>after %s' % (
+        label, len(after), ', '.join('%s %d' % (k, v) for k, v in sorted(moves.items()))))
+    return moves
+
+
+@pytest.mark.parametrize('k, wide', [(0, False), (0, True), (1, False), (1, True)],
+                         ids=['row0-default', 'row0-wide', 'row1-default', 'row1-wide'])
+def test_the_live_channel_guard_against_the_old_on_the_guards_scans(k, wide, monkeypatch):
+    row = _case(k)
+    after = _points(_fit(row, wide))
+    with monkeypatch.context() as m:
+        _old_judgment(m)
+        before = _points(_fit(row, wide))
+    _compare(after, before, 'guard row %d %s' % (k, 'wide' if wide else 'default'))
+
+
+def _elements_scan(k):
+    """``tests/test_private_mca_elements.py``'s entry ``k`` fitted whole with the window's default (the scan's own
+    escape scale), as ``tests/test_private_fit_floor.py`` fits it. Returns the fit code's ``ElementsFit``."""
+    from lss_core import fitlines, mcaelements_fit as F
+    from lss_core.fitcore import elements as E
+    import test_private_edge_family as tpe
+    each, total, options, beams, _window = tpe._whole(k)
+    esc = fitlines.scan_escape(total, [{'Energy': float(b)} for b in beams], options['options'], True)
+    options = dict(options, escape_scale=esc['scale'])
+    got = []
+    real = E.fit_elements
+
+    def keep(*a, **kw):
+        got.append(real(*a, **kw))
+        return got[-1]
+    E.fit_elements = keep
+    try:
+        out = F.fit_elements(each, total, options)
+    finally:
+        E.fit_elements = real
+    assert not getattr(out, 'failed', '')
+    return got[-1]
+
+
+@pytest.mark.slow
+def test_the_live_channel_guard_against_the_old_on_the_energy_scans(monkeypatch):
+    import test_private_mca_elements as pme
+    if not pme.SCANS:
+        pytest.skip(pme.NO_LIST)
+    for k in pme.INDICES:
+        after = _points(_elements_scan(k))
+        with monkeypatch.context() as m:
+            _old_judgment(m)
+            before = _points(_elements_scan(k))
+        _compare(after, before, 'energy scan %d, the default' % k)

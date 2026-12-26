@@ -308,8 +308,8 @@ def test_a_length_its_pull_put_on_its_targets_bound_is_not_flagged():
     n = np.random.default_rng(7).poisson(m.mu([400.0, 5.0, 0.12, 0.08])).astype(float)
     for target in (0.005, 0.5):                                   # either bound
         for start in (0.05, target):          # from inside, or from the bound (the old flag fired there: within 1e-5)
-            th, _cov, _chi2, _dof, at, ok, _sh = E._poisson_map(m, n, np.array([300.0, 5.01, 0.11, start]), _LO, _HI,
-                                                                None, shape_prior=[(3, target, 0.010)])
+            th, _cov, _chi2, _dof, at, ok, _sh, _live = E._poisson_map(
+                m, n, np.array([300.0, 5.01, 0.11, start]), _LO, _HI, None, shape_prior=[(3, target, 0.010)])
             assert ok and abs(th[3] - target) < 0.001, (target, start, th[3])   # by the bound, where its pull put it
             assert 3 not in at, (target, start, th[3], at)
 
@@ -321,7 +321,7 @@ def test_a_length_the_data_push_onto_a_bound_is_still_flagged():
     m = _Tailed(0.5)
     n = np.random.default_rng(11).poisson(m.mu([400.0, 5.0, 0.12, 0.001])).astype(float)
     for prior in ([(3, 0.05, 1.0)], None):
-        th, _cov, _chi2, _dof, at, ok, _sh = E._poisson_map(m, n, np.array([300.0, 5.01, 0.11, 0.05]), _LO, _HI,
-                                                            None, shape_prior=prior)
+        th, _cov, _chi2, _dof, at, ok, _sh, _live = E._poisson_map(
+            m, n, np.array([300.0, 5.01, 0.11, 0.05]), _LO, _HI, None, shape_prior=prior)
         assert ok and th[3] - _LO[3] < 1e-5 * (_HI[3] - _LO[3]), (prior, th[3])
         assert 3 in at, (prior, th[3], at)

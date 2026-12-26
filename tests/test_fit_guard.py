@@ -7,6 +7,12 @@
   below its own.
 Never a scale by sqrt(chi2/dof).
 
+Since card s124 (#810's live-channel guard; the owner, 2026-12-23: "yes, build the live-channel guard now, study the
+floor right after") the guard judges Pearson's chi2/dof over the channels where the model is above the engine's floor
+(the result's ``chi2_live``): one count where the model is held at the floor adds 1e9 to the reported sum. A fit lifted
+above the level by those channels alone keeps its own error and says so; where the held scatter is the cause, the
+reported chi2/dof judges, as before.
+
 The case is #810's real one drawn synthetic: on the edge scan of tests/test_scatter.py, one source's held scatter at
 one point blown up 1000 x, as the real scan had its scatter sized from above the beam (2 to 5.9e4 x the data). The
 real scan itself is in tests/test_private_fit_guard.py."""
@@ -219,3 +225,111 @@ def test_every_built_in_preset_is_untouched_by_the_guard(monkeypatch, scan, name
     assert np.array_equal(on.combined['I'], off.combined['I'], equal_nan=True)
     assert np.array_equal(on.combined['dI'], off.combined['dI'], equal_nan=True)
     assert np.array_equal(on.total_dI, off.total_dI, equal_nan=True)
+
+
+def _plain_result(chi2, live):
+    from lss_core.fitcore import peaks
+    p = peaks.Peak(4.5, 0.0, 0.15, 0.0, 10.0, 1.0, 2.0, 0.2, 'gaussian', 0.0)
+    return peaks.FitResult([p], [0.0, 0.0], 4.5, 1.0, chi2, (4.0, 5.0), 61, True, '', None, chi2_live=live)
+
+
+def test_the_live_chi2_leaves_out_the_channels_on_the_floor_alone():
+    """The statistic itself (card s113): the background held steeply down, so the model is at the engine's floor over
+    the window's upper part. With no count there the two chi2/dof agree to the floor's own size; one count there adds
+    1/floor to the reported sum and nothing to the live one, which is Pearson's over the live channels on the same
+    dof."""
+    x = np.linspace(4.0, 5.0, 61)
+    u = (x - 4.5) / 0.5
+    m = E._Model(x, u, 'own', shape='gauss', powers=(0, 1), core='gaussian')
+    truth = np.array([40.0, 4.3, 0.15, 5.0, -30.0])            # height, centre, FWHM, background 5 - 30 u
+    lo = np.array([0.0, 4.2, 0.1, 4.99, -30.01])
+    hi = np.array([200.0, 4.4, 0.2, 5.01, -29.99])
+    n = np.round(np.clip(np.asarray(m.mu(truth), float), 0.0, None))
+    got = {}
+    for planted in (0, 1):
+        nn = n.copy()
+        nn[-1] = planted
+        th, cov, chi2, dof, at, ok, share, live = E._poisson_map(m, nn, truth, lo, hi, None)
+        raw = np.asarray(m.mu(th), float)
+        on = raw > E._FLOOR
+        mu = np.maximum(raw, E._FLOOR)
+        assert (~on).sum() >= 20 and nn[~on].sum() == planted          # the case: the floor, with that count alone
+        assert chi2 == pytest.approx(float(np.sum((nn - mu) ** 2 / mu)) / dof, rel=1e-12)
+        assert live == pytest.approx(float(np.sum((nn[on] - mu[on]) ** 2 / mu[on])) / dof, rel=1e-12)
+        got[planted] = (chi2, live, dof)
+    (c0, l0, d0), (c1, l1, d1) = got[0], got[1]
+    assert abs(c0 - l0) * d0 < 1e-6                                     # no count on the floor: the same
+    assert c1 * d1 > 0.99 / E._FLOOR and c1 > 1e3 * E.GUARD_CHI2_DOF     # one count: far above the guard's level
+    assert l1 == pytest.approx(l0, rel=1e-6) and l1 < 1.0                # and nothing where the model lives
+
+
+def test_the_guard_judges_the_live_channels():
+    floor_made = _plain_result(1.2e7, 26.0)
+    assert not E._degenerate(floor_made) and E._floor_made(floor_made)
+    word = E._floor_word(floor_made)
+    assert "the engine's floor" in word and '1.2e+07' in word and '26' in word and 'sqrt' not in word
+    misfit = _plain_result(1.2e7, 1.5e4)                    # a misfit where the model lives too
+    assert E._degenerate(misfit) and not E._floor_made(misfit)
+    assert E._degenerate(_plain_result(1.2e7, None))         # no live chi2/dof (the linear path): the reported judges
+    fine = _plain_result(50.0, 50.0)
+    assert not E._degenerate(fine) and not E._floor_made(fine)
+    # the held scatter the cause: the reported chi2/dof judges, as before (its cancellation floors channels itself)
+    n = np.full(50, 100.0)                                   # 5000 counts, noise sqrt(5000) = 70.7
+    held = E._judged(floor_made, np.full(50, 108.0), n)      # 400 above: 5.7 of the noise
+    assert held.chi2_live is None and E._degenerate(held) and not E._floor_made(held)
+    assert E._judged(floor_made, None, n) is floor_made
+    assert E._judged(floor_made, np.full(50, 106.0), n) is floor_made     # 300 above: 4.2, not the cause
+    assert E._judged(fine, np.full(50, 108.0), n).chi2_live is None and not E._degenerate(
+        E._judged(fine, np.full(50, 108.0), n))              # a good fit stays good whatever judges it
+
+
+def _lifted(monkeypatch, live_too):
+    """Every fit at ``K_BAD`` (the sum's and each element's) with its reported chi2/dof lifted by one count on the
+    floor (1/floor over its dof); its live one as fitted, or lifted too (``live_too``)."""
+    real_point, real_map = E._point, E._poisson_map
+    at = {'k': None}
+
+    def point(k, d, els_k, opt, s):
+        at['k'] = k
+        return real_point(k, d, els_k, opt, s)
+
+    def pmap(*a, **kw):
+        out = real_map(*a, **kw)
+        if at['k'] != K_BAD:
+            return out
+        th, cov, chi2, dof, bound, ok, share, live = out
+        up = 1.0 / E._FLOOR / dof
+        return th, cov, chi2 + up, dof, bound, ok, share, live + up if live_too else live
+    monkeypatch.setattr(E, '_point', point)
+    monkeypatch.setattr(E, '_poisson_map', pmap)
+
+
+def test_a_fit_lifted_by_the_floor_alone_keeps_its_own_error_and_says_so(monkeypatch, scan):
+    """The wiring through ``_point`` (the pulled path; the linear one has no such floor), the sum and every element.
+    Before card s124 each of these fits was widened to cover the line absent."""
+    base = _fit(scan, 'pulled')
+    with monkeypatch.context() as m:
+        _lifted(m, live_too=False)
+        r = _fit(scan, 'pulled')
+    fits = [(r.total[K_BAD], base.total[K_BAD], r.point_flags[K_BAD])] + [
+        (r.each[e][K_BAD], base.each[e][K_BAD], r.flags[e][K_BAD]) for e in range(len(r.each))
+        if r.each[e][K_BAD] is not None]
+    assert len(fits) > 2
+    for q, b, words in fits:
+        assert q.chi2_dof > 1e3 * E.GUARD_CHI2_DOF and q.chi2_live == b.chi2_live     # the case
+        assert (q.peaks[0].area, q.peaks[0].area_err) == (b.peaks[0].area, b.peaks[0].area_err)   # its own error
+        assert any("the engine's floor" in w for w in words) and "the engine's floor" in q.message
+        assert not [w for w in words if 'the guard (#810)' in w]
+    for e, row in enumerate(r.each):                          # every other point as it was
+        for k, q in enumerate(row):
+            if k != K_BAD and q is not None:
+                assert _same(q, base.each[e][k]), (e, k)
+    assert [c['area_err'] for c in r.combined] == [c['area_err'] for c in base.combined]
+    # lifted where the model lives too: a misfit, widened to cover the line absent (R2; no held scatter to blame)
+    _lifted(monkeypatch, live_too=True)
+    w = _fit(scan, 'pulled')
+    for q, words in [(w.total[K_BAD], w.point_flags[K_BAD])] + [(w.each[e][K_BAD], w.flags[e][K_BAD])
+                                                               for e in range(len(w.each))
+                                                               if w.each[e][K_BAD] is not None]:
+        assert any('#799 item 10' in x for x in words), words
+        assert q.peaks[0].area_err >= abs(q.peaks[0].area) * (1 - 1e-12)
