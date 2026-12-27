@@ -375,14 +375,16 @@ def _plain_background(background):
 
 
 def script(spec, scans, background, band, aveframe, avepoint, errors, absfac=None, monitor_gain=True,
-           per_photon=False, db_pos=None):
+           per_photon=False, db_pos=None, divide_by=None):
     """The recipe of a GIOXS reduction, which lss_core.live remakes: ``gioxs = exp.gioxs(scans, background=...,
     band=..., aveframe=..., avepoint=..., errors=..., absfac=..., monitor_gain=..., per_photon=..., db_pos=...)`` and
     ``gioxs.save('<SPEC name>')``. Every keyword ``Experiment.gioxs`` reads is named, always, but ``points`` and
     ``progress`` (live carries a series that grows, and a remake is not stopped), ``background=None`` for none
     (nothing subtracted), so that a default changed later does not change a remake; ``errors`` as
-    lss_core.errors.script_kw writes it (None: today's default model, named)."""
+    lss_core.errors.script_kw writes it (None: today's default model, named). ``divide_by`` (#921) is written only
+    when it is not Monc, so that every recipe written before reads as it did."""
     from .errors import as_model, script_kw
+    from . import divisor
     kw = ['background=%r' % (_plain_background(background),),
           'band=%r' % (None if band is None else (float(band[0]), float(band[1])),),
           'aveframe=%r' % (None if aveframe is None else int(aveframe),),
@@ -390,6 +392,8 @@ def script(spec, scans, background, band, aveframe, avepoint, errors, absfac=Non
           script_kw(as_model(errors)), 'absfac=%r' % (absfac,), 'monitor_gain=%r' % bool(monitor_gain),
           'per_photon=%r' % bool(per_photon),
           'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),)]
+    if divisor.script_kw(divide_by):
+        kw.append(divisor.script_kw(divide_by))
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'gioxs = exp.gioxs(%r, %s)\ngioxs.save(%r)' % (sorted(int(s) for s in scans), ', '.join(kw), name)
 

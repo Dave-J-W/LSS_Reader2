@@ -423,8 +423,8 @@ class ColumnsBox(QGroupBox):
         row = QHBoxLayout()
         self.gainCheck = QCheckBox('/ gain')
         self.gainCheck.setObjectName('alignGainCheckBox')
-        self.gainCheck.setToolTip('Times Monc\'s gain factor (its amplifier setting, from the header), as the '
-                                  'SpecPlot\'s "/ gain"; only for Monc')
+        self.gainCheck.setToolTip('Times the monitor\'s gain factor from the header (Monc\'s; Monp\'s where '
+                                  'recorded); only for Monc or Monp')
         self.photonCheck = QCheckBox('/ photon')
         self.photonCheck.setObjectName('alignPhotonCheckBox')
         self.photonCheck.setToolTip('Per incident photon: Monc turned into photons with its calibration (#292), as '
@@ -490,6 +490,14 @@ class ColumnsBox(QGroupBox):
             check.blockSignals(True)
             check.setChecked(bool(st.get(key)))
             check.blockSignals(False)
+        self.enable_gain()
+
+    def enable_gain(self):
+        """#921: "/ gain" only for a monitor with a gain (Monc, or Monp where its header records it), "/ photon"
+        only for Monc; greyed otherwise, where they did nothing."""
+        mon = self.monCombo.currentData() or ''
+        self.gainCheck.setEnabled(mon in ('Monc', 'Monp'))
+        self.photonCheck.setEnabled(mon == 'Monc')
 
     def changed(self, *_a):
         m = self.model
@@ -501,6 +509,7 @@ class ColumnsBox(QGroupBox):
         st['monitor_gain'] = self.gainCheck.isChecked()
         st['per_photon'] = self.photonCheck.isChecked()
         st['log'] = self.logCheck.isChecked()
+        self.enable_gain()
         m.settingsChanged.emit()
         if m.settings_key() != before and m.scans:
             self.timer.start()

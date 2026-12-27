@@ -27,6 +27,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBox
                              QWidget)
 
 from expgui import base
+from expgui import divide as _divide
 from expgui.base import ExperimentModel, Worker, figure_card, left_column, message_on, series_label
 from expgui.errors import errors_kw, model_of as errors_model
 from views import addendumtip
@@ -40,8 +41,9 @@ RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.
 STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
-MAP_KEYS = ('response', 'distance', 'relax', 'monitor_doubt')    # the settings a map is made with (the monitor rule,
-                                                                 # #621); the bands and fits are not
+MAP_KEYS = ('response', 'distance', 'relax', 'monitor_doubt', 'divide')   # the settings a map is made with (the
+                                                                 # monitor rule, #621; what it divides by, #921); the
+                                                                 # bands and fits are not
 
 
 file_part = base.file_part           # the open file's part of a map_key (base.file_part)
@@ -135,9 +137,10 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     key = map_key(exp, scans, st)
     res = keep.get(key) if keep is not None else None
     if res is None:
-        res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance']), axes='Q',
-                      relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'),     # #621
-                      **errors_kw(st))
+        res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance'],
+                                               **_divide.gid_params(st.get('divide'))),      # #921
+                      axes='Q', relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'),     # #621
+                      divide_by=_divide.divide_by(st.get('divide')), **errors_kw(st))
         if keep is not None:
             keep.put(key, res)
     prod = res.products('Q')
@@ -167,6 +170,9 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     if errors_model(st) is not None:                       # the Errors pane's model, when not the default
         from lss_core import errors as errmod
         more.append(errmod.script_kw(errors_model(st)))
+    from lss_core import divisor
+    if divisor.script_kw(_divide.divide_by(st.get('divide'))):  # #921: what the frames were divided by, not Monc
+        more.append(divisor.script_kw(_divide.divide_by(st.get('divide'))))
     map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax,
                                more=more)
     notes = list(getattr(res, 'warnings', None) or [])

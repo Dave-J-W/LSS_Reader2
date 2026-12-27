@@ -4,15 +4,16 @@ The owner chose: a core set on every page first, the normalisation and every num
 experiments share, then each page's own badges as m679e2 drew them. Main man's reading of the owner's e2 answer on
 the Errors pane adds the monitor's error model, the one error setting every experiment shares, to the core set.
 
-- **Core, on every page:** ``norm``, what the page's reductions divide by (its own setting where it has one, else
-  the recipe's fixed one), and ``monitor``, the shared monitor model of the Errors pane. Any other key that every
+- **Core, on every page:** ``norm``, what the page's reductions divide by (the Monitors tab of "Monitors and
+  detectors", ``expgui.divide``, one setting for every experiment since #921; Alignment's own monitor row), and
+  ``monitor``, the shared monitor model of the Errors pane. Any other key that every
   experiment's ``DEFAULTS`` holds and that changes numbers (``shared_keys``; none today) gets a core badge too.
 - **The page's own** (``OWN``): the settings of the experiment on show that change its numbers. Display-only
   settings (the log scale) get none.
 - A badge whose setting is away from its default is drawn orange. Preferences' ``state_badges`` (the old GUI's
   setting, read again on every update) shows them always, only when not the default, or never.
-- A click shows the badge's control on its page and flashes it; the error badges open the Errors pane; a badge
-  with no control in the layout says so in the status bar.
+- A click shows the badge's control on its page and flashes it; the error badges open the Errors pane; the norm
+  badge opens "Monitors and detectors" (#918); a badge with no control in the layout says so in the status bar.
 """
 
 import logging
@@ -40,42 +41,42 @@ ENTRY = {'norm': 'exp.badges.norm', 'monitor': 'exp.badges.monitor', 'errors': '
 PAGE_ENTRY = 'exp.badges.page'                     # every page's own badge but the error model's
 NO_CONTROL = 'No control for this in the layout yet: %s'
 
-# what a recipe divides by when its page has no control for it (lss_core.experiment's defaults)
-FIXED_NORM = {
-    'reflectivity': ('/ Monc', 'Reflectivity divides each frame by Monc, and the patch joins the scans.'),
-    'gid': ('/ Monc / gain', 'GID divides each frame by Monc with the Monc gain correction, fixed for now.'),
-    'gixos': ('/ Monc / gain', 'GIXOS divides each frame by Monc with the Monc gain correction, fixed for now.'),
-    'gisaxs': ('/ Monc / gain', 'GISAXS divides each frame by Monc with the Monc gain correction, unless the '
-                                'preference for raw counts is on.'),
-}
-NORM_TARGET = {'alignment': 'alignMonitorComboBox'}     # pages whose normalisation has a control
+NORM_TARGET = 'normDialog'      # #918: the norm badge opens "Monitors and detectors" on every page
 
 
 def _norm_words(st):
-    """('/ Monc / gain', is the default, the words for a tooltip) from a monitor, gain and per-photon setting."""
-    mon = str(st.get('monitor') or 'Monc')
-    if st.get('per_photon'):
+    """('/ Monc / gain', is the default, the words for a tooltip) from Alignment's monitor, gain and per-photon
+    setting (#921: 'counts' with no monitor, '/ s' over the counting time)."""
+    from lss_core import divisor
+    mon = st.get('monitor') if 'monitor' in st else 'Monc'
+    if not mon:
+        return 'counts', False, 'nothing (the counts as recorded)'
+    mon = str(mon)
+    if mon == divisor.TIME_COLUMN:
+        return '/ s', False, 'the counting time'
+    if st.get('per_photon') and mon == 'Monc':
         return '/ %s Photons' % mon, False, '%s per incident photon (the gain included)' % mon
-    if st.get('monitor_gain', True):
+    if st.get('monitor_gain', True) and mon in ('Monc', 'Monp'):
         return '/ %s / gain' % mon, mon == 'Monc', '%s counts with the gain correction' % mon
     return '/ %s' % mon, False, '%s counts, no gain correction' % mon
 
 
-def norm_badge(exp, st):
-    """The core ``norm`` badge of experiment ``exp`` with settings ``st``; None on the Session page."""
-    if exp in ('alignment', 'fluorescence'):
+def norm_badge(exp, st, gain_known=False):
+    """The core ``norm`` badge of experiment ``exp`` with settings ``st``; None on the Session page. Alignment's
+    from its own monitor row; every other experiment's from what every experiment divides by (``st['divide']``,
+    ``expgui.divide``). ``gain_known``: the open file records Monp's gain. A click opens Monitors and detectors."""
+    from . import divide as D
+    if exp == 'alignment':
         text, default, words = _norm_words(st)
-        if exp == 'fluorescence':
-            return Badge('norm', text, default, 'Fluorescence divides each spectrum by %s, fixed for now.' % words,
-                         None)
-        return Badge('norm', text, default, 'Alignment divides y by %s (click for its monitor row).' % words,
-                     NORM_TARGET['alignment'])
+        return Badge('norm', text, default, 'Alignment divides y by %s, its own row (click for Monitors and '
+                                            'detectors).' % words, NORM_TARGET)
     if exp == 'gisaxs' and st.get('raw_counts'):
         return Badge('norm', 'raw counts', False, 'GISAXS shows the detector\'s raw counts, not per Monc (the '
-                                                  'preference for raw counts).', None)
-    if exp in FIXED_NORM:
-        text, tip = FIXED_NORM[exp]
-        return Badge('norm', text, True, tip, None)
+                                                  'preference for raw counts).', NORM_TARGET)
+    if exp in D.TAKES:
+        v = st.get('divide')
+        return Badge('norm', D.badge_text(v, gain_known=gain_known), D.divide_default(v),
+                     '%s (click for Monitors and detectors).' % D.divide_words(v), NORM_TARGET)
     return None
 
 
@@ -167,10 +168,16 @@ def _reflectivity(st, d):
 
 
 def _gid(st, d):
+    from . import divide as D
     response = str(st.get('response') or d['response'])
     distance = str(st.get('distance') or d['distance'])
     relax = bool(st.get('relax'))
+    v = D.value_of(st.get('divide'))
+    out = v['gid_absorbers'] or v['by'] == 'photons'        # #921: per incident photon takes them out too
     return [errors_badge(st),
+            Badge('absorbers', 'absorbers %s' % ('out' if out else 'in'), out == D.DEFAULT['gid_absorbers'],
+                  'GID maps %s the absorbers (click for Monitors and detectors).' % ('take out' if out else 'keep'),
+                  NORM_TARGET),
             Badge('response', 'response: %s' % response, response == d['response'],
                   'The column response the patch divides out: %s (click for its box).' % response,
                   'gidReduceResponseComboBox'),
@@ -255,9 +262,10 @@ OWN = {'reflectivity': _reflectivity, 'gid': _gid, 'fluorescence': _fluorescence
 def page_badges(exp, model, monitor_model, shared=()):
     """The badges of the page of experiment ``exp`` (its ``model``, None on the Session page), in order: the core
     set, then its own."""
+    from . import divide as D
     st = dict(model.settings) if model is not None else {}
     out = []
-    nb = norm_badge(exp, st) if model is not None else None
+    nb = norm_badge(exp, st, D.monp_gain_known(getattr(model, 'exp', None))) if model is not None else None
     if nb is not None:
         out.append(nb)
     out.append(monitor_badge(monitor_model, takes=model is not None and getattr(model, 'ERRORS', True)))

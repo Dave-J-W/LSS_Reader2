@@ -26,6 +26,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayou
                              QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui import divide as _divide
 from expgui.base import ExperimentModel, figure_card, left_column, message_on, series_label
 from expgui.errors import model_of as errors_model
 from views import addendumtip
@@ -204,6 +205,8 @@ def fluo_job(exp, scans, st, progress=None):
     elements = bool(st.get('elements')) and mode == 'xfntr'
     if mode == 'exafs':
         kw.pop('monitor_doubt', None)            # EXAFS takes the rule in Experiment.exafs below (its own witness)
+    else:                                        # #921: the Monitors tab's choice (EXAFS keeps Monc: mu = I_f / I_0)
+        kw.update(_divide.core_kw(st.get('divide')))
     flu = exp.fluorescence(scans, elements=elements, **kw)
     sp = exp.spectra(scans, st.get('channels'))
     rep = getattr(flu, 'doubt', None)            # #621: the spectra the monitor rule left out, out of the list too

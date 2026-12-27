@@ -193,8 +193,11 @@ def _wants_relax(e):
 def _check_map(r, st, exp, k, fails, fi, remake):
     """The page's result ``r`` (made with ``st``) against the core; returns whether the recipe was remade."""
     from lss_core import gidpeaks, live
-    res = exp.gid(r.scans, params=dict(response=st['response'], distance=st['distance']), axes='Q',
-                  relax=bool(st.get('relax')), monitor_doubt=st.get('monitor_doubt'))     # #621: the page's rule
+    from expgui import divide as D
+    res = exp.gid(r.scans, params=dict(response=st['response'], distance=st['distance'],
+                                       **D.gid_params(st.get('divide'))),         # #921: the absorbers and the gain
+                  axes='Q', relax=bool(st.get('relax')), monitor_doubt=st.get('monitor_doubt'),  # #621: the page's
+                  divide_by=D.divide_by(st.get('divide')))
     if not _same(r.gid.data, res.data):
         fails.append((fi, k, 'the map differs from Experiment.gid'))
     if not _same(r.cut, res.cut('Q H', r.band), RTOL):
@@ -226,20 +229,29 @@ def _rows_of(window, scans):
     return out
 
 
-def _window_map(window, qapp, spec, out, r, st):
+def _window_map(window, qapp, spec, out, r, st, exp=None):
     """The main window's GID Patch of ``r.scans`` with the page's Response and Distance: its map; None when its
     effective settings are not the page's (``settings differ``, the only case that is not a failure); ``NO_MAP`` when
-    the patch gave no map in time (a failure)."""
+    the patch gave no map in time (a failure). #921: the window takes the page's normalisation (its worksheet's
+    Normalise box) and gain setting; its own frames carry no gain (only Experiment.gid sets it), so with the gain on
+    its map is multiplied by the series' gain where every scan shares one (``exp``), and is not compared otherwise."""
     window.prefs['auto_save'] = False
     window.openSpecFile(fname=spec)
     window.directory = str(out)
     qapp.processEvents()
     sweep._select_scans(window, qapp, _rows_of(window, r.scans))
     sweep._select_images(window, qapp, None)
-    window.gidParams = dataclasses.replace(window.gidParams, response=st['response'], distance=st['distance'])
+    window.gidParams = dataclasses.replace(window.gidParams, response=st['response'], distance=st['distance'],
+                                           normalise=r.gid.params.normalise, gain=r.gid.params.gain)
     window.pilGIDRelax = 1 if st.get('relax') else 0
     if window.gidEffectiveParams() != r.gid.params:
         return None
+    scale = 1.0
+    if r.gid.params.gain and r.gid.params.normalise != 'photons':
+        gains = {round(float(exp._scan_gain(int(n), True, False)), 12) for n in r.scans} if exp is not None else set()
+        if len(gains) != 1:
+            return None                                  # one gain per scan: the window applies none
+        scale = gains.pop()
     window.pilGIDData = None
     window.gidPatchPushButton.click()
     end = time.time() + 900
@@ -247,7 +259,7 @@ def _window_map(window, qapp, spec, out, r, st):
         qapp.processEvents()
         time.sleep(0.05)
     got = getattr(window, 'pilGIDData', None)
-    return NO_MAP if got is None else got
+    return NO_MAP if got is None else (got if scale == 1.0 else np.asarray(got, float) * scale)
 
 
 def _draw_pages(qapp, recorder, spec, out, scans, fails, fi, judge):
@@ -370,7 +382,7 @@ def test_gid_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_l
                 elif n['window'] + n['settings_differ'] + n['window_failed'] < MAX_WINDOW_SERIES:
                     _exceptions(recorder, fails, fi, 'in the model')       # before the window's, so each is named right
                     try:
-                        got = _window_map(window, qapp, spec, out + '_mw', r, st)
+                        got = _window_map(window, qapp, spec, out + '_mw', r, st, exp)
                     except Exception as e:         # noqa: BLE001 (counted, never named)
                         n['window_failed'] += 1
                         fails.append((fi, k, 'the window raised %s' % type(e).__name__))

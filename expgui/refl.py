@@ -41,6 +41,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboB
                              QWidget)
 
 from . import base
+from . import divide as _divide
 # the shared machinery (expgui/base.py), importable from here as before: the tests and atlas.py use these names
 from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figure_card, left_column,  # noqa: F401
                    message_on, parse_scans, scans_text, series_label, wait_workers)
@@ -108,6 +109,9 @@ def reflectivity_kwargs(st):
         kw['saturated'] = 'keep'
     if st.get('rf_smear'):                 # #864: 'R_F with resolution', with the sigma_Q fitted at the edge
         kw['rf_smear'] = dict(st['rf_smear'])
+    dv = _divide.divide_by(st.get('divide'))   # #921: the Monitors tab's choice, said only when it is not Monc
+    if dv is not None:
+        kw['divide_by'] = dv
     return kw
 
 
@@ -157,6 +161,9 @@ def run_reduce(st):
     errors = errors_model(st)
     if errors is not None:
         kw['errors'] = errors
+    dv = _divide.divide_by(st.get('divide'))   # #921
+    if dv is not None:
+        kw['divide_by'] = dv
     return kw
 
 

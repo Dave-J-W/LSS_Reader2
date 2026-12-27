@@ -22,6 +22,7 @@ import numpy as np
 
 from . import burn as burnmod
 from . import cuts as cutmod
+from . import divisor
 from .fitcore import fluorescence as fluo
 from . import normalise as norm
 from . import reflectivity as refl
@@ -1119,17 +1120,22 @@ class Experiment:
         sub = self.scans[scan].parameters.get('ImageFolder')
         return os.path.join(os.path.dirname(self.specfile), sub) if sub else self.folder
 
-    def frames(self, scans, listing=None):
+    def frames(self, scans, listing=None, divide_by=None):
         """Frame records of the Pilatus scans ``scans`` that have an image (100K frames in ``pilatus/``, 1M
         frames in ``pilatus1m/``, by the scan's header). A scan with both a Pilatus and a Vortex (F53) counts:
         its frames are here and its spectra in ``spectra``. ``listing``: a FrameListing kept between calls (a
-        folder listed again only when it changed, #496); by default each folder is listed once per call."""
+        folder listed again only when it changed, #496); by default each folder is listed once per call.
+        ``divide_by`` (#921, lss_core.divisor): what each record's ``monitor`` holds, the frame's Monc (None, the
+        default), Monp, counting time (the Seconds column) or 1 ('none')."""
         out = []
         listing = listing if listing is not None else FrameListing(once=True)
         for n in sorted(scans):
             files = self.frame_files(n, listing)
             scan = self.scans[n]
-            monc = scan.columns.get('Monc', scan.columns.get('monc'))
+            if divisor.is_default(divide_by):
+                monc = scan.columns.get('Monc', scan.columns.get('monc'))
+            else:
+                monc = divisor.scan_values(scan.columns, divide_by, len(scan.columns['L']))
             p = scan.parameters
             for j, qz in enumerate(scan.columns['L']):
                 if j in files:
@@ -1202,7 +1208,7 @@ class Experiment:
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
                      foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None,
-                     monitor_doubt=None, rf_smear=None):
+                     monitor_doubt=None, rf_smear=None, divide_by=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -1298,10 +1304,14 @@ class Experiment:
         step test only). The points it leaves out are left out before the patch, as masked points are;
         ``res.doubt`` holds the rule's Report and the notes say which and why. ``rf_smear``: None (the sharp R_F,
         the legacy files') or {sigma_q, beta, energy_kev}: R/R_F divided by R_F smeared by that Qz resolution (#864,
-        the window's 'R_F with resolution'); kept in ``res.settings`` so a save and a remake use it again."""
+        the window's 'R_F with resolution'); kept in ``res.settings`` so a save and a remake use it again.
+        ``divide_by`` (#921, lss_core.divisor; None: Monc, as always): what each frame is divided by, Monc, Monp, the
+        counting time ('time', the Seconds column) or nothing ('none'). The patch still joins the scans and R is set
+        to 1 below Qc, so no gain applies; the monitor rule still judges Monc against Monp and the background over
+        Monc. Not Monc: ``res.settings['divide_by']`` says which."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
-        det.errors = as_model(errors)
+        det.errors = divisor.error_model(as_model(errors), divide_by)
         if saturated not in ('exclude', 'keep'):
             raise ValueError("saturated: 'exclude' or 'keep'")
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
@@ -1311,7 +1321,7 @@ class Experiment:
         band = []                          # (scan, point, qz, share): a 1M box's share of band along the row (#506)
         rates = {}                         # (scan, point): the rate correction's relative error (#388)
         roi_offsets = {}                   # (scan, point): the spot from the expected pixel, every frame (#449)
-        frames = self.frames(scans)                    # one listing of the folders (a round trip each on a share)
+        frames = self.frames(scans, divide_by=divide_by)   # one listing of the folders (a round trip each on a share)
         no_frame = sorted(set(scans) - {f.scan for f in frames})
         if len(no_frame) == len(set(scans)):           # #461: was an IndexError in the patch
             raise ValueError(self._no_frames(no_frame))
@@ -1358,7 +1368,7 @@ class Experiment:
         per_scan = {k: np.atleast_2d(v) for k, v in per_scan.items()}
         doubt = None
         if monitor_doubt is not None and method != 'legacy':     # #601: before repeats are merged
-            doubt = self._reflectivity_doubt(per_scan, pts, monitor_doubt, qc)
+            doubt = self._reflectivity_doubt(per_scan, pts, monitor_doubt, qc, divide_by)
         if repeats not in ('monitors', 'mean'):
             raise ValueError("repeats: 'monitors' or 'mean'")
         weights = mons if repeats == 'monitors' else None
@@ -1426,6 +1436,8 @@ class Experiment:
             extra['foil_prior'] = prior
         if rf_smear:                                # #864: R/R_F divided by R_F smeared by this resolution
             extra['rf_smear'] = {k: float(v) for k, v in dict(rf_smear).items()}
+        if not divisor.is_default(divide_by):       # #921: what the frames were divided by, when not Monc
+            extra['divide_by'] = divisor.check(divide_by)
         res = ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats, output=used,
@@ -1443,20 +1455,24 @@ class Experiment:
         res.doubt = doubt
         return res
 
-    def _reflectivity_doubt(self, per_scan, pts, settings, qc):
+    def _reflectivity_doubt(self, per_scan, pts, settings, qc, divide_by=None):
         """``reflectivity(monitor_doubt=)``: the rule's Report on the frames read, each scan's background boxes over
         Monc (its rows' last two columns) the witness, below 1.5 ``qc`` (and where ``real_change`` finds it) taken
-        as changing for real."""
+        as changing for real. Rows divided by something else (``divide_by``, #921) are put back over Monc first, so
+        that the rule's witness means what it always did."""
         from . import monitordoubt as md
         s = md.as_settings(settings)
         doubts = {}
         for n, rows in per_scan.items():
             sc = self.scans[n]
             npts = len(sc.columns.get('Monc', ()))
+            back = np.ones(npts)
+            if not divisor.is_default(divide_by):     # value over the divisor -> over Monc: x divisor / Monc
+                back = divisor.scan_values(sc.columns, divide_by, npts) / np.asarray(sc.columns['Monc'], float)
             w, q = np.full(npts, np.nan), np.full(npts, np.nan)
             for i, p_ in enumerate(pts.get(n, [])):
                 if 0 <= p_ < npts:
-                    w[p_], q[p_] = rows[i, 5] + rows[i, 6], rows[i, 0]
+                    w[p_], q[p_] = (rows[i, 5] + rows[i, 6]) * back[p_], rows[i, 0]
             x = md.scan_axis(sc)[1]
             real = (np.isfinite(q) & (q < 1.5 * qc)) | md.real_change(x, w)
             d = md.scan_doubt(sc, witness=w, real=real, settings=s)
@@ -1647,7 +1663,8 @@ class Experiment:
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False,
-            workers=None, background=None, background_factor=1.0, ignore_negative=False, progress=None):
+            workers=None, background=None, background_factor=1.0, ignore_negative=False, progress=None,
+            divide_by=None):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -1685,9 +1702,9 @@ class Experiment:
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
-        det.errors = model = as_model(errors)
+        det.errors = model = divisor.error_model(as_model(errors), divide_by)     # #921: what is divided by
         lo, hi = float(range[0]), float(range[1])
-        frames = [f for f in self.frames(scans)
+        frames = [f for f in self.frames(scans, divide_by=divide_by)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not frames:
             raise ValueError('no frames with images in scans %s' % list(scans))
@@ -1698,7 +1715,7 @@ class Experiment:
         if background:
             fac = float(background_factor)
             bg = self._background_image(background, errors, absfac, monitor_gain, per_photon,
-                                        bad_pixel_iterations, bad_pixel_factor, progress)
+                                        bad_pixel_iterations, bad_pixel_factor, progress, divide_by)
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             if progress is not None:
@@ -1707,7 +1724,7 @@ class Experiment:
             if reject:
                 counts.append(np.array(det.imageData, float))
             p = self.scans[f.scan].parameters
-            d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+            d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon, divide_by)
             afs.append(af)
             norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
             t_k = norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None
@@ -1768,12 +1785,12 @@ class Experiment:
         c = cutmod.frame_cut(det, fac * bg[0], fac * bg[1], direction, lo, hi, g, axes, terms=t)
         return np.array(c, float), _cut_monitor(det, direction)
 
-    def _frame_normalised(self, det, f, absfac, model, monitor_gain, per_photon):
+    def _frame_normalised(self, det, f, absfac, model, monitor_gain, per_photon, divide_by=None):
         """(R, σ_R, absorber factor, gain) of the frame ``f`` just read into ``det``: divided by its monitor, times
         its absorber factor (``absfac``, default its scan's own, ``absorber_model``) and its Monc gain
         (``_scan_gain``), σ_R in the error model ``model`` (norm.normalise_frame; the window's sumFiles of one frame).
-        How ``cut`` and ``gioxs`` normalise a frame."""
-        g = self._scan_gain(f.scan, monitor_gain, per_photon)
+        How ``cut`` and ``gioxs`` normalise a frame. ``divide_by`` (#921): what ``f.monitor`` holds, for its gain."""
+        g = self._scan_gain(f.scan, monitor_gain, per_photon, divide_by)
         af = absfac if absfac is not None else self.absorber_model(f.scan)
         d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber, model=model, gain=g)
         return d, e, af, g
@@ -1807,7 +1824,7 @@ class Experiment:
                   else (float(db_pos[0]), float(db_pos[1])))
         return FrameAngles(wl, alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth, centre)
 
-    def _gioxs_frames(self, scans, points, errors, absfac, monitor_gain, per_photon, progress):
+    def _gioxs_frames(self, scans, points, errors, absfac, monitor_gain, per_photon, progress, divide_by=None):
         """([(place, Frame)], normalised frames, their σ, the detector's columns) of the frames of ``scans`` (only
         ``points``, {scan: [points]}, where given), each read and normalised as ``cut`` normalises it; ``place`` is the
         frame's row among all the frames of ``scans`` (the window's frame list). ``progress``: checked first, updated
@@ -1816,8 +1833,8 @@ class Experiment:
         if progress is not None:
             progress.check()
         det = TwoDDetector('Pilatus')
-        det.errors = model = as_model(errors)
-        listed = self.frames(scans)
+        det.errors = model = divisor.error_model(as_model(errors), divide_by)     # #921
+        listed = self.frames(scans, divide_by=divide_by)
         chosen = [(k, f) for k, f in enumerate(listed)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not chosen:
@@ -1828,7 +1845,7 @@ class Experiment:
             if progress is not None:
                 progress.update(i, len(chosen), 'GIOXS: frame %d of %d' % (i + 1, len(chosen)))
             det.openFile(f.path)
-            d, e, _af, _g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+            d, e, _af, _g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon, divide_by)
             data.append(d)
             errs.append(e)
         if progress is not None:
@@ -1836,15 +1853,16 @@ class Experiment:
         return chosen, data, errs, det.NCOLS
 
     def gioxs_frame(self, scans, points=None, errors=None, absfac=None, monitor_gain=True, per_photon=False,
-                    db_pos=None, progress=None):
+                    db_pos=None, progress=None, divide_by=None):
         """The frames of ``scans`` as the experiment layout's GIOXS Raw data shows them (#399 part 4): their mean
         (lss_core.gioxs.mean_frame of the frames read and normalised as ``gioxs`` reads them: the frame whose columns
         ``gioxs`` sums when all the frames make one group), the direct beam's (column, row) from DBPos or ``db_pos``,
         the dialog's band about it (gioxs.default_band) and each frame's scan, point, Qz, Monc and absorber. It
-        reads every frame, so a page calls it in a worker. Returns a lss_core.gioxs.MeanFrame."""
+        reads every frame, so a page calls it in a worker. Returns a lss_core.gioxs.MeanFrame. ``divide_by``
+        (#921): what each frame is divided by, as for ``gioxs``."""
         from . import gioxs as gioxsmod
         chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, absfac, monitor_gain, per_photon,
-                                                       progress)
+                                                       progress, divide_by)
         image, error = gioxsmod.mean_frame(data, errs)
         cen = self._gioxs_geometry(chosen[0][1], ncols, db_pos).cen
         beam = (float(cen[0]), float(cen[1]))
@@ -1853,7 +1871,7 @@ class Experiment:
         return gioxsmod.MeanFrame(image, error, beam, gioxsmod.default_band(beam), info)
 
     def gioxs(self, scans, background=None, band=None, aveframe=None, avepoint=1, errors=None, absfac=None,
-              monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None):
+              monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None, divide_by=None):
         """GIOXS profiles of the frames of ``scans``, as the main window's GIOXS dialog makes them (lss_core.gioxs,
         moved from MainWindow.pilGioxsRun; #399 part 4): each frame read and normalised as ``cut`` normalises it
         (``absfac``, ``monitor_gain``, ``per_photon``, ``errors``), the frames grouped ``aveframe`` at a time (None:
@@ -1870,14 +1888,15 @@ class Experiment:
         and labels number the frames by their place among all the frames of ``scans`` (the window's frame list's
         rows). ``progress``: an lss_core.progress.Progress, updated as each frame is read, checked before each
         background frame and before the reduction; once cancelled the call raises Cancelled. Returns a
-        lss_core.gioxs.GIOXSResult."""
+        lss_core.gioxs.GIOXSResult. ``divide_by`` (#921, lss_core.divisor; None: Monc): what each frame is divided by,
+        Monc, Monp, the counting time or nothing, with that divisor's gain (``monitor_gain``)."""
         from . import gioxs as gioxsmod
         chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, absfac, monitor_gain, per_photon,
-                                                       progress)
+                                                       progress, divide_by)
         geometry = self._gioxs_geometry(chosen[0][1], ncols, db_pos)
         if band is None:
             band = gioxsmod.default_band(geometry.cen)
-        model = as_model(errors)
+        model = divisor.error_model(as_model(errors), divide_by)
         # #607 (the owner's b2, 2026-12-20): in the budget model each frame's monitor part, as the window's sumFiles
         # of one frame keeps it (the cut's frame_terms), so that the profiles' errors carry the monitor term
         terms = ([norm.frame_terms(('', k), d, f.monitor, model) for (k, f), d in zip(chosen, data)]
@@ -1889,7 +1908,7 @@ class Experiment:
             else:
                 want = self.every_frame(background)
             bg, bg_error, bg_terms = self._background_image(want, errors, absfac, monitor_gain, per_photon, 0, 1,
-                                                            progress)     # gid_background's image, with its terms
+                                                            progress, divide_by)   # gid_background's, with its terms
             if not model.budget:
                 bg_terms = None
             if progress is not None:
@@ -1903,7 +1922,8 @@ class Experiment:
 
     def gisaxs_frame(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True,
                      errors=None, absfac=None, monitor_gain=True, per_photon=False, background=None,
-                     background_factor=1.0, ignore_negative=False, progress=None, held_background=None, listing=None):
+                     background_factor=1.0, ignore_negative=False, progress=None, held_background=None, listing=None,
+                     divide_by=None):
         """The frame ``gisaxs`` regrids, made but not regridded (#399 part 5): the frames of ``scans`` read and
         normalised as ``gisaxs`` reads them (every argument as ``gisaxs`` takes it), several summed (ΣN/ΣM per Monc, the mean of raw
         counts), the background subtracted, and the geometry of the first frame, without the q map (the Delaunay
@@ -1918,8 +1938,8 @@ class Experiment:
         from TwoDDetector import TwoDDetector
         from . import gisaxs as gisaxsmod
         det = TwoDDetector('Pilatus')
-        det.errors = model = as_model(errors)
-        chosen = [f for f in self.frames(scans, listing)
+        det.errors = model = as_model(errors) if raw_counts else divisor.error_model(as_model(errors), divide_by)
+        chosen = [f for f in self.frames(scans, listing, divide_by=None if raw_counts else divide_by)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not chosen:
             raise ValueError('no frames with images in scans %s' % list(scans))
@@ -1934,7 +1954,7 @@ class Experiment:
                 bg = held_background
             else:
                 bg = self._background_image(self._gisaxs_background_frames(background), errors, absfac, monitor_gain,
-                                            per_photon, 0, 1, progress)
+                                            per_photon, 0, 1, progress, divide_by)
         fac = float(background_factor)
         data, errs, norms = [], [], []
         for i, f in enumerate(chosen):
@@ -1944,7 +1964,7 @@ class Experiment:
             if raw_counts:
                 d, e = np.array(det.imageData, float), np.array(det.errorData, float)
             else:
-                d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon)
+                d, e, af, g = self._frame_normalised(det, f, absfac, model, monitor_gain, per_photon, divide_by)
                 norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
                 if bg is not None:
                     d, e, _t = norm.subtract_background(d, e, bg[0], bg[1], fac, ignore_negative)
@@ -1969,13 +1989,15 @@ class Experiment:
                         db_pos=None if db_pos is None else [float(db_pos[0]), float(db_pos[1])], pinhole=bool(pinhole),
                         summed=len(chosen) > 1, background=bg is not None, background_factor=fac,
                         ignore_negative=bool(ignore_negative))
+        if not raw_counts and not divisor.is_default(divide_by):       # #921: what each frame was divided by
+            settings['divide_by'] = divisor.check(divide_by)
         return gisaxsmod.GISAXSFrame(d, e, geometry, ['S# %d_F# %d' % (g.scan, g.index) for g in chosen],
                                      sorted(int(s) for s in scans), settings, [float(g.monitor) for g in chosen],
                                      [int(g.absorber) for g in chosen])
 
     def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
                absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
-               ignore_negative=False, progress=None):
+               ignore_negative=False, progress=None, divide_by=None):
         """The GISAXS q map of the frames of ``scans``, as the main window's "Show GISAXS" makes it (lss_core.gisaxs,
         moved from MainWindow.showPilGISAXS; #399 part 5): each frame read and normalised as ``cut`` normalises it
         (per Monc, times the absorber factor ``absfac`` and the Monc gain ``monitor_gain`` / ``per_photon``, σ in the
@@ -1997,11 +2019,13 @@ class Experiment:
         (a call that is cancelled raises Cancelled). Returns a lss_core.gisaxs.GISAXSMap with its ``recipe``."""
         from . import gisaxs as gisaxsmod
         fr = self.gisaxs_frame(scans, points, raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain,
-                               per_photon, background, background_factor, ignore_negative, progress)
+                               per_photon, background, background_factor, ignore_negative, progress,
+                               divide_by=divide_by)
         m = gisaxsmod.qmap(fr.data, fr.error, fr.geometry)
         m.labels, m.scans, m.settings = list(fr.labels), list(fr.scans), dict(fr.settings)
         m.recipe = gisaxsmod.script(self.specfile, scans, raw_counts, distance, db_pos, pinhole, errors, absfac,
-                                    monitor_gain, per_photon, background, background_factor, ignore_negative)
+                                    monitor_gain, per_photon, background, background_factor, ignore_negative,
+                                    divide_by)
         if progress is not None:
             progress.update(len(fr.labels), len(fr.labels), 'GISAXS: done')
         return m
@@ -2086,7 +2110,7 @@ class Experiment:
             if progress is not None:
                 progress.check()
             held = self._background_image(bg_frames, kw['errors'], kw['absfac'], kw['monitor_gain'], kw['per_photon'],
-                                          0, 1, progress)
+                                          0, 1, progress, kw['divide_by'])
             shared_pix = (fac * np.asarray(held[1], float)) ** 2
         frame_kw = {k: v for k, v in kw.items()}
         n = len(frames)
@@ -2258,17 +2282,17 @@ class Experiment:
         return np.concatenate([[0.0], np.cumsum(s)[:-1]]) + s / 2, 'exposure', notes
 
     def gid_frames(self, scans, points=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1,
-                   errors=None, workers=None):
+                   errors=None, workers=None, divide_by=None):
         """lss_core.gid.GIDFrame for the frames of ``scans`` (in the window's
         list order), with the values the window takes from the SPEC file;
         and the detector object the legacy patch sums with. ``workers``: threads that read the frames
-        beforehand (see ``reflectivity``)."""
+        beforehand (see ``reflectivity``). ``divide_by`` (#921): what each frame's ``monitor`` holds (``frames``)."""
         from TwoDDetector import TwoDDetector
         from . import gid as gidmod
         det = TwoDDetector('Pilatus')
-        det.errors = as_model(errors)
+        det.errors = divisor.error_model(as_model(errors), divide_by)
         out = []
-        frames = [f for f in self.frames(sorted(scans))
+        frames = [f for f in self.frames(sorted(scans), divide_by=divide_by)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         self._prefetch(frames, workers)
         for f in frames:
@@ -2332,26 +2356,27 @@ class Experiment:
         return img, np.degrees(tth), np.degrees(beta)
 
     def gid_background(self, background, errors=None, absfac=None, monitor_gain=True, per_photon=False,
-                       bad_pixel_iterations=0, bad_pixel_factor=1, progress=None):
+                       bad_pixel_iterations=0, bad_pixel_factor=1, progress=None, divide_by=None):
         """(B, σ_B): the window's background image from the frames ``background`` ({scan: [points]}), as its
         Background list makes it (#469): each frame divided by its monitor, times its absorber factor (``absfac``,
         default the first background scan's own, ``absorber_model``) and its Monc gain (``monitor_gain``,
         ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``). ``progress``: an
-        lss_core.progress.Progress checked before each frame is read (Cancelled once cancelled)."""
+        lss_core.progress.Progress checked before each frame is read (Cancelled once cancelled). ``divide_by``
+        (#921): what each frame is divided by, as for ``gid``."""
         B, eB, _terms = self._background_image(background, errors, absfac, monitor_gain, per_photon,
-                                               bad_pixel_iterations, bad_pixel_factor, progress)
+                                               bad_pixel_iterations, bad_pixel_factor, progress, divide_by)
         return B, eB
 
     def _background_image(self, background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
-                          bad_pixel_factor, progress=None):
+                          bad_pixel_factor, progress=None, divide_by=None):
         """(B, σ_B, monitor terms of B) as ``gid_background`` makes them; the terms (budget model; the window's
         ``bgMonitorTerms``) are what ``cut`` needs to carry B's monitor part. ``progress``: checked before each
-        frame is read."""
+        frame is read. ``divide_by`` (#921): what each frame is divided by (``frames``), with its gain."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
-        det.errors = as_model(errors)
+        det.errors = divisor.error_model(as_model(errors), divide_by)
         want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
-        frames = [f for f in self.frames(sorted(want)) if f.index in want[f.scan]]
+        frames = [f for f in self.frames(sorted(want), divide_by=divide_by) if f.index in want[f.scan]]
         if not frames:
             raise ValueError('no background frames with images in %s' % (background,))
         af = absfac if absfac is not None else self.absorber_model(frames[0].scan)
@@ -2363,19 +2388,23 @@ class Experiment:
             data[k], errs[k] = np.array(det.imageData), np.array(det.errorData)
             absn.append(f.absorber)
             mons.append(f.monitor)
-            gains.append(self._scan_gain(f.scan, monitor_gain, per_photon))
+            gains.append(self._scan_gain(f.scan, monitor_gain, per_photon, divide_by))
         det.sumFiles(data, errs, absfac=af, absnum=absn, mon=mons, gain=gains, tag='bg')
         return np.array(det.imageData), np.array(det.errorData), det.monitorTerms
 
-    def _scan_gain(self, scan, monitor_gain, per_photon):
-        """The Monc gain factor of ``scan``'s frames, as ``cut`` takes it (``monitor_factor``)."""
+    def _scan_gain(self, scan, monitor_gain, per_photon, divide_by=None):
+        """The Monc gain factor of ``scan``'s frames, as ``cut`` takes it (``monitor_factor``); with ``divide_by``
+        (#921) the gain of what is divided by (``divisor.gain``: Monp's from its header line, 1 for the counting
+        time and nothing)."""
         cols = self.scans[scan].columns
+        if not divisor.is_default(divide_by):
+            return divisor.gain(self.scans[scan].parameters, divide_by, monitor_gain, per_photon)[0]
         return monitor_factor(self.scans[scan].parameters, monitor_gain, per_photon,
                               scan_rate(cols) if per_photon else None)[0]
 
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
             bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
-            monitor_gain=True, per_photon=False, progress=None, monitor_doubt=None):
+            monitor_gain=True, per_photon=False, progress=None, monitor_doubt=None, divide_by=None):
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
@@ -2394,28 +2423,38 @@ class Experiment:
         only before and after. ``monitor_doubt`` (#601; None: not applied): the monitor rule's settings
         (``monitordoubt.Settings`` or the preference's dict, ``{}`` the defaults): each scan's Monc against Monp (no
         detector witness yet); the frames of the points it leaves out are not used, and ``res.doubt`` and
-        ``res.doubt_notes`` say which and why."""
+        ``res.doubt_notes`` say which and why. ``divide_by`` (#921, lss_core.divisor; None: Monc): what each frame is
+        divided by, Monc, Monp, the counting time or nothing; per incident photon (``params`` normalise 'photons')
+        needs Monc. ``params``' ``gain`` (GIDParams.gain) multiplies each frame by the gain of what it is divided by
+        (S_ref/S: Monc's, Monp's where its header records it, 1 for the counting time and nothing)."""
         import dataclasses
         from . import gid as gidmod
         if progress is not None:
             progress.check()
+        wanted = params.normalise if isinstance(params, gidmod.GIDParams) else dict(params or {}).get('normalise')
+        if wanted == 'photons' and not divisor.is_default(divide_by):      # #921: said before any frame is read
+            raise ValueError('per incident photon needs Monc, not %s' % divisor.LABELS[divisor.check(divide_by)])
         doubt = None
         if monitor_doubt is not None:
             doubt = self.monitor_doubt(scans, monitor_doubt, witness=None)
             points = self._doubt_points(scans, points, doubt)
-        frames, det = self.gid_frames(scans, points, db_pos, bad_pixel_iterations, bad_pixel_factor, errors)
+        frames, det = self.gid_frames(scans, points, db_pos, bad_pixel_iterations, bad_pixel_factor, errors,
+                                      divide_by=divide_by)
         if background:
             B, eB = self.gid_background(background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
-                                        bad_pixel_factor)
+                                        bad_pixel_factor, divide_by=divide_by)
             VB = eB ** 2
             frames = [dataclasses.replace(f, background=B, background_var=VB, background_scale=float(
                 background_factor) * norm.counts_per_unit(
                 f.monitor, absfac if absfac is not None else self.absorber_model(f.scan), f.absorber,
-                self._scan_gain(f.scan, monitor_gain, per_photon))) for f in frames]
+                self._scan_gain(f.scan, monitor_gain, per_photon, divide_by))) for f in frames]
         if params is None or isinstance(params, dict):     # the frames' last row; a dict: settings on top (#483)
             gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data), **(params or {}))
         else:
             gp = params
+        if gp.gain and gp.normalise != 'photons':           # #921: each frame x its divisor's gain ('photons' has it)
+            frames = [dataclasses.replace(f, gain=float(self._scan_gain(f.scan, True, False, divide_by)))
+                      for f in frames]
         log, warnings = [], []
         info = None
         note = gidmod.absorber_note(frames, gp.normalise)
@@ -2524,7 +2563,9 @@ class Experiment:
     def curve(self, scan, x, y, monitor=None, monitor_gain=True, per_photon=False, fit=False):
         """Column ``y`` of ``scan`` against column ``x``, as the window's SpecPlot plots and saves it (#145):
         divided by column ``monitor`` (times the Monc gain factor or per incident photon, as the window's
-        options) when one is given; ``fit``: the scan-shape fit of the SpecPlot (a peak, an edge or a box;
+        options; Monp's gain where its header records it) when one is given, but never by itself (#921: y Monc with
+        monitor Monc is Monc as recorded), and a counting time (the Seconds column) with no error of its own;
+        ``fit``: the scan-shape fit of the SpecPlot (a peak, an edge or a box;
         a sample-height scan against its own motor with the height-scan options). Remade live when the scan
         gains points."""
         from .fitcore import peaks
@@ -2535,13 +2576,20 @@ class Experiment:
         xv, yv = np.asarray(s.columns[x], float), np.asarray(s.columns[y], float)
         err = np.sqrt(np.abs(yv))
         cols = [x, y, 'd' + y]
+        if monitor and monitor == y:          # #921: a column is never divided by itself (Monc as the detector)
+            monitor = None
         if monitor:
             m = np.asarray(s.columns[monitor], float)
             g = 1.0
             if (monitor_gain or per_photon) and str(monitor).lower() == 'monc':
                 g, _ = monitor_factor(s.parameters, monitor_gain=monitor_gain or per_photon, per_photon=per_photon,
                                       rate_hz=scan_rate(s.columns) if per_photon else None)
-            err = np.sqrt(yv / m ** 2 + yv ** 2 / m ** 3) * g
+            elif monitor_gain and monitor == 'Monp':            # #921: Monp's gain, where its header records it
+                g = divisor.gain(s.parameters, 'Monp', True)[0]
+            if monitor == divisor.TIME_COLUMN:                  # #921: a counting time carries no error of its own
+                err = np.sqrt(np.abs(yv)) / m * g
+            else:
+                err = np.sqrt(yv / m ** 2 + yv ** 2 / m ** 3) * g
             yv = yv / m * g
             cols = [x, '%s/%s' % (y, monitor), 'd(%s/%s)' % (y, monitor)]
         res = CurveResult(int(scan), xv, yv, err, cols, '%s vs %s%s' % (y, x, ' / ' + monitor if monitor else ''))
@@ -2902,7 +2950,7 @@ class Experiment:
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
                      calibration=None, errors=None, absfac=None, monitor_gain=True,
-                     per_photon=False, channels=None, elements=False, monitor_doubt=None):
+                     per_photon=False, channels=None, elements=False, monitor_doubt=None, divide_by=None):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
         ``window``: energy range (keV with the file's calibration);
@@ -2940,10 +2988,15 @@ class Experiment:
         preference's dict, ``{}`` the defaults, level 1): each scan's Monc against Monp and the elastic of its spectra
         (``Experiment.monitor_doubt``); the points it leaves out are taken out of ``spectra``, ``rows`` and
         ``elements`` (``select``), and ``result.doubt`` and ``result.doubt_notes`` say which and why.
+        ``divide_by`` (#921, lss_core.divisor; None: ``monitor`` as given): what every spectrum is divided by, in
+        place of ``monitor``: Monc; Monp, from the scan's own Monp column (the MCA files record only Monc, Monb and
+        Mond), one spectrum to a point; the counting time, each spectrum's own real time (so counts x real/live over
+        real time: counts per live second); or nothing. Real/live and the absorbers stay; the gain is that of what is
+        divided by. ``result.divide_by`` says which.
         """
-        model = as_model(errors)
+        model = divisor.error_model(as_model(errors), divide_by)
         spectra, rows, unknown, pars, raws, ini, fin = self._normalised(
-            scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels)
+            scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels, divide_by)
         command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
         from .fitcore import mca_checks
@@ -2952,11 +3005,12 @@ class Experiment:
         checks = ' '.join(m for m in (checks, said) if m)
         result = FluorescenceResult(spectra, rows, command, unknown, checks=checks, width=width,
                                     window=(float(window[0]), float(window[1])))
+        result.divide_by = None if divide_by is None else divisor.check(divide_by)          # #921
         result.rate_source = functools.partial(self._element_rates, list(scans), channels)   # #421, read when asked
         nums = list(pars[0].get('Channels') or []) if (elements and pars) else []
         if len(nums) > 1:
             per = [self._normalised(scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon,
-                                    [e])[0] for e in nums]
+                                    [e], divide_by)[0] for e in nums]
             if any(len(p) != len(spectra) for p in per):
                 raise ValueError('elements: not every element has a spectrum at every point (%s against the sum\'s %d)'
                                  % ([len(p) for p in per], len(spectra)))
@@ -2996,8 +3050,11 @@ class Experiment:
         if len(idx) != len(result.spectra):               # spectra and points do not match: nothing to judge
             result.doubt_notes = ['monitor doubt: the spectra do not match the scans\' points, not judged']
             return
-        wit = {n: self._elastic_witness(n, (result.spectra[k0:k0 + m], pars[k0:k0 + m]))
-               for n, (k0, m) in by.items()}
+        if divisor.is_default(getattr(result, 'divide_by', None)):
+            wit = {n: self._elastic_witness(n, (result.spectra[k0:k0 + m], pars[k0:k0 + m]))
+                   for n, (k0, m) in by.items()}
+        else:                                             # #921: the witness over Monc, as the rule means it
+            wit = {n: self._elastic_witness(n) for n in by}
         rep = self.monitor_doubt(list(by), settings, {n: w for n, w in wit.items() if w is not None})
         gone = set(rep.left_out())
         keep = [k for k, p in enumerate(idx) if p not in gone]
@@ -3070,18 +3127,43 @@ class Experiment:
             return None, "the #@DCT factors do not match the spectra's points (an element absent at a point?)"
         return f.T, ('#@DCT, f %.5g to %.5g' % (f.min(), f.max())) if np.any(f != 1.0) else 'none in the files (f = 1)'
 
-    def _normalised(self, scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels):
+    def _normalised(self, scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels,
+                    divide_by=None):
         """``fluorescence``'s spectra and rows, the elements in ``channels`` summed: (spectra, rows, scans of
-        unknown gain, Par, raw counts, the window's first and last channel energies)."""
+        unknown gain, Par, raw counts, the window's first and last channel energies). ``divide_by`` (#921): in place
+        of ``monitor`` when given (``fluorescence``)."""
         spectra, rows, unknown, pars, raws = [], [], [], [], []
         ini = fin = None
-        for k, (scan, num, data, par) in enumerate(self.spectra(scans, channels)):
+        listed = self.spectra(scans, channels)
+        if divide_by is not None:
+            monitor = 'Monc' if divisor.is_default(divide_by) else None
+        if divisor.check(divide_by) == 'Monp':            # one spectrum to a point: the scan's own Monp column
+            counts = {}
+            for scan, _num, _data, _par in listed:
+                counts[scan] = counts.get(scan, 0) + 1
+            monp = {}
+            for scan, n in counts.items():
+                col = self.scans[scan].columns.get('Monp')
+                if col is None or len(col) != n:
+                    raise ValueError('scan %d: its spectra cannot be divided by Monp: the MCA files record only Monc, '
+                                     'and the scan has %s Monp readings for %d spectra'
+                                     % (scan, 'no' if col is None else len(col), n))
+                monp[scan] = np.asarray(col, float)
+        for k, (scan, num, data, par) in enumerate(listed):
             raws.append(data['Vortex'])
             cal = calibration if calibration is not None else par['Calib']
             mon = None if monitor is None else data[monitor]
+            if not divisor.is_default(divide_by):
+                d = divisor.check(divide_by)
+                mon = (float(monp[scan][num - 1]) if d == 'Monp' else
+                       float(par['Time'][1]) if d == 'time' else 1.0)
             p = self.scans[scan].parameters
             a = fluo.absorber_factor(absfac if absfac is not None else self.absorber_model(scan), p.get('Absorber'))
             g = 1.0
+            if divisor.check(divide_by) == 'Monp' and monitor_gain:
+                g, known = divisor.gain(p, 'Monp', True)
+                if not known and scan not in unknown:
+                    unknown.append(scan)
             if (monitor_gain or per_photon) and monitor == 'Monc':
                 rate = None
                 if per_photon:

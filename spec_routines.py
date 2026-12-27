@@ -229,6 +229,10 @@ class specread:
                         # SR570 sensitivity (lss_core.monitor); None: unknown
                         self.Par[num]['MoncGainText']=' '.join(line[2:].split()[2:])
                         self.Par[num]['MoncGain']=parse_gain(line[2:].split()[2:])
+                    if line[:2]=='#M' and line[2:].split()[:2]==['Monp','Gain']:
+                        # #921: Monp's, read the same way should a file record it (none read so far does)
+                        self.Par[num]['MonpGainText']=' '.join(line[2:].split()[2:])
+                        self.Par[num]['MonpGain']=parse_gain(line[2:].split()[2:])
                     if line[:2]=='#A':
                         # an unreadable value ("#A Absorber " with nothing after it,
                         # seen in a real file) is unknown, not a setting: None, with

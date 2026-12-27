@@ -1223,6 +1223,7 @@ class ExperimentWindow(QMainWindow):
                 self.statusMessages.warned(text)
         self._early_messages = []
         self.build_errors()
+        self.build_divide()
         self.build_badges()
 
     # ---- the Errors pane: each experiment's own model, the monitor's shared (the owner, 2026-12-23, mockup e2) ----
@@ -1295,6 +1296,61 @@ class ExperimentWindow(QMainWindow):
                 other.change(errors=value)
         self.say('Errors: %s\'s model copied to every experiment.' % L.EXP_NAME.get(model.NAME, model.NAME))
 
+    # ---- what every experiment divides by (#921) and the norm badge's dialog (#918) ----
+
+    def build_divide(self):
+        """What every experiment divides by, one setting kept in the preferences (``divide.PREF``; the owner,
+        2026-12-26: "everything follows monitors tab", "Remember between sessions"): put in the settings of every
+        experiment that reduces frames or spectra (None while it is the default), and Alignment's own row set from it.
+        The norm badge's dialog, "Monitors and detectors" (``normdialog.NormDialog``), is made here, hidden."""
+        from lss_core import preferences
+        from . import divide as D
+        from .normdialog import NormDialog
+        try:
+            self.divide = D.stored(preferences.load().get(D.PREF))
+        except (TypeError, ValueError):            # a preference that can't be read: the default
+            self.divide = None
+        for exp, model in self.models.items():
+            if exp in D.TAKES and self.divide is not None:
+                model.settings['divide'] = dict(self.divide)
+        if self.divide is not None and 'alignment' in self.models:
+            self.models['alignment'].settings.update(D.align_settings(self.divide))
+        self.normDialog = NormDialog(self, self.divide)
+        self.normDialog.valueChanged.connect(self.divide_changed)
+        self.normDialog.errorsRequested.connect(lambda: self.panes.show_pane('errors', True))
+
+    def open_norm_dialog(self):
+        """The norm badge clicked: "Monitors and detectors", up to date with the file and the monitor's model."""
+        from . import divide as D
+        exp = next((m.exp for m in self.models.values() if getattr(m, 'exp', None) is not None), None)
+        self.normDialog.set_monp_gain_known(D.monp_gain_known(exp))
+        self.normDialog.set_value(self.divide)
+        self.normDialog.set_error_text(self.errorsPanel.monitor_model().describe())
+        self.normDialog.show()
+        self.normDialog.raise_()
+        self.normDialog.activateWindow()
+
+    def divide_changed(self, value):
+        """The dialog's Monitors tab changed: every experiment that takes it reduces again, Alignment's row follows,
+        the preference keeps it (nothing for the default), Messages says what every experiment now divides by."""
+        from . import divide as D
+        from . import prefs as layout_prefs
+        value = D.stored(value)
+        if value == self.divide:
+            return
+        self.divide = value
+        for exp, model in self.models.items():
+            if exp in D.TAKES:
+                model.change(divide=None if value is None else dict(value))
+        al = self.models.get('alignment')
+        if al is not None:
+            al.change(**D.align_settings(value))
+        err = layout_prefs.keep(self, D.PREF, None if value is None else dict(value))
+        self.update_badges()
+        self.say(D.describe(value))
+        if err:
+            self.say('What every experiment divides by was not kept in the preferences: %s' % err, warning=True)
+
     # ---- the badges: a core set on every page, then the page's own (the owner, 2026-12-23, #679 idea 2) ----
 
     def build_badges(self):
@@ -1327,6 +1383,9 @@ class ExperimentWindow(QMainWindow):
         no control in the layout, its tooltip said."""
         if badge.target == 'errors':
             self.panes.show_pane('errors', True)
+            return
+        if badge.target == 'normDialog':            # #918: the norm badge opens Monitors and detectors
+            self.open_norm_dialog()
             return
         w = self.findChild(QWidget, badge.target) if badge.target else None
         if w is None:

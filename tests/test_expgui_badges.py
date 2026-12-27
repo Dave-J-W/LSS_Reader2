@@ -178,8 +178,14 @@ def test_a_click_shows_the_control_or_the_pane(qapp, recorder, tmp_path, prefs):
         w.badge_clicked(w.badgeBar.badges['monitor'])
         qapp.processEvents()
         assert w.panes.isVisible() and w.panes.frames['errors'].isVisible()
-        w.badge_clicked(w.badgeBar.badges['norm'])       # fixed by GID's recipe: said, nowhere to go
-        assert w.statusBar().currentMessage().startswith('No control for this in the layout yet')
+        w.badge_clicked(w.badgeBar.badges['norm'])       # #918: the norm badge opens Monitors and detectors
+        qapp.processEvents()
+        assert w.normDialog.isVisible() and w.normDialog.windowTitle() == 'Monitors and detectors'
+        w.normDialog.hide()
+        w.badge_clicked(w.badgeBar.badges['absorbers'])  # GID's own badge for its absorbers: the same dialog
+        qapp.processEvents()
+        assert w.normDialog.isVisible()
+        w.normDialog.hide()
     finally:
         w.close()
     assert recorder.exceptions == []

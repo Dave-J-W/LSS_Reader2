@@ -25,7 +25,8 @@ Everything below was read in the code on 2026-12-26; nothing was measured for th
 ## "Fixed normalisation"
 In the Experiment layout, four experiments have no control for what they divide by; their recipe sets it:
 - **Reflectivity:** each frame ÷ Monc counts. `Experiment.reflectivity` takes no gain or per-photon argument. The patch scales each scan onto the one before, and R is normalised to 1 below Qc, so neither the gain nor a per-photon factor changes R.
-- **GID, GIXOS and GISAXS:** each frame ÷ Monc × the gain correction S_ref/S (`monitor_gain=True`), never per photon (`per_photon=False`). GISAXS can show raw counts by a preference.
+- **GIXOS and GISAXS:** each frame ÷ Monc × the gain correction S_ref/S (`monitor_gain=True`), never per photon (`per_photon=False`). GISAXS can show raw counts by a preference.
+- **GID** (corrected 2026-12-27, found while building #921): each frame ÷ Monc, **without** the gain correction. `GIDParams.normalise` 'monitor' scales a frame by 1; `monitor_gain` reached only the background image's scale. This line first said GID took the gain like GIXOS and GISAXS.
 
 The other two pages differ:
 - **Fluorescence and Alignment** keep their own monitor, gain and per-photon settings. Alignment has a monitor row; Fluorescence's setting can't be edited in the layout yet.
