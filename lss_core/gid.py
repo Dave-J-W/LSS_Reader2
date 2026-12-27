@@ -57,7 +57,7 @@ the GID worksheet (F61). Where each one acts:
   it as collected, normalised as GIDParams.normalise says (per monitor by default), and marks the
   seam (``seam_note``; the joins table; a comment line in saved files).
 """
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 
 from .images import PIXEL_MM, SHAPE_100K
 
@@ -99,10 +99,18 @@ class GIDParams:
     normalise: str = 'monitor'        # each frame per monitor ('monitor', as collected), × A(n) ('absorbers') or per
     #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
     absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
-    gain: bool = False                # #921: each frame x its monitor's gain factor, S_ref/S ('monitor' and
-    #                                   'absorbers'; 'photons' has it already); the Experiment layout sets it with the
-    #                                   Monitors tab's gain. False: per monitor count as collected (the old window,
-    #                                   and every recipe written before)
+    gain: bool = field(default=False, repr=False)   # #921: each frame x its monitor's gain factor, S_ref/S
+    #                                   ('monitor' and 'absorbers'; 'photons' has it already); the Experiment layout
+    #                                   sets it with the Monitors tab's gain. False: per monitor count as collected
+    #                                   (the old window, and every recipe written before); shown by repr only when set
+
+    def __repr__(self):
+        """As the dataclass's own, with ``gain`` only when it is set (#921), so that the old window's recipes, which
+        write the whole repr, read as they did."""
+        parts = ['%s=%r' % (f.name, getattr(self, f.name)) for f in fields(self) if f.repr]
+        if self.gain:
+            parts.append('gain=True')
+        return '%s(%s)' % (type(self).__qualname__, ', '.join(parts))
 
     @classmethod
     def for_detector(cls, shape, **settings):
