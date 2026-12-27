@@ -183,7 +183,7 @@ def factors_for_absorbers(model, out):
     try:
         if len(order) < 2:
             raise ValueError('no result on show to take the scans\' order from')
-        a = model.exp._absorber_factors(order)
+        a = model.exp._absorber_factors(order, {})       # not known: kept in, as the reduction keeps them
         new = {}
         for j, f in factors.items():
             k = a[order[int(j)]] / a[order[int(j) + 1]]

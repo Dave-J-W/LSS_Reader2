@@ -317,3 +317,32 @@ def test_exafs_divides_by_the_global_choice_and_its_checks_keep_monc(tmp_path):
     assert np.allclose(ph.rows[:, 3] / a.rows[:, 3], f, rtol=1e-9)        # per point: not one factor for the scan
     assert f.max() / f.min() > 1.01
     assert n.scans == t.scans == a.scans                 # the beam checks and the monitor rule: Monc's, the same points
+
+
+@needs_nx
+def test_the_absorbers_stay_in_where_their_factor_is_not_known(nx, monkeypatch):
+    """Above 15 keV the foils are not known: with the absorbers in, ``absorber_model`` refuses (give absfac=), as every
+    reduction that takes them out by default always has. Reflectivity, whose R does not depend on them (I57), keeps
+    such a scan's absorbers in and says so; a curve keeps the column and says so; a scan with no #A has none."""
+    real = nx.absorber_model
+
+    def unknown(scan, calibrated_foils=True):
+        if scan == 7:
+            raise ValueError('scan 7 has absorber 31 in, and its factor is not known (30 keV): give absfac=')
+        return real(scan, calibrated_foils)
+    monkeypatch.setattr(nx, 'absorber_model', unknown)
+    monkeypatch.setenv('LSS_READER_STEP_ERROR', 'sandwich')
+    with pytest.raises(ValueError, match='give absfac'):
+        nx._absorber_factors([6, 7])
+    why = {}
+    fac = nx._absorber_factors([6, 7], why)
+    assert fac[7] == 1.0 and fac[6] > 1e6 and 'not known' in why[7]
+    a = nx.reflectivity([6, 7])
+    b = nx.reflectivity([6, 7], absorbers_out=True)
+    assert np.allclose(b.ref[:, 1:3], a.ref[:, 1:3], rtol=1e-12)
+    assert any('scan 7: its absorbers kept in' in str(t) for _j, t in b.notes)
+    assert np.allclose(b.per_scan[7][:, 1:], a.per_scan[7][:, 1:], rtol=1e-12, equal_nan=True)
+    monkeypatch.setattr(nx, 'absorber_model', lambda scan, calibrated_foils=True: unknown(7))
+    c = nx.curve(5, 'Sample_H', 'Pilatus', monitor='Monc', absorbers_out=True)
+    assert 'absorbers in: factor not known' in c.columns[1]
+    assert np.array_equal(c.y, nx.curve(5, 'Sample_H', 'Pilatus', monitor='Monc').y)

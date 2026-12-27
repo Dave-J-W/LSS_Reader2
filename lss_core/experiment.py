@@ -1392,8 +1392,9 @@ class Experiment:
         doubt = None
         if monitor_doubt is not None and method != 'legacy':     # #601: before repeats are merged
             doubt = self._reflectivity_doubt(per_scan, pts, monitor_doubt, qc, **_dkw(divide_by))
+        ab_unknown = {}
         if absorbers_out:                          # #921: every scan's rows over its absorbers' transmission
-            afac = self._absorber_factors(per_scan)
+            afac = self._absorber_factors(per_scan, ab_unknown)   # not known (above 15 keV): kept in, said; R the same
             per_scan = {k: np.column_stack((v[:, :1], v[:, 1:] * afac[k])) for k, v in per_scan.items()}
             parts = {key: (pv[0],) + tuple(float(x) * afac[key[0]] for x in pv[1:]) for key, pv in parts.items()}
         if repeats not in ('monitors', 'mean'):
@@ -1415,6 +1416,9 @@ class Experiment:
             raise ValueError('points= leaves no frame of scans %s' % ', '.join(str(n) for n in sorted(scans)))
         order = refl.order_scans(per_scan)
         notes = [] if doubt is None else [(None, t) for t in doubt.notes()]
+        for n_ in sorted(ab_unknown):              # #921: the absorbers kept in where their factor is not known
+            notes.append((None, 'scan %d: its absorbers kept in, their factor not known at its energy (R is the '
+                                'same)' % n_))
         if no_frame:
             notes.append((None, self._no_frames(no_frame) + ': left out'))
         nb = sum(1 for r in band if r[3] >= refl.ROW_BAND_WARN)
@@ -1522,19 +1526,25 @@ class Experiment:
         wl = self.scans[order[0]].parameters.get('Wavelength') if order and order[0] in self.scans else None
         return absmod.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
 
-    def _absorber_factors(self, scans):
+    def _absorber_factors(self, scans, unknown=None):
         """{scan: 1/T(n)}, what a count of each of ``scans`` is multiplied by to take its absorbers out (#921): its
-        ``#A`` setting through ``absorber_model`` (the calibrated foils at its energy). ValueError for a setting that
-        cannot be read or a factor that is not known at the scan's energy."""
+        ``#A`` setting (0, no factor, where ``#A`` is missing: ``absorber_setting``, the owner 2026-11-19) through
+        ``absorber_model`` (the calibrated foils at its energy). A factor not known at the scan's energy (absorbers in
+        above 15 keV) raises ValueError, unless ``unknown`` is a dict: that scan then keeps its absorbers in (1.0) and
+        ``unknown[scan]`` says why."""
         from .absorbers import attenuation
         out = {}
         for n in scans:
-            p = self.scans[n].parameters
-            setting = absorber_setting(p)
-            if setting is None:
-                raise ValueError('scan %d: its absorber setting cannot be read (#A), so its absorbers cannot be taken '
-                                 'out' % n)
-            out[n] = 1.0 if not setting else float(attenuation(self.absorber_model(n), setting))
+            setting = absorber_setting(self.scans[n].parameters)
+            if not setting:
+                out[n] = 1.0
+                continue
+            try:
+                out[n] = float(attenuation(self.absorber_model(n), setting))
+            except ValueError as e:
+                if unknown is None:
+                    raise
+                out[n], unknown[n] = 1.0, str(e)
         return out
 
     def _foil_prior(self, per_scan, order):
@@ -1644,7 +1654,7 @@ class Experiment:
                     ratio, rel = foils.step(c.absorber_a, c.absorber_b, qz=c.q_lo)
                     c.truth, c.known, c.known_err = 'foils', math.log(ratio), rel
             if c.truth is not None and r.settings.get('absorbers_out'):   # #921: rows over T(n): truth with them
-                ab = self._absorber_factors([na, nb])
+                ab = self._absorber_factors([na, nb], {})
                 c.known = c.known + math.log(ab[na] / ab[nb])
             if c.truth is not None:
                 c.step = c.delta - c.known
@@ -2407,7 +2417,10 @@ class Experiment:
             img = img / view.monitor
         if absorbers_out and int(getattr(view, 'absorber', 0) or 0) > 0:    # #921: the absorbers out
             from .absorbers import attenuation
-            img = img * float(attenuation(self.absorber_model(int(view.scan)), int(view.absorber)))
+            try:
+                img = img * float(attenuation(self.absorber_model(int(view.scan)), int(view.absorber)))
+            except ValueError:                     # not known at the scan's energy: the frame as collected
+                pass
         nrows, ncols = img.shape
         tth, beta = pinhole.pixel_angles(view.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
         return img, np.degrees(tth), np.degrees(beta)
@@ -2658,10 +2671,14 @@ class Experiment:
             n_abs = (np.asarray(setting, float) if setting is not None else
                      np.full(len(yv), float(absorber_setting(s.parameters) or 0)))
             if np.any(n_abs > 0):
-                model = self.absorber_model(int(scan))
-                a = np.array([float(attenuation(model, int(round(k)))) if k > 0 else 1.0 for k in n_abs])
-                yv, err = yv * a, err * a
-                cols = [cols[0], cols[1] + ' x 1/T(n)', cols[2] + ' x 1/T(n)']
+                try:
+                    model = self.absorber_model(int(scan))
+                except ValueError:                 # not known at the scan's energy: kept in, said in the column
+                    cols = [cols[0], cols[1] + ' (absorbers in: factor not known)', cols[2]]
+                else:
+                    a = np.array([float(attenuation(model, int(round(k)))) if k > 0 else 1.0 for k in n_abs])
+                    yv, err = yv * a, err * a
+                    cols = [cols[0], cols[1] + ' x 1/T(n)', cols[2] + ' x 1/T(n)']
         res = CurveResult(int(scan), xv, yv, err, cols, '%s vs %s%s' % (y, x, ' / ' + monitor if monitor else ''))
         if fit:
             first = next(iter(s.columns), None)

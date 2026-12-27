@@ -58,6 +58,12 @@ Round 1 (PR #923, the Monitors tab and `divide_by` on the reductions) is in
     foils choice was then applied ×43.28 at NX join S# 6 → 7. That conversion is gone.
   - A typed `norm_factor` is not converted: `reflectivity.finish` applies it after R is normalised to 1 below Qc.
   - `join_checks` shift their truth by ln(a(n_a)/a(n_b)) for such a result.
+- **Core: where the absorbers' factor is not known** (absorbers in above 15 keV, where the foils are not known):
+  - Reflectivity keeps that scan's absorbers in and says so in a note; R is the same either way (I57).
+  - A curve keeps its column and says so in the column's name; GID's Raw view keeps its frame as collected.
+  - The reductions that take the absorbers out by default refuse there, as they always have ("give absfac="). With
+    the absorbers badge off they now go through (absfac 1).
+  - A scan with no #A has no factor (`absorber_setting`, the owner 2026-11-19).
 - **Layout.**
   - The norm badge drops down the five choices, the gain of the monitor chosen, and Monitors and detectors….
   - The absorbers badge is a checkbox with a "…" button to the new Absorbers dialog
