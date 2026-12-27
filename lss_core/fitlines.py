@@ -1240,7 +1240,7 @@ RECIPE_KEYS = ('window', 'monitor', 'calibration', 'channels', 'absfac', 'monito
 
 
 def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None, absfac=None, gain=None,
-                          channels=None, every=False, monitor_doubt=None, elements=False):
+                          channels=None, every=False, monitor_doubt=None, elements=False, divide_by=None):
     """The keywords of a recipe's ``exp.fluorescence(...)``, in the order the window's fluorescenceScript wrote them
     (moved out of it, #399). ``window``: (lo, hi) keV; ``monitor``: a column or None (no monitor); ``calibration``:
     the typed (con, lin, qua), or None (each spectrum's own); ``errors``: an ErrorModel or what errors.as_model takes
@@ -1252,8 +1252,9 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
     the monitor rule's settings the points were judged with (#621, lss_core.preferences.monitor_doubt: every key),
     written last; None writes nothing: not applied, as every recipe before #621. ``elements``: ``elements=True``
     written after it, where the recipe's Fit lines fits the elements through the one entry (``recipe_elements``,
-    #809 item 2); False writes nothing, as before."""
+    #809 item 2); False writes nothing, as before. ``divide_by`` (#921): written last, only when it is not Monc."""
     from .errors import as_model, script_kw
+    from . import divisor
     kw = ['window=(%r, %r)' % (window[0], window[1])]
     if every or monitor != 'Monc':
         kw.append('monitor=%r' % (monitor,))
@@ -1272,6 +1273,8 @@ def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None,
         kw.append('monitor_doubt=%r' % (monitor_doubt,))
     if elements:
         kw.append('elements=True')              # #809 item 2: the one entry fits them
+    if divisor.script_kw(divide_by):            # #921: what the spectra were divided by, when not Monc
+        kw.append(divisor.script_kw(divide_by))
     return kw
 
 
@@ -1294,7 +1297,7 @@ def fluorescence_recipe(scans, kwargs, lines_fit=None, combined=False):
                                absfac=kwargs.get('absfac'), gain=gain,
                                channels=list(kwargs['channels']) if kwargs.get('channels') else None, every=True,
                                monitor_doubt=kwargs.get('monitor_doubt'),
-                               elements=recipe_elements(lines_fit, combined))
+                               elements=recipe_elements(lines_fit, combined), divide_by=kwargs.get('divide_by'))
     head = 'from lss_core import absorbers\n' if isinstance(kwargs.get('absfac'), absorbers.Foils) else ''
     head += 'from lss_core.fitcore import peaks\n' if lines_fit else ''
     text = '%sflu = exp.fluorescence(%r, %s)\n' % (head, sorted(int(n) for n in scans), ', '.join(kw))

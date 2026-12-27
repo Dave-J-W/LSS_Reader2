@@ -325,7 +325,7 @@ def save(name, cuts, labels, summed_label=None):
 
 
 def script(spec, scans, direction, range, axes='Pixels', summed=True, background=None, errors=None,
-           background_factor=1.0, ignore_negative=False):
+           background_factor=1.0, ignore_negative=False, monitor_gain=True, per_photon=False, divide_by=None):
     """The recipe of a cut with a background (``Experiment.cut``), which lss_core.live remakes: ``cut =
     exp.cut(scans, direction, (lo, hi), ...)`` and ``cut.save('<SPEC name>')``. Every keyword the call reads but
     ``points`` and ``workers`` is named (today's defaults for those not given here: sum_mode='monitors',
@@ -335,17 +335,21 @@ def script(spec, scans, direction, range, axes='Pixels', summed=True, background
     (nothing subtracted), written ``background=None`` for none, with ``background_factor`` and ``ignore_negative``
     always written. ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named). No
     ``points=``: all the frames of the scans, as live carries a series that grows. The experiment layout's GIXOS page
-    saves its diffuse cut with it (#399 part 4); the main window's cutScript stays its own."""
+    saves its diffuse cut with it (#399 part 4); the main window's cutScript stays its own. ``monitor_gain``,
+    ``per_photon`` and ``divide_by`` (#921) as the cut was made; ``divide_by`` written only when it is not Monc."""
     import os
     from .errors import as_model, script_kw
+    from . import divisor
     bg = None
     if background:
         bg = {int(s): [int(p) for p in pts] for s, pts in sorted(background.items(), key=lambda kv: int(kv[0]))}
     kw = ['axes=%r' % str(axes), 'summed=%r' % bool(summed), "sum_mode='monitors'", 'reject=False',
           'background=%r' % (bg,), 'background_factor=%r' % float(background_factor),
           'ignore_negative=%r' % bool(ignore_negative), 'absfac=None', script_kw(as_model(errors)),
-          'monitor_gain=True', 'per_photon=False', 'distance=None', 'db_pos=None', 'pinhole=True',
-          'bad_pixel_iterations=0', 'bad_pixel_factor=1']
+          'monitor_gain=%r' % bool(monitor_gain), 'per_photon=%r' % bool(per_photon), 'distance=None',
+          'db_pos=None', 'pinhole=True', 'bad_pixel_iterations=0', 'bad_pixel_factor=1']
+    if divisor.script_kw(divide_by):
+        kw.append(divisor.script_kw(divide_by))
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'cut = exp.cut(%r, %r, (%r, %r), %s)\ncut.save(%r)' % (
         sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), ', '.join(kw), name)

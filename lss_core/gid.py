@@ -57,7 +57,7 @@ the GID worksheet (F61). Where each one acts:
   it as collected, normalised as GIDParams.normalise says (per monitor by default), and marks the
   seam (``seam_note``; the joins table; a comment line in saved files).
 """
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 
 from .images import PIXEL_MM, SHAPE_100K
 
@@ -99,6 +99,18 @@ class GIDParams:
     normalise: str = 'monitor'        # each frame per monitor ('monitor', as collected), × A(n) ('absorbers') or per
     #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
     absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
+    gain: bool = field(default=False, repr=False)   # #921: each frame x its monitor's gain factor, S_ref/S
+    #                                   ('monitor' and 'absorbers'; 'photons' has it already); the Experiment layout
+    #                                   sets it with the Monitors tab's gain. False: per monitor count as collected
+    #                                   (the old window, and every recipe written before); shown by repr only when set
+
+    def __repr__(self):
+        """As the dataclass's own, with ``gain`` only when it is set (#921), so that the old window's recipes, which
+        write the whole repr, read as they did."""
+        parts = ['%s=%r' % (f.name, getattr(self, f.name)) for f in fields(self) if f.repr]
+        if self.gain:
+            parts.append('gain=True')
+        return '%s(%s)' % (type(self).__qualname__, ', '.join(parts))
 
     @classmethod
     def for_detector(cls, shape, **settings):
@@ -157,8 +169,10 @@ def frame_scale(f, normalise='monitor', absfac=None):
     when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons')."""
     if normalise not in NORMALISE:
         raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
+    g = float(getattr(f, 'gain', 1.0) or 1.0)       # #921: GIDParams.gain (1 as collected)
+    gtext = '' if g == 1.0 else '; gain ×%.4g' % g
     if normalise == 'monitor':
-        return 1.0, ''
+        return g, gtext[2:]
     from . import absorbers as absmod, flux
     e = absmod.energy_kev(float(f.wavelength)) if f.wavelength else None
     n = int(f.absorber or 0)
@@ -171,7 +185,7 @@ def frame_scale(f, normalise='monitor', absfac=None):
     else:
         a, how = 1.0, 'no absorber'
     if normalise == 'absorbers':
-        return a, 'absorber %d: ×%.4g (%s)' % (n, a, how)
+        return a * g, 'absorber %d: ×%.4g (%s)%s' % (n, a, how, gtext)
     pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, None)
     if pf is None:
         raise GIDError('scan %s: per incident photon is not possible: %s' % (f.scan, '; '.join(flags)))
@@ -221,6 +235,7 @@ class GIDFrame:
     background: object = None        # #466, see above
     background_var: object = None
     background_scale: float = 0.0
+    gain: float = 1.0                # #921: the frame's monitor gain factor (GIDParams.gain); 1 as collected
 
 
 @dataclass

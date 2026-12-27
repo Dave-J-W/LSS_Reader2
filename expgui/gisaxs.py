@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBox
                              QLineEdit, QPushButton, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui import divide as _divide
 from expgui.errors import errors_kw
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
@@ -57,9 +58,12 @@ def map_kwargs(exp, st):
     background's frame list), so it runs in a worker."""
     db = st.get('db_pos')
     dist = st.get('distance')
-    return dict(raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
-                db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
-                background=background_points(exp, st.get('background')), **errors_kw(st))
+    kw = dict(raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
+              db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
+              background=background_points(exp, st.get('background')), **errors_kw(st))
+    if not kw['raw_counts']:               # #921: the Monitors tab's choice (raw counts divide by nothing at all)
+        kw.update(_divide.core_kw(st.get('divide')))
+    return kw
 
 
 def parse_distance(text):

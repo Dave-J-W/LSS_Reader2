@@ -1052,6 +1052,23 @@ Old files: the scan's #D is the anchor and Epoch only spaces the points
 zone comes from the file header's #E/#D pair (UTC−5 on the NX file).
 Missing columns are noted in `t.notes`, never an error.
 
+## What every reduction divides by (2026-12-27, #921)
+
+    ref = exp.reflectivity([6, 7, 8, 9], divide_by='Monp')
+    gid = exp.gid([11], params=dict(normalise='absorbers', gain=True), divide_by='time')
+    flu = exp.fluorescence([1, 2, 3], window=(5, 7), divide_by='none')
+
+`divide_by` (`lss_core.divisor`) on `reflectivity`, `gid`, `gid_background`, `cut`, `gioxs`, `gioxs_frame`,
+`gisaxs`, `gisaxs_frame`, `gisaxs_cut`, `gisaxs_track` and `fluorescence`: `None` or `'Monc'` (the default, every
+number as before), `'Monp'`, `'time'` (counts per second: a Pilatus frame's Seconds column, an MCA spectrum's own real
+time) or `'none'` (counts). `monitor_gain` then means the gain of what is divided by (Monp's from `#M Monp Gain`, which
+no file read so far records), and `per_photon` needs Monc. The counting time and nothing carry no error of their own,
+so the monitor's part of the error drops, and `errors='legacy'` refuses them. The absorbers, an MCA's real/live and the
+monitor rule (Monc against Monp) are as before. `GIDParams.gain=True` multiplies each GID frame by its divisor's gain
+(False by default, as collected). A recipe names `divide_by` only when it is not Monc. The Experiment layout passes the
+Monitors tab of its norm badge's dialog to every experiment (`expgui.divide`); Alignment's `exp.curve` keeps its own
+`monitor=` column, never divides a column by itself, and takes a Seconds column as exact.
+
 ## Photons per second (2026-11-18)
 
     from lss_core import flux

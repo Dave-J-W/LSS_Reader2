@@ -369,7 +369,57 @@ The old GUI's Preferences dialog, moved into the layout as it is (the Preference
 <!-- key: exp.badges.norm; controls: expBadgeBar -->
 *Experiment layout › the status bar, right*
 
-What the reductions of the page on show divide by: "/ Monc / gain" (Monc with the gain correction), "/ Monc", "/ Monc Photons" (per incident photon) or "raw counts". It is one of the core badges every experiment's page shows (the owner, 2026-12-23, on #679 idea 2). Alignment's comes from its monitor row, which a click shows; the other experiments' are fixed by their recipes for now, and the tooltip says so. Orange when not the default.
+What the reductions of the page on show divide by: "/ Monc / gain" (Monc with the gain correction, the default), "/ Monc", "/ Monc photons" (per incident photon), "/ Monp", "/ s" (the counting time) or "counts" (nothing), and "raw counts" on GISAXS with the raw-counts preference. It is one of the core badges every experiment's page shows (the owner, 2026-12-23, on #679 idea 2). Every experiment follows one setting, the Monitors tab of Monitors and detectors, which a click opens (#918, #921); Alignment's badge comes from its own monitor row, which that setting starts. Orange when not the default. On GID it also says whether the maps take the absorbers out ("· absorbers out" or "· absorbers in"); on Reflectivity it names no gain, which the patch takes out with each scan's level. It has no length limit (the owner, 2026-12-27: "The normalization badge is the most important and does not have an arbitrary 24 limit"); every other badge keeps to 24 characters.
+
+<a id="exp.norm.dialog"></a>
+### Monitors and detectors (the norm badge's dialog)
+<!-- key: exp.norm.dialog; controls: normDialog, normTabWidget, normMonitorsTab, normClosePushButton -->
+*Experiment layout › the norm badge*
+
+One dialog for what every experiment divides by and for each detector's corrections, a tab per device (the owner, 2026-12-26: "make it tabbed with monitors, Pilatus, and SDD/Vortex tabs"). The Monitors tab is built (#921); the Pilatus and SDD/Vortex tabs follow. A change applies at once: every experiment reduces again, the norm badge names the choice (orange when not the default), Messages says it in a sentence, and the preferences keep it for the next session.
+
+<a id="exp.norm.divide-by"></a>
+### Divide by
+<!-- key: exp.norm.divide-by; controls: normByMoncRadioButton, normByPhotonsRadioButton, normByMonpRadioButton, normByTimeRadioButton, normByNoneRadioButton -->
+*Experiment layout › Monitors and detectors › Monitors*
+
+What every experiment divides each frame or spectrum by (the owner: "everything follows monitors tab. But allow users to not use monc at all"):
+
+- **Monc**, the default: the monitor downstream of S1, upstream of the absorbers.
+- **Monc Photons**: the photons through the Monc chamber, from its calibration and the energy (the gain included).
+- **Monp**: the monitor upstream of S1. It does not follow what changes between it and Monc: on the public NX file, R divided by Monp falls below R divided by Monc as Qz grows, to 0.42 of it at the top of the run, the fall Monc sees along each scan and Monp does not.
+- **Count time**: counts per second. A Pilatus frame takes its scan's Seconds column; an MCA spectrum its own real time, so that counts × real/live over real time are counts per live second.
+- **Nothing**: counts per frame or spectrum.
+
+The count time and nothing carry no error of their own, so the monitor's error model is left out; the legacy error model, which takes the monitor as Poisson counts, refuses them. Whatever is divided by, each experiment takes the absorbers out as before, an MCA's real/live correction stays, and the monitor rule still judges Monc against Monp. Reflectivity still joins the scans in the patch and sets R to 1 below Qc, so a gain or per-photon factor changes nothing there. Fluorescence takes Monp from its scan's Monp column, one spectrum to a point, since the MCA files record only Monc. Dynamics (burns and tracks), the Raw data views, the dose and EXAFS keep Monc. Alignment keeps its own monitor row: this sets it, and the row can still be changed there.
+
+<a id="exp.norm.gain"></a>
+### Gain correction (Monc, Monp)
+<!-- key: exp.norm.gain; controls: normGainMoncCheckBox, normGainMonpCheckBox, normMonpGainLabel -->
+*Experiment layout › Monitors and detectors › Monitors*
+
+Each monitor's current amplifier (SR570) gain from the scan header, as S_ref/S with S_ref = 5 µA/V, so that scans taken at different gains share one scale. Monc's is read from `#M Monc Gain`. Monp's would be read from `#M Monp Gain`, but no file read so far records it, so its tick is greyed with a note until a file does (the owner: Monp's gain "almost never changes"). On GID maps the gain is applied from this tick too; before #921 they were per Monc count, without it.
+
+<a id="exp.norm.errors"></a>
+### Error model (Monitors tab)
+<!-- key: exp.norm.errors; controls: normErrorModelLabel, normErrorsPushButton -->
+*Experiment layout › Monitors and detectors › Monitors*
+
+The monitor's error model, the Errors pane's lower frame, in words: a Gaussian of 0.04 % per reading by default, for Monc and for Monp alike (the owner: "Monp error can be the same 0.04 percent"). The button opens the Errors pane, where it is set.
+
+<a id="exp.norm.gid-absorbers"></a>
+### Take them out of GID maps too
+<!-- key: exp.norm.gid-absorbers; controls: normGidAbsorbersCheckBox, normAbsorbersLabel -->
+*Experiment layout › Monitors and detectors › Monitors*
+
+Monc and Monp sit upstream of the absorbers, so dividing by either leaves them in. Reflectivity measures each scan's scale in the patch, with the calibrated foils as a prior; GIXOS, GISAXS and Fluorescence multiply each frame or spectrum by 1/T(n); Alignment's curves are the columns as recorded. GID maps take them out with this tick, on by default (the owner, 2026-12-26: "gid tick on by default"): each frame times 1/T(n), so that maps, and the cuts from them, taken at different absorber settings compare. Without it a map is per monitor as collected: its shape is right, its scale low by 1/T(n) (99.7 at n = 12 at 10 keV), and a map that mixes settings carries a warning. Per incident photon takes them out already, so the tick is greyed then. 1/T(n) comes from the six calibrated foils with aluminium's attenuation at the scan's energy, up to 15 keV (NIST SRD 126); it carries no error of its own.
+
+<a id="exp.norm.restore"></a>
+### Restore defaults (Monitors and detectors)
+<!-- key: exp.norm.restore; controls: normRestorePushButton -->
+*Experiment layout › Monitors and detectors*
+
+Every setting of the dialog back to its default: Monc with its gain correction, Monp's gain where recorded, and GID maps taking the absorbers out.
 
 <a id="exp.badges.monitor"></a>
 ### Monitor badge (status bar)

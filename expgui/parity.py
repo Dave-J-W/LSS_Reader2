@@ -30,9 +30,6 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
     'prefs-follow': (
         'preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in '
         'the old GUI'),
-    'normalisation': (
-        "each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its "
-        'recipe fixes it today; the norm badge names it'),
     'write-access': "giving up or asking for the workbook's write access, and its read-only light",
     'live': 'Live: watching the SPEC file for new scans (the layout reloads by hand)',
     'plot-options': (
@@ -745,10 +742,12 @@ ROWS = {
     'errorsBadgeLabel': ('hosted', ['expBadgeBar'], "the page's error model badge, and the shared monitor's on every "
                                                     'page; a click opens the Errors pane'),
     'normBadgeLabel': ('hosted', ['expBadgeBar'], "the norm badge, a core badge on every experiment's page"),
-    'normMenu': ('gap', ['normalisation'], 'the norm badge names the normalisation; the layout has no menu to set it'),
-    'normMoncAction': ('gap', ['normalisation'], "Alignment's monitor row only; the other recipes fix Monc"),
-    'normPhotonsAction': ('gap', ['normalisation'], "Alignment's per-photon tick only; the other recipes fix Monc"),
-    'normGainAction': ('gap', ['normalisation'], "Alignment's gain tick only; the other recipes fix the gain"),
+    'normMenu': ('hosted', ['normDialog'], 'the norm badge opens Monitors and detectors on every page (#918)'),
+    'normMoncAction': ('hosted', ['normByMoncRadioButton'],
+                       'Monitors and detectors › Monitors: Divide by, one setting for every experiment (#921)'),
+    'normPhotonsAction': ('hosted', ['normByPhotonsRadioButton'],
+                          'Monitors and detectors › Monitors: Divide by Monc Photons (#921)'),
+    'normGainAction': ('hosted', ['normGainMoncCheckBox'], 'Monitors and detectors › Monitors: Gain correction (#921)'),
     'normSpecAction': ('hosted', ['alignMonitorComboBox'], 'the monitor choice of Alignment divides y by a monitor'),
     'normPerSecondAction': ('gap', ['scan-plot'], 'no counts-per-second tick'),
     'patchBadgeLabel': ('hosted', ['expBadgeBar'], "Reflectivity's patch badge; a click shows its control"),

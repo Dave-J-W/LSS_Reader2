@@ -93,7 +93,10 @@ def test_the_map_cut_fits_and_rod_equal_the_core(qapp, recorder, tmp_path):
     spec, scans = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'), scans)
     r = m.result
-    res = Experiment(spec).gid(scans, params=dict(response='beam', distance='calibrate'), axes='Q')
+    # #921 (the owner, 2026-12-26: "gid tick on by default"): the layout's maps take the absorbers out with the
+    # Monitors tab's gain, so the core is called with the same; the remakes below check that the recipe names them
+    res = Experiment(spec).gid(scans, params=dict(response='beam', distance='calibrate', normalise='absorbers',
+                                                  gain=True), axes='Q')
     for k in ('x', 'y', 'data', 'err'):
         assert np.array_equal(getattr(r.gid, k), getattr(res, k), equal_nan=True)
     band = gidpeaks.band_of(np.asarray(res.products('Q')['y'], float)[:, 0])

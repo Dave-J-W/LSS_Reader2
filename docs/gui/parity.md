@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 298 |
-| gap | 315 |
+| hosted | 302 |
+| gap | 311 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -25,7 +25,6 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
 | prefs-follow | 14 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
-| normalisation | 4 | each experiment's monitor normalisation as a setting (Monc or Monc Photons, the gain correction) where its recipe fixes it today; the norm badge names it |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
 | plot-options | 96 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
@@ -546,10 +545,10 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | hosted | `expErrorsDescribe` — the model in words, under the Errors pane |
 | `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | hosted | `expBadgeBar` — the page's error model badge, and the shared monitor's on every page; a click opens the Errors pane |
 | `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | hosted | `expBadgeBar` — the norm badge, a core badge on every experiment's page |
-| `normMenu` |  | Status bar, from the norm badge | gap | normalisation — the norm badge names the normalisation; the layout has no menu to set it |
-| `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's monitor row only; the other recipes fix Monc |
-| `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's per-photon tick only; the other recipes fix Monc |
-| `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | gap | normalisation — Alignment's gain tick only; the other recipes fix the gain |
+| `normMenu` |  | Status bar, from the norm badge | hosted | `normDialog` — the norm badge opens Monitors and detectors on every page (#918) |
+| `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | hosted | `normByMoncRadioButton` — Monitors and detectors › Monitors: Divide by, one setting for every experiment (#921) |
+| `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | hosted | `normByPhotonsRadioButton` — Monitors and detectors › Monitors: Divide by Monc Photons (#921) |
+| `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | hosted | `normGainMoncCheckBox` — Monitors and detectors › Monitors: Gain correction (#921) |
 | `normSpecAction` | Normalize | Norm badge menu > SpecPlot | hosted | `alignMonitorComboBox` — the monitor choice of Alignment divides y by a monitor |
 | `normPerSecondAction` | per s | Norm badge menu > SpecPlot | gap | scan-plot — no counts-per-second tick |
 | `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | hosted | `expBadgeBar` — Reflectivity's patch badge; a click shows its control |

@@ -3708,3 +3708,18 @@ single-element scans in five of six beamtimes; card s129 measured the loss for o
 - **Caveat:** the old GUI's Fit lines reads no per-element rates from a single-element file, so even a typed tau
   leaves it uncorrected there (NO_RATES); the Experiment layout's does read them. That difference, and which tau a
   single-element set-up should get, wait on the owner (#890).
+
+## Monitors and detectors: what every experiment divides by (2026-12-27, #921, #918)
+
+- **Where:** the Experiment layout's norm badge opens "Monitors and detectors" (`expgui/normdialog.py`); its Monitors
+  tab is one setting for every experiment (`expgui/divide.py`), kept in the preferences (`exp_normalisation`).
+- **What:** Divide by Monc (default), Monc Photons, Monp, Count time or Nothing; the gain corrections (Monc's;
+  Monp's greyed until a file records `#M Monp Gain`); the monitor's error model with a button to the Errors pane; how
+  each experiment takes the absorbers out, with "Take them out of GID maps too" (on by default). Changes apply at
+  once; the norm badge turns orange off the default and, on GID, says "· absorbers out" or "· absorbers in" (it has no
+  length limit: the owner, 2026-12-27, "the most important" badge).
+- **Why:** the owner, 2026-12-26 (quotes in the Addendum entries `exp.norm.*` and in
+  `docs/notes/2026-12-27-divide-by-and-the-monitors-tab.md`).
+- **Script:** `divide_by=` on every reduction, `GIDParams.gain` (SCRIPTING, "What every reduction divides by").
+- **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3); dynamics (burns and tracks), the Raw data views, the dose and EXAFS keep Monc.
+

@@ -90,7 +90,9 @@ def test_every_tooltip_is_one_short_sentence():
             for b in B.page_badges(exp, _M(mod, **{k: v for k, v in loud.items() if k in mod.Model.DEFAULTS}),
                                    monitor):
                 assert not too_long(b.tip), (exp, b.key, b.tip)
-                assert len(b.text) <= 24, (exp, b.key, b.text)
+                # the owner, 2026-12-27: "The normalization badge is the most important and does not have an
+                # arbitrary 24 limit"; every other badge keeps it
+                assert b.key == 'norm' or len(b.text) <= 24, (exp, b.key, b.text)
 
 
 def _window(qapp, tmp_path, spec=None):
@@ -112,7 +114,7 @@ def test_the_bar_follows_the_page_the_settings_and_the_preference(qapp, recorder
         w.goto('gid', 'reduce')
         qapp.processEvents()
         assert list(bar.labels)[:2] == ['norm', 'monitor'] and 'response' in bar.labels
-        assert bar.labels['norm'].text() == '/ Monc / gain'
+        assert bar.labels['norm'].text() == '/ Monc / gain · absorbers out'    # #921: GID's maps take them out
         w.goto('reflectivity', 'reduce')
         qapp.processEvents()
         assert 'patch' in bar.labels and 'response' not in bar.labels
@@ -178,8 +180,10 @@ def test_a_click_shows_the_control_or_the_pane(qapp, recorder, tmp_path, prefs):
         w.badge_clicked(w.badgeBar.badges['monitor'])
         qapp.processEvents()
         assert w.panes.isVisible() and w.panes.frames['errors'].isVisible()
-        w.badge_clicked(w.badgeBar.badges['norm'])       # fixed by GID's recipe: said, nowhere to go
-        assert w.statusBar().currentMessage().startswith('No control for this in the layout yet')
+        w.badge_clicked(w.badgeBar.badges['norm'])       # #918: the norm badge opens Monitors and detectors
+        qapp.processEvents()
+        assert w.normDialog.isVisible() and w.normDialog.windowTitle() == 'Monitors and detectors'
+        w.normDialog.hide()
     finally:
         w.close()
     assert recorder.exceptions == []

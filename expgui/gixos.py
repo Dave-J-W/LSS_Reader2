@@ -33,6 +33,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBox
                              QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from expgui import base
+from expgui import divide as _divide
 from expgui.errors import errors_kw
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
@@ -111,8 +112,9 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     if progress is not None:
         progress.check()
     bg = background_points(exp, st.get('background'))
+    dkw = _divide.core_kw(st.get('divide'))                # #921: the Monitors tab's choice (none: the default)
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
-                    avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st))
+                    avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st), **dkw)
     if progress is not None:
         progress.check()
     direction, axes = st.get('direction') or 'Pix V', st.get('axes') or 'beta-alpha'
@@ -120,7 +122,7 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     cut, cut_error = None, None
     try:
         cut = exp.cut(list(scans), direction, rng, axes=axes, summed=True, background=bg, progress=progress,
-                      **errors_kw(st))
+                      **errors_kw(st), **dkw)
     except Cancelled:
         raise                              # a Stop: the run ends, the result on show stays
     except Exception as e:                 # noqa: BLE001 (kept and said; the profiles stand)
@@ -129,8 +131,11 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
         progress.check()
     name = spec or getattr(exp, 'specfile', '')
     recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None, absfac=None,
-                             monitor_gain=True, per_photon=False, db_pos=None)
-    cut_recipe = cuts.script(name, scans, direction, rng, axes, True, bg) if cut is not None else ''
+                             monitor_gain=dkw.get('monitor_gain', True), per_photon=dkw.get('per_photon', False),
+                             db_pos=None, divide_by=dkw.get('divide_by'))
+    cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, monitor_gain=dkw.get('monitor_gain', True),
+                              per_photon=dkw.get('per_photon', False), divide_by=dkw.get('divide_by'))
+                  if cut is not None else '')
     return GIXOSOut(res, cut, sorted(int(n) for n in scans), bg, (direction, rng, axes), recipe, cut_error,
                     cut_recipe)
 
