@@ -1431,15 +1431,19 @@ class ExperimentWindow(QMainWindow):
         self.absorbersDialog.set_value(value)
         al = self.models.get('alignment')
         dropped = None
-        for exp, model in self.models.items():
-            if exp in D.TAKES:
-                kw = {'divide': None if value is None else dict(value)}
-                if model is al:                     # its curves' monitor, gain, per photon and absorbers too
-                    kw.update(D.align_settings(value))
-                if exp == 'reflectivity' and flipped and model.settings.get('factors'):
-                    from .refl import factors_for_absorbers     # typed join factors: the rows' units changed
-                    kw['factors'], dropped = factors_for_absorbers(model, D.value_of(value)['absorbers'])
-                model.change(**kw)
+        self._hold_badges = True                    # one rebuild of the badges below, not one per experiment
+        try:
+            for exp, model in self.models.items():
+                if exp in D.TAKES:
+                    kw = {'divide': None if value is None else dict(value)}
+                    if model is al:                 # its curves' monitor, gain, per photon and absorbers too
+                        kw.update(D.align_settings(value))
+                    if exp == 'reflectivity' and flipped and model.settings.get('factors'):
+                        from .refl import factors_for_absorbers     # typed join factors: the rows' units changed
+                        kw['factors'], dropped = factors_for_absorbers(model, D.value_of(value)['absorbers'])
+                    model.change(**kw)
+        finally:
+            self._hold_badges = False
         if dropped:
             self.say(dropped, warning=True)
         err = layout_prefs.keep(self, D.PREF, None if value is None else dict(value))
@@ -1468,7 +1472,7 @@ class ExperimentWindow(QMainWindow):
         """The badges of the page on show, as Preferences' ``state_badges`` says (read each time: the old GUI may
         change it)."""
         from lss_core import preferences
-        if getattr(self, 'badgeBar', None) is None:
+        if getattr(self, 'badgeBar', None) is None or getattr(self, '_hold_badges', False):
             return
         exp = self.cell_shown()[0] if self.main is not None else 'session'
         model = self.models.get(exp)
