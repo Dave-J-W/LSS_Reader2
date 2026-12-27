@@ -62,4 +62,4 @@ scripts that don't set it keep "per Monc count".
 ## Not in this part
 - The Pilatus tab: "As measured", which makes the layout follow `pilatus_ff_legacy`; full counters; this run.
 - The SDD/Vortex tab: pile-up and τ per detector; #890's question 3 is still with the owner.
-- Burns, the dose and EXAFS keep Monc (EXAFS's μ = I_f/I_0 needs a monitor).
+- Dynamics (burns, the GISAXS and diffuse tracks), the Raw data views, the dose and EXAFS keep Monc (EXAFS's μ = I_f/I_0 needs a monitor).

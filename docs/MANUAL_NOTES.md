@@ -3720,5 +3720,5 @@ single-element scans in five of six beamtimes; card s129 measured the loss for o
 - **Why:** the owner, 2026-12-26 (quotes in the Addendum entries `exp.norm.*` and in
   `docs/notes/2026-12-27-divide-by-and-the-monitors-tab.md`).
 - **Script:** `divide_by=` on every reduction, `GIDParams.gain` (SCRIPTING, "What every reduction divides by").
-- **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3); burns, the dose and EXAFS keep Monc.
+- **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3); dynamics (burns and tracks), the Raw data views, the dose and EXAFS keep Monc.
 

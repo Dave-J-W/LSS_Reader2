@@ -119,8 +119,8 @@ class NormDialog(QDialog):
             cv.addLayout(r)
         g.addWidget(col, 1, 1, 1, 2)
         g.addWidget(_note('Without a monitor nothing follows the beam\'s own changes, and the monitor\'s error model is '
-                          'left out (the legacy error model cannot divide by the count time or nothing). Burns, the '
-                          'dose and EXAFS keep Monc.', w), 2, 1, 1, 2)
+                          'left out (the legacy error model cannot divide by the count time or nothing). Dynamics, '
+                          'the Raw data views, the dose and EXAFS keep Monc.', w), 2, 1, 1, 2)
 
         g.addWidget(_key('Gain correction', w), 3, 0)
         gw = QWidget(w)

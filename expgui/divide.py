@@ -16,7 +16,7 @@ was):
 - ``gid_absorbers``: GID maps take the absorbers out (x 1/T(n) per frame), on by default (the owner).
 
 Alignment keeps its own monitor row: a change here sets it (``align_settings``), and the user may change it there.
-Burns, the dose and EXAFS keep Monc.
+Dynamics (burns and tracks), the Raw data views, the dose and EXAFS keep Monc.
 """
 from lss_core import divisor
 
