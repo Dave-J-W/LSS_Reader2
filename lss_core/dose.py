@@ -234,10 +234,10 @@ def s1_gap_mm(params):
 
 def height_scan_data(columns, counter='Pilatus', monitor='Monc'):
     """(x, y, sigma) of a height scan: the first column (the scanned motor),
-    the counter per monitor, σ Poisson + 1 %."""
+    the counter per monitor, σ Poisson + 1 %. ``monitor`` None: the counts themselves (#921, nothing divided by)."""
     x = np.asarray(columns[next(iter(columns))], float)
     n = np.asarray(columns[counter], float)
-    m = np.asarray(columns[monitor], float)
+    m = np.asarray(columns[monitor], float) if monitor else np.ones(len(n))
     return x, n / m, np.sqrt(np.maximum(n, 1.0) + (0.01 * n) ** 2) / m
 
 

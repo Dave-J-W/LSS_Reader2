@@ -195,3 +195,125 @@ def test_fluorescence_divides_by_the_real_time_or_nothing_and_refuses_a_missing_
         exp.fluorescence(scans, window=(1, 30), divide_by='Monp')
     with pytest.raises(ValueError, match='legacy error model'):
         exp.fluorescence(scans, window=(1, 30), divide_by='time', errors='legacy')
+
+
+# ---------------------------------------------------------------- #921's second round: no exceptions, and the absorbers
+# The owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions ... there's really only
+# three kinds of data: monitors, pilatus, vortex"; "clicking on the badge ... turns on dividing all data by the
+# absorbers estimated transmission, thereby turning the signal levels into relative efficiencies".
+
+@needs_nx
+def test_reflectivity_with_the_absorbers_out_gives_the_same_r(nx, monkeypatch):
+    """I57: R and its errors do not change when every scan's rows are divided by their absorbers' transmission: the
+    patch normalises R to 1 below Qc and measures each join, and the foils' prior moves with the rows (its steps
+    become 1). The scans' own rows are x 1/T(n). NX scans 6-9 (#A 41, 31, 24, 18) with the sandwich step error: the
+    default bootstrap is seeded from the rows themselves, so it draws other numbers (R within 2e-4 there)."""
+    monkeypatch.setenv('LSS_READER_STEP_ERROR', 'sandwich')
+    scans = [6, 7, 8, 9]
+    a = nx.reflectivity(scans)
+    b = nx.reflectivity(scans, absorbers_out=True)
+    assert b.settings['absorbers_out'] is True and 'absorbers_out' not in a.settings
+    assert np.allclose(b.ref[:, 1:3], a.ref[:, 1:3], rtol=1e-12, atol=0) and np.array_equal(b.ref[:, 0], a.ref[:, 0])
+    fac = nx._absorber_factors(scans)
+    for n in scans:
+        assert fac[n] == pytest.approx(absorbers.attenuation(nx.absorber_model(n), nx.scans[n].parameters['Absorber']))
+        assert np.allclose(b.per_scan[n][:, 1:] / a.per_scan[n][:, 1:], fac[n], rtol=1e-12, equal_nan=True)
+    typed = nx.reflectivity(scans, norm_factor=2.0, absorbers_out=True)    # a typed norm divides the normalised R
+    assert np.allclose(typed.ref[:, 1], a.ref[:, 1] / 2.0, rtol=1e-12)
+    ca, cb = nx.join_checks(scans, result=a), nx.join_checks(scans, result=b)   # their truth moves with the rows
+    assert len(ca) == len(cb) == 3
+    for x, y in zip(ca, cb):                             # the step error, ln(fitted) - ln(truth), the same
+        assert (x.truth is None) == (y.truth is None)
+        if x.truth is not None:
+            assert y.step == pytest.approx(x.step, abs=1e-9)
+
+
+@needs_nx
+def test_a_curve_takes_the_absorbers_out_of_a_detector_never_a_monitor(nx):
+    """Alignment's curves (Experiment.curve): a detector's column x 1/T(n) (NX scan 5, an a2scan at #A 52, has no
+    Absorber column: the scan's #A for every point); a monitor or a clock as recorded."""
+    a52 = absorbers.attenuation(nx.absorber_model(5), 52)
+    det = nx.curve(5, 'Sample_H', 'Pilatus', monitor='Monc')
+    out = nx.curve(5, 'Sample_H', 'Pilatus', monitor='Monc', absorbers_out=True)
+    assert np.allclose(out.y, det.y * a52, rtol=1e-12) and np.allclose(out.err, det.err * a52, rtol=1e-12)
+    assert out.columns[1].endswith('x 1/T(n)')
+    for y in ('Monc', 'Monp', 'Seconds', 'Epoch'):
+        assert np.array_equal(nx.curve(5, 'Sample_H', y, absorbers_out=True).y, nx.curve(5, 'Sample_H', y).y), y
+
+
+@needs_nx
+def test_a_burn_follows_the_divisor_frame_by_frame(nx):
+    """A burn test's per-frame intensity (NX scan 15's first 8 frames, the moments estimator: a sum, linear in the
+    counts) over nothing is the one over Monc times Monc / gain; over Monc the burn is as before, to the bit."""
+    pts = list(range(8))
+    a = nx.burn(15, points=pts, companion=False, estimator='moments')
+    same = nx.burn(15, points=pts, companion=False, estimator='moments', divide_by='Monc')
+    b = nx.burn(15, points=pts, companion=False, estimator='moments', divide_by='none')
+    ya, yb = np.asarray(a.values['intensity'][0], float), np.asarray(b.values['intensity'][0], float)
+    assert np.array_equal(np.asarray(same.values['intensity'][0], float), ya)
+    monc = np.asarray(nx.scans[15].columns['Monc'], float)[list(a.points)]
+    g = divisor.gain(nx.scans[15].parameters, 'Monc', True)[0]
+    assert np.allclose(yb / ya, monc / g, rtol=1e-9)
+
+
+@needs_nx
+def test_the_timeline_height_fits_follow_the_divisor(nx):
+    from lss_core import timeline
+    a = timeline.build(nx)
+    b = timeline.build(nx, divide_by='none')
+    assert a.heights and len(a.heights) == len(b.heights)
+    h = next(x for x in b.heights if x.y is not None)
+    assert np.allclose(h.y, np.asarray(nx.scans[h.scan].columns['Pilatus'], float))     # counts: nothing divided
+    ha = next(x for x in a.heights if x.scan == h.scan)
+    m = np.asarray(nx.scans[h.scan].columns['Monc'], float)
+    assert np.allclose(ha.y, np.asarray(nx.scans[h.scan].columns['Pilatus'], float) / m * m.mean())
+
+
+def test_a_height_scan_with_no_monitor_is_its_counts():
+    from lss_core import dose
+    cols = {'sh': [0.0, 1.0, 2.0], 'Pilatus': [100.0, 400.0, 900.0], 'Monc': [2.0, 2.0, 2.0]}
+    x, y, s = dose.height_scan_data(cols, monitor=None)
+    x2, y2, s2 = dose.height_scan_data(cols)
+    assert np.allclose(y, [100.0, 400.0, 900.0]) and np.allclose(y2, y / 2.0) and np.allclose(s2, s / 2.0)
+
+
+def test_the_recipes_name_the_divisor_and_the_absorbers_only_away_from_the_defaults():
+    from lss_core import burn, dynamics
+    assert 'divide_by' not in dynamics.recipe([3], dose='photons') and 'absfac' not in dynamics.recipe([3])
+    r = dynamics.recipe([3], dose='photons', divide_by='time', absfac=1.0, monitor_gain=False)
+    assert "divide_by='time'" in r and 'absfac=1.0' in r and 'monitor_gain=False' in r
+    f = burn.fluorescence_script([3], window=(5.0, 6.0), divide_by='none', absfac=1.0)
+    assert "divide_by='none'" in f and 'absfac=1.0' in f
+
+
+def _exafs_set(tmp_path):
+    import test_exafs as tx
+    return tx, tx._write(str(tmp_path / 'ex'), scans=(1,))
+
+
+def test_exafs_divides_by_the_global_choice_and_its_checks_keep_monc(tmp_path):
+    """EXAFS no exception (the owner): I0 is the divisor. Over nothing mu is the line's counts (I0 1), over the count
+    time per real second, per incident photon at each point's own energy (Monc's photons per count change across the
+    edge); the synthetic scan has no Monp column (Monb), which is said. Over Monc, as before, to the bit."""
+    from lss_core import exafs, flux
+    tx, path = _exafs_set(tmp_path)
+    exp = Experiment(path)
+    win = (tx.LINE_KEV - 0.2, tx.LINE_KEV + 0.2)
+    kw = dict(window=win, errors='legacy', monitor_gain=False)
+    a = exafs.exafs(exp, [1], **kw)
+    assert np.array_equal(exafs.exafs(exp, [1], divide_by='Monc', **kw).rows, a.rows)
+    kw.pop('errors')
+    n = exafs.exafs(exp, [1], divide_by='none', **kw)
+    t = exafs.exafs(exp, [1], divide_by='time', **kw)
+    real = np.array([p['Time'][1] for _s, _n, _d, p in exp.spectra([1])], float)
+    assert np.allclose(n.rows[:, 1], 1.0) and np.allclose(n.rows[:, 3], a.rows[:, 3] * a.rows[:, 1], rtol=1e-12)
+    assert np.allclose(t.rows[:, 1], real) and np.allclose(t.rows[:, 3], a.rows[:, 3] * a.rows[:, 1] / real,
+                                                           rtol=1e-12)
+    with pytest.raises(ValueError, match='record only Monc'):
+        exafs.exafs(exp, [1], divide_by='Monp', **kw)
+    ph = exafs.exafs(exp, [1], window=win, per_photon=True)
+    gain = exp.scans[1].parameters['MoncGain']
+    f = np.array([flux.photon_factor(gain, e, None)[0] for e in tx.E])
+    assert np.allclose(ph.rows[:, 3] / a.rows[:, 3], f, rtol=1e-9)        # per point: not one factor for the scan
+    assert f.max() / f.min() > 1.01
+    assert n.scans == t.scans == a.scans                 # the beam checks and the monitor rule: Monc's, the same points

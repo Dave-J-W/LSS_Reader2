@@ -1069,6 +1069,24 @@ monitor rule (Monc against Monp) are as before. `GIDParams.gain=True` multiplies
 Monitors tab of its norm badge's dialog to every experiment (`expgui.divide`); Alignment's `exp.curve` keeps its own
 `monitor=` column, never divides a column by itself, and takes a Seconds column as exact.
 
+Every other path takes it too (#921 round 2; the owner: "No exceptions"): `burn` (with `monitor_gain`, `per_photon`,
+`absfac`, `absorbers_out`), `burn_fluorescence` and `dynamics` (`divide_by`, `absfac`, `monitor_gain`, `per_photon`;
+`dynamics.recipe` writes them when given), `exafs` (I0 is the divisor; `per_photon=True` at each point's own energy;
+its beam checks and the monitor rule's witness keep Monc), `diffuse_track`, `gid_views` and `timeline.build` (the
+sample-height fits). `dose.height_scan_data(monitor=None)` gives the counts. The dose and `beam_width` keep theirs
+(Monc's photons; the slit scans' counts as recorded).
+
+The absorbers out (the layout's absorbers badge, on by default):
+
+    ref = exp.reflectivity([6, 7, 8, 9], absorbers_out=True)    # each scan's rows x 1/T(n); R the same (I57)
+    c = exp.curve(5, 'Sample_H', 'Pilatus', monitor='Monc', absorbers_out=True)   # a detector's column x 1/T(n)
+    img, tth, beta = exp.gid_view_image(view, absorbers_out=True)
+
+`absorbers_out` on `reflectivity`, `curve`, `burn` and `gid_view_image`, which keep the absorbers in by default; the
+reductions that take them out by default (`gioxs`, `gisaxs`, `cut`, `fluorescence`, `exafs`, the tracks and runs) keep
+`absfac` (1 keeps them in). `curve` corrects a column only when it is not a monitor (`Mon*`), Seconds, Epoch or time,
+from the scan's Absorber column where it has one, else its #A. `ref.settings['absorbers_out']` says so.
+
 ## Photons per second (2026-11-18)
 
     from lss_core import flux
