@@ -20,7 +20,7 @@ import logging
 from collections import namedtuple
 
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
-from PyQt5.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PyQt5.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QToolButton, QWidget
 
 from lss_core import errors as errmod
 from views import addendumtip
@@ -37,39 +37,26 @@ STYLE = 'QLabel { border: 1px solid #8a8f98; border-radius: 8px; padding: 0px 6p
 CHANGED_STYLE = 'QLabel { border: 1px solid #b35c00; border-radius: 8px; padding: 0px 6px; background: #fff1e0; }'
 FLASH_STYLE = 'border: 2px solid #b35c00; background: #fff1e0;'
 MODES = ('on', 'when_not_default', 'off')          # Preferences' state_badges (the old GUI's three)
-ENTRY = {'norm': 'exp.badges.norm', 'monitor': 'exp.badges.monitor', 'errors': 'exp.badges.errors'}
+ENTRY = {'norm': 'exp.badges.norm', 'monitor': 'exp.badges.monitor', 'errors': 'exp.badges.errors',
+         'absorbers': 'exp.badges.absorbers'}
+# the absorbers badge: a checkbox in a badge's frame (the owner: "clicking on the badge (or a checkbox in the badge)")
+FRAME_STYLE = 'QFrame#expBadgeFrame_absorbers { border: 1px solid %s; border-radius: 8px; background: %s; }'
+# as tall as a label badge, so that the status bar keeps its height (a taller one squeezed the pages above it)
+CHECK_STYLE = ('QCheckBox { spacing: 3px; padding: 0px; margin: 0px; } '
+               'QCheckBox::indicator { width: 10px; height: 10px; }')
+MENU_MARK = ' ▾'                                   # a badge whose click drops down a menu
 PAGE_ENTRY = 'exp.badges.page'                     # every page's own badge but the error model's
 NO_CONTROL = 'No control for this in the layout yet: %s'
 
-NORM_TARGET = 'normDialog'      # #918: the norm badge opens "Monitors and detectors" on every page
-
-
-def _norm_words(st):
-    """('/ Monc / gain', is the default, the words for a tooltip) from Alignment's monitor, gain and per-photon
-    setting (#921: 'counts' with no monitor, '/ s' over the counting time)."""
-    from lss_core import divisor
-    mon = st.get('monitor') if 'monitor' in st else 'Monc'
-    if not mon:
-        return 'counts', False, 'nothing (the counts as recorded)'
-    mon = str(mon)
-    if mon == divisor.TIME_COLUMN:
-        return '/ s', False, 'the counting time'
-    if st.get('per_photon') and mon == 'Monc':
-        return '/ %s Photons' % mon, False, '%s per incident photon (the gain included)' % mon
-    if st.get('monitor_gain', True) and mon in ('Monc', 'Monp'):
-        return '/ %s / gain' % mon, mon == 'Monc', '%s counts with the gain correction' % mon
-    return '/ %s' % mon, False, '%s counts, no gain correction' % mon
+NORM_TARGET = 'normBadgeMenu'   # #918, #921: the norm badge drops down the divide-by choices (the owner, 2026-12-27)
+ABSORBERS_TARGET = 'absorbersDialog'   # the absorbers badge's button opens the Absorbers dialog
 
 
 def norm_badge(exp, st, gain_known=False):
-    """The core ``norm`` badge of experiment ``exp`` with settings ``st``; None on the Session page. Alignment's
-    from its own monitor row; every other experiment's from what every experiment divides by (``st['divide']``,
-    ``expgui.divide``). ``gain_known``: the open file records Monp's gain. A click opens Monitors and detectors."""
+    """The core ``norm`` badge of experiment ``exp`` with settings ``st``; None on the Session page. Every
+    experiment's, Alignment's too, from the global normalisation (``st['divide']``, ``expgui.divide``; the owner,
+    2026-12-27: "No exceptions"). ``gain_known``: the open file records Monp's gain. A click drops down the choices."""
     from . import divide as D
-    if exp == 'alignment':
-        text, default, words = _norm_words(st)
-        return Badge('norm', text, default, 'Alignment divides y by %s, its own row (click for Monitors and '
-                                            'detectors).' % words, NORM_TARGET)
     if exp == 'gisaxs' and st.get('raw_counts'):
         return Badge('norm', 'raw counts', False, 'GISAXS shows the detector\'s raw counts, not per Monc (the '
                                                   'preference for raw counts).', NORM_TARGET)
@@ -78,6 +65,14 @@ def norm_badge(exp, st, gain_known=False):
         return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp), D.badge_tip(v, exp),
                      NORM_TARGET)
     return None
+
+
+def absorbers_badge(st):
+    """The core ``absorbers`` badge (#921): every detector's data over the absorbers' transmission, or kept in; its
+    checkbox switches it for every experiment, its button opens the Absorbers dialog. Default: out (amber when in)."""
+    from . import divide as D
+    v = st.get('divide')
+    return Badge('absorbers', D.absorbers_text(v), D.value_of(v)['absorbers'], D.absorbers_tip(v), ABSORBERS_TARGET)
 
 
 def monitor_badge(monitor_model, takes=True):
@@ -262,6 +257,8 @@ def page_badges(exp, model, monitor_model, shared=()):
     nb = norm_badge(exp, st, D.monp_gain_known(getattr(model, 'exp', None))) if model is not None else None
     if nb is not None:
         out.append(nb)
+    if model is not None:
+        out.append(absorbers_badge(st))                # #921: the global absorbers switch, beside the norm badge
     out.append(monitor_badge(monitor_model, takes=model is not None and getattr(model, 'ERRORS', True)))
     if model is not None:
         out += [shared_badge(k, st, model.DEFAULTS) for k in shared]
@@ -274,9 +271,12 @@ def page_badges(exp, model, monitor_model, shared=()):
 
 
 class BadgeBar(QWidget):
-    """The badges at the right of the status bar, left of Messages: one label each, orange when not the default."""
+    """The badges at the right of the status bar, left of Messages: one label each, orange when not the default; the
+    norm badge's click drops down its choices (its words end in ▾), the absorbers badge is a checkbox with a button
+    to its dialog (#921)."""
 
-    clicked = pyqtSignal(object)            # the Badge clicked
+    clicked = pyqtSignal(object)            # the Badge clicked (the absorbers badge's button: its Badge)
+    absorbersToggled = pyqtSignal(bool)     # the absorbers badge's checkbox
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -284,29 +284,68 @@ class BadgeBar(QWidget):
         self.row = QHBoxLayout(self)
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(4)
-        self.labels = {}                    # badge key -> its QLabel, in the order shown
+        self.labels = {}                    # badge key -> its QLabel (the absorbers badge: its QCheckBox), in order
         self.badges = {}
+        self.widgets = []                   # what the row holds, to take away at the next show
+        self.absorbersButton = None
 
     def show_badges(self, badges, mode='on'):
         """Show ``badges`` (a list of ``Badge``) as Preferences' ``state_badges`` ``mode`` says."""
-        for lab in self.labels.values():
-            self.row.removeWidget(lab)
-            lab.hide()                      # not painted at its old place until it goes
-            lab.deleteLater()
-        self.labels, self.badges = {}, {}
+        for wdg in self.widgets:
+            self.row.removeWidget(wdg)
+            wdg.hide()                      # not painted at its old place until it goes
+            wdg.deleteLater()
+        self.labels, self.badges, self.widgets, self.absorbersButton = {}, {}, [], None
         for b in badges:
             if mode == 'off' or (mode == 'when_not_default' and b.default):
                 continue
-            lab = QLabel(b.text)
-            lab.setObjectName('expBadge_%s' % b.key)
-            lab.setCursor(Qt.PointingHandCursor)
-            lab.setStyleSheet(STYLE if b.default else CHANGED_STYLE)
-            addendumtip.tip(lab, b.tip, ENTRY.get(b.key, PAGE_ENTRY))
-            lab.mousePressEvent = lambda ev, bb=b: ev.button() == Qt.LeftButton and self.clicked.emit(bb)
-            self.row.addWidget(lab)
+            if b.key == 'absorbers':
+                wdg, lab = self._absorbers(b)
+            else:
+                lab = wdg = QLabel(b.text + (MENU_MARK if b.target == NORM_TARGET else ''))
+                lab.setObjectName('expBadge_%s' % b.key)
+                lab.setCursor(Qt.PointingHandCursor)
+                lab.setStyleSheet(STYLE if b.default else CHANGED_STYLE)
+                addendumtip.tip(lab, b.tip, ENTRY.get(b.key, PAGE_ENTRY))
+                lab.mousePressEvent = lambda ev, bb=b: ev.button() == Qt.LeftButton and self.clicked.emit(bb)
+            self.row.addWidget(wdg)
+            self.widgets.append(wdg)
             self.labels[b.key] = lab
             self.badges[b.key] = b
         self.setVisible(bool(self.labels))
+
+    def _absorbers(self, b):
+        """(the frame, its checkbox) of the absorbers badge ``b``: ticked, every detector's data over T(n); the
+        button opens the Absorbers dialog."""
+        frame = QFrame()
+        frame.setObjectName('expBadgeFrame_absorbers')
+        frame.setStyleSheet(FRAME_STYLE % (('#8a8f98', 'transparent') if b.default else ('#b35c00', '#fff1e0')))
+        h = QHBoxLayout(frame)
+        h.setContentsMargins(6, 0, 2, 0)
+        h.setSpacing(2)
+        height = QLabel(b.text).sizeHint().height()      # a label badge's height (with its border)
+        frame.setFixedHeight(height)
+        check = QCheckBox(b.text, frame)
+        check.setObjectName('expBadge_absorbers')
+        check.setStyleSheet(CHECK_STYLE)
+        check.setFixedHeight(max(height - 2, 10))
+        check.setChecked(b.default)
+        check.setCursor(Qt.PointingHandCursor)
+        addendumtip.tip(check, b.tip, ENTRY['absorbers'])
+        check.toggled.connect(self.absorbersToggled.emit)
+        button = QToolButton(frame)
+        button.setObjectName('expBadgeButton_absorbers')
+        button.setText('…')
+        button.setAutoRaise(True)
+        button.setFixedHeight(max(height - 2, 10))
+        button.setStyleSheet('QToolButton { padding: 0px 2px; margin: 0px; border: 0px; }')
+        button.setCursor(Qt.PointingHandCursor)
+        addendumtip.tip(button, 'The Absorbers dialog: what the switch divides, and the foils.', ENTRY['absorbers'])
+        button.clicked.connect(lambda _c=False, bb=b: self.clicked.emit(bb))
+        h.addWidget(check)
+        h.addWidget(button)
+        self.absorbersButton = button
+        return frame, check
 
 
 def flash(widget, times=2, ms=260):

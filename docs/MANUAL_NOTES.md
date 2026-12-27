@@ -3721,5 +3721,20 @@ single-element scans in five of six beamtimes; card s129 measured the loss for o
 - **Why:** the owner, 2026-12-26 (quotes in the Addendum entries `exp.norm.*` and in
   `docs/notes/2026-12-27-divide-by-and-the-monitors-tab.md`).
 - **Script:** `divide_by=` on every reduction, `GIDParams.gain` (SCRIPTING, "What every reduction divides by").
-- **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3); dynamics (burns and tracks), the Raw data views, the dose and EXAFS keep Monc.
+- **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3). (Round 2, below: everything follows it now.)
+
+## The global normalisation, no exceptions, and the absorbers badge (2026-12-27, #921 round 2, #918)
+
+- **Where:** the norm badge drops down the five choices, the gain and Monitors and detectors…; beside it the
+  absorbers badge, a checkbox ("absorbers out", on by default) with a "…" button to the Absorbers dialog
+  (`expgui/absorbersdialog.py`: Correction and Foils tabs). View › Monitors and detectors… and View › Absorbers… open
+  both. Alignment's Columns box names what y is divided by (its Monitor box and ticks are gone).
+- **What:** every page and tool follows one divisor (reductions, Dynamics, EXAFS, the Raw data views, Alignment, the
+  timeline's height fits) and one absorbers switch (every detector's data x 1/T(n); never a monitor or a clock). The
+  Foils tab gives the six calibrated thicknesses, their errors, their provenance and T(n) at an energy.
+- **Why:** the owner, 2026-12-27 (quotes in the Addendum entries `exp.badges.absorbers`, `exp.absorbers.*` and in
+  `docs/notes/2026-12-27-the-global-normalisation-and-the-absorbers-badge.md`).
+- **Script:** `absorbers_out=` on `reflectivity`, `curve`, `burn`, `gid_view_image`; `divide_by=` everywhere
+  (SCRIPTING, "What every reduction divides by").
+- **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3).
 

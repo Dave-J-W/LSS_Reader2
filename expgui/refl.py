@@ -112,6 +112,7 @@ def reflectivity_kwargs(st):
     dv = _divide.divide_by(st.get('divide'))   # #921: the Monitors tab's choice, said only when it is not Monc
     if dv is not None:
         kw['divide_by'] = dv
+    kw.update(_divide.absorbers_kw(st.get('divide'), 'out'))   # #921: each scan's rows over its transmission
     return kw
 
 
@@ -164,7 +165,34 @@ def run_reduce(st):
     dv = _divide.divide_by(st.get('divide'))   # #921
     if dv is not None:
         kw['divide_by'] = dv
+    kw.update(_divide.absorbers_kw(st.get('divide'), 'out'))
     return kw
+
+
+def factors_for_absorbers(model, out):
+    """#921: Reflectivity's typed join factors (``settings['factors']``, the scale between the rows joined) in the units
+    of the rows with the absorbers out (``out`` True) or in, as the absorbers switch flips: each join's factor (and its
+    error) times or over a(n_j)/a(n_j+1), a = 1/T(n) of the two scans' #A, in the order of the result on show.
+    (None, a sentence) where it cannot be done (no result to take the order from, an absorber not known): the typed
+    factors are then dropped, and the sentence says so; ({...}, None) otherwise."""
+    factors = model.settings.get('factors')
+    if not factors:
+        return factors, None
+    r = getattr(model, 'result', None)
+    order = list(getattr(r, 'order', None) or [])
+    try:
+        if len(order) < 2:
+            raise ValueError('no result on show to take the scans\' order from')
+        a = model.exp._absorber_factors(order)
+        new = {}
+        for j, f in factors.items():
+            k = a[order[int(j)]] / a[order[int(j) + 1]]
+            k = k if out else 1.0 / k
+            new[j] = tuple(float(v) * k for v in f) if isinstance(f, (tuple, list)) else float(f) * k
+        return new, None
+    except (ValueError, KeyError, IndexError, AttributeError) as e:
+        return None, ('Reflectivity\'s typed join factors were dropped: they are in the rows\' units, which the '
+                      'absorbers switch changes, and they could not be converted (%s).' % e)
 
 
 def script_line(scans, st):
@@ -453,8 +481,9 @@ class ReflModel(ExperimentModel):
         self.busy.emit('Burn test of S# %d…' % scan)
         self.follow_monitor_doubt()                 # #621: the rule as the preference holds it now
         md = self.settings.get('monitor_doubt')
+        nkw = dict(_divide.core_kw(st.get('divide')), **_divide.absorbers_kw(st.get('divide'), 'out'))   # #921
         w = Worker(lambda: exp.burn(int(scan), slit=slit, bg_offset=float(st['bg_offset']),
-                                    direction=st['direction'], monitor_doubt=md))
+                                    direction=st['direction'], monitor_doubt=md, **nkw))
         w.done.connect(self._burned)
         self._burn_worker = w
         w.start()

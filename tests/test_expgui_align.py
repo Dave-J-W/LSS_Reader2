@@ -103,7 +103,8 @@ def test_the_model_equals_the_script_and_saves_once_in_the_output_folder(qapp, r
     assert sorted(r.curves) == SH_SCANS and not r.failed
     for n in SH_SCANS:
         cols = list(exp.scans[n].columns)
-        want = exp.curve(n, cols[0], cols[-1], monitor='Monc', monitor_gain=True, per_photon=False, fit=True)
+        want = exp.curve(n, cols[0], cols[-1], monitor='Monc', monitor_gain=True, per_photon=False, fit=True,
+                         absorbers_out=True)          # #921: the layout's default, the absorbers out
         got = r.curves[n]
         assert r.columns[n] == (cols[0], cols[-1], 'Monc')             # the SpecPlot's default x and y, over Monc
         for a in ('x', 'y', 'err'):
@@ -260,14 +261,17 @@ def test_g_l2_end_to_end_on_three_sh_scans_at_three_incidences(qapp, recorder, t
 
 @needs_nx
 def test_save_is_off_while_a_change_waits_and_a_save_meanwhile_keeps_its_recipe(qapp, recorder, tmp_path):
-    """I1 of the review, measured there on NX S# 5: "/ photon" ticked, then Save before the re-reduce lands."""
+    """I1 of the review, measured there on NX S# 5: "/ photon" ticked, then Save before the re-reduce lands. Since
+    #921's second round per photon is the global normalisation's (the norm badge), which the window puts in the
+    model's settings as here."""
     from lss_core import live, workbook
     from lss_core.experiment import Experiment
+    from expgui import divide as D
     m = _model(qapp, NX, str(tmp_path / 'out'), [5])
     page = A.ReducePage(m)
     assert page.saveButton.isEnabled()
-    page.columns.photonCheck.setChecked(True)
-    page.columns.timer.stop()
+    m.settings.update(D.align_settings({'by': 'photons'}))          # a change waiting, as the old tick left one
+    m.settingsChanged.emit()
     assert not m.current() and not page.saveButton.isEnabled()
     from views import addendumtip       # the stale words keep the pointer to the Save entry (tranche 4a)
     assert page.saveButton.toolTip().startswith(base.SAVE_STALE_TIP + addendumtip.SEP)
@@ -315,11 +319,12 @@ def test_a_scan_that_raises_is_said_in_its_row_and_the_others_stand(qapp, record
 def test_the_provenance_line_names_the_settings_the_result_was_made_with(qapp, recorder, dataset, tmp_path):
     """M2 of the final review: after "/ photon" was ticked, the line read "/ Monc per photon … settings changed
     since" above the curve normalised by the gain."""
+    from expgui import divide as D
     m = _model(qapp, dataset, str(tmp_path / 'out'), [4])
     page = A.ReducePage(m)
     assert '/ Monc × gain' in page.provenanceLabel.text()
-    page.columns.photonCheck.setChecked(True)
-    page.columns.timer.stop()
+    m.settings.update(D.align_settings({'by': 'photons'}))          # #921: per photon, the global normalisation's
+    m.settingsChanged.emit()
     text = page.provenanceLabel.text()
     assert '/ Monc × gain' in text and 'per photon' not in text and 'settings changed since' in text
     m.reduce()
@@ -397,17 +402,15 @@ def test_every_page_builds_and_draws(qapp, recorder, tmp_path):
         assert m.scans == SH_SCANS and m.result is not None and m.last_saved
         ax = raw.fig.axes[0]
         assert len(ax.containers) == len(SH_SCANS)                    # one error bar set per scan
-        # a column changed: re-reduced after the debounce
+        # #921: what y is divided by is the global normalisation's (the norm badge): nothing, then Monc again
         first = m.last_saved
-        raw.columns.monCombo.setCurrentIndex(raw.columns.monCombo.findData(''))
-        assert not m.current() and raw.columns.timer.isActive()
-        raw.columns.timer.timeout.emit()
+        w.divide_changed({'by': 'none'})
         _settle(qapp, m)
         assert m.current() and m.settings['monitor'] is None and m.last_saved != first
         red = w.pages[('alignment', 'reduce')]
-        assert red.columns.monCombo.currentData() == ''               # the other page's controls follow
-        raw.columns.monCombo.setCurrentIndex(raw.columns.monCombo.findData('Monc'))
-        raw.columns.timer.timeout.emit()
+        assert red.columns.divideLabel.text().startswith('nothing (counts)')   # the pages' lines follow
+        assert raw.columns.divideLabel.text() == red.columns.divideLabel.text()
+        w.divide_changed(None)
         _settle(qapp, m)
         # Reduce & fit: the table, the half-cut size, the beam, the fits and residuals, numbers only
         w.goto('alignment', 'reduce')
@@ -418,7 +421,8 @@ def test_every_page_builds_and_draws(qapp, recorder, tmp_path):
         core = Experiment(spec)
         for k, n in enumerate(SH_SCANS):                              # the numbers on the page are the core's
             cols = list(core.scans[n].columns)
-            f = core.curve(n, cols[0], cols[-1], monitor='Monc', monitor_gain=True, per_photon=False, fit=True).fit
+            f = core.curve(n, cols[0], cols[-1], monitor='Monc', monitor_gain=True, per_photon=False, fit=True,
+                           absorbers_out=True).fit                    # #921: the layout's default
             assert kinds[k] == getattr(f, 'kind', '')
             if f.peaks:
                 p = f.peaks[0]

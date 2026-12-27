@@ -3,12 +3,13 @@
 The owner: "The monitor and detector dialog is just that, a section for each detector. To make it less intimidating,
 make it tabbed with monitors, Pilatus, and SDD/Vortex tabs"; "everything follows monitors tab. But allow users to not
 use monc at all"; "Add a monp option, simplify the 'everything divides by it' sentence"; "[Monp's gain:] leave a note
-in dialog as greyed out"; "Add some details about [absorbers] to the monitor panel"; "gid tick on by default".
+in dialog as greyed out". 2026-12-27: "This is the global normalization, let's make it global. No exceptions"; "break
+out the absorbers into their own badge and dialog" (``expgui.absorbersdialog``).
 
-This part builds the Monitors tab: what every experiment divides by (``expgui.divide``), the gain corrections, the
-monitor's error model (with a button to the Errors pane) and how each experiment takes the absorbers out, with GID's
-tick. The Pilatus and SDD/Vortex tabs follow (#921's plan). A change applies at once (``valueChanged``); the window
-keeps the value in the preferences, redoes the reductions and names it on the norm badge.
+This part builds the Monitors tab: what every experiment divides by (``expgui.divide``), the gain corrections and the
+monitor's error model (with a button to the Errors pane); the absorbers have their own badge and dialog, a line here
+points to it. The Pilatus and SDD/Vortex tabs follow (#921's plan). A change applies at once (``valueChanged``); the
+window keeps the value in the preferences, redoes the reductions and names it on the norm badge.
 """
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton,
@@ -28,14 +29,6 @@ TIPS = {
     'time': 'Divide by the counting time: counts per second.',
     'none': 'Divide by nothing: counts per frame or spectrum.',
 }
-ABSORBERS = (
-    ('Reflectivity', 'the patch measures each scan\'s scale from its overlap, with the calibrated foils\' ratio as a '
-                     'prior'),
-    ('GIXOS, GISAXS, Fluorescence', '&times; 1/T(n), each frame or spectrum'),
-    ('GID maps and their cuts', 'taken out with the tick below (&times; 1/T(n) per frame); without it, per monitor as '
-                                'collected, and maps at different settings differ by their ratio'),
-    ('Alignment', 'not taken out: the columns as recorded'),
-)
 
 
 def _note(text, parent):
@@ -58,6 +51,7 @@ class NormDialog(QDialog):
 
     valueChanged = pyqtSignal(object)          # the whole value (expgui.divide.value_of), at each change
     errorsRequested = pyqtSignal()             # the Errors pane, for the monitor's error model
+    absorbersRequested = pyqtSignal()          # the Absorbers dialog
 
     def __init__(self, parent=None, value=None):
         super().__init__(parent)
@@ -74,7 +68,7 @@ class NormDialog(QDialog):
         self.restoreButton = QPushButton('Restore defaults', self)
         self.restoreButton.setObjectName('normRestorePushButton')
         addendumtip.tip(self.restoreButton, 'Every setting on these tabs back to its default.', 'exp.norm.restore')
-        self.restoreButton.clicked.connect(lambda: self.set_value(None, emit=True))
+        self.restoreButton.clicked.connect(self.restore)
         close = QPushButton('Close', self)
         close.setObjectName('normClosePushButton')
         close.setDefault(True)
@@ -118,9 +112,10 @@ class NormDialog(QDialog):
             r.addStretch(1)
             cv.addLayout(r)
         g.addWidget(col, 1, 1, 1, 2)
-        g.addWidget(_note('Without a monitor nothing follows the beam\'s own changes, and the monitor\'s error model is '
-                          'left out (the legacy error model cannot divide by the count time or nothing). Dynamics, '
-                          'the Raw data views, the dose and EXAFS keep Monc.', w), 2, 1, 1, 2)
+        g.addWidget(_note('Every page and tool follows it: the reductions, Dynamics, EXAFS and the Raw data views. '
+                          'Without a monitor nothing follows the beam\'s own changes, and the monitor\'s error model is '
+                          'left out (the legacy error model cannot divide by the count time or nothing). The dose '
+                          'stays a count of photons from Monc\'s calibration.', w), 2, 1, 1, 2)
 
         g.addWidget(_key('Gain correction', w), 3, 0)
         gw = QWidget(w)
@@ -159,30 +154,15 @@ class NormDialog(QDialog):
         g.addWidget(eb, 4, 2, Qt.AlignRight)
 
         g.addWidget(_key('Absorbers', w), 5, 0)
-        ab = QWidget(w)
-        av = QVBoxLayout(ab)
-        av.setContentsMargins(0, 0, 0, 0)
-        av.setSpacing(4)
-        lead = QLabel('Monc and Monp sit upstream of the absorbers, so dividing by either leaves them in. Each '
-                      'experiment takes them out itself:', ab)
-        lead.setWordWrap(True)
-        av.addWidget(lead)
-        rows = ''.join('<tr><td width="190" valign="top">%s</td><td valign="top">%s</td></tr>' % r for r in ABSORBERS)
-        table = QLabel('<table cellspacing="0" cellpadding="2">%s</table>' % rows, ab)
-        table.setObjectName('normAbsorbersLabel')
-        table.setWordWrap(True)
-        table.setTextFormat(Qt.RichText)
-        av.addWidget(table)
-        self.gidAbsorbers = QCheckBox('Take them out of GID maps too', ab)
-        self.gidAbsorbers.setObjectName('normGidAbsorbersCheckBox')
-        addendumtip.tip(self.gidAbsorbers, 'GID maps times 1/T(n) per frame, so that maps at different settings '
-                                           'compare.', 'exp.norm.gid-absorbers')
-        self.gidAbsorbers.toggled.connect(lambda on: self._changed(gid_absorbers=on))
-        av.addWidget(self.gidAbsorbers)
-        av.addWidget(_note('1/T(n): SPEC\'s #A gives n, a sum of six foils; their calibrated thicknesses with '
-                           'aluminium\'s μ at the scan\'s energy, up to 15 keV (NIST SRD 126). It carries no error of '
-                           'its own, except in the patch\'s prior.', ab))
-        g.addWidget(ab, 5, 1, 1, 2)
+        self.absorbersLabel = QLabel(w)
+        self.absorbersLabel.setObjectName('normAbsorbersLabel')
+        self.absorbersLabel.setWordWrap(True)
+        g.addWidget(self.absorbersLabel, 5, 1)
+        abb = QPushButton('Absorbers…', w)
+        abb.setObjectName('normAbsorbersPushButton')
+        addendumtip.tip(abb, 'The Absorbers dialog: the switch, what it divides and the foils.', 'exp.norm.absorbers')
+        abb.clicked.connect(self.absorbersRequested.emit)
+        g.addWidget(abb, 5, 2, Qt.AlignRight)
         g.setRowStretch(6, 1)
         g.setColumnStretch(1, 1)                       # the labels' column as narrow as its words
         return w
@@ -194,20 +174,28 @@ class NormDialog(QDialog):
         return dict(self._value)
 
     def set_value(self, value, emit=False):
-        """Show ``value`` (None: the default); ``emit``: say it (Restore defaults)."""
+        """Show ``value`` (None: the default); ``emit``: say it."""
         self._value = D.value_of(value)
-        widgets = list(self.byButtons.values()) + [self.gainMonc, self.gainMonp, self.gidAbsorbers]
+        widgets = list(self.byButtons.values()) + [self.gainMonc, self.gainMonp]
         for wdg in widgets:
             wdg.blockSignals(True)
         self.byButtons[self._value['by']].setChecked(True)
         self.gainMonc.setChecked(self._value['gain'])
         self.gainMonp.setChecked(self._value['gain_monp'] and self.gainMonp.isEnabled())
-        self.gidAbsorbers.setChecked(self._value['gid_absorbers'])
         for wdg in widgets:
             wdg.blockSignals(False)
+        self.absorbersLabel.setText(
+            'Monc and Monp sit upstream of the absorbers, so no monitor is corrected for them. Every detector\'s data '
+            'is %s (the absorbers badge).' % ('divided by their transmission' if self._value['absorbers'] else
+                                              'kept per monitor, the absorbers in'))
         self._enable()
         if emit:
             self.valueChanged.emit(self.value())
+
+    def restore(self):
+        """Restore defaults: what every experiment divides by and the gains; the absorbers' switch, the absorbers
+        badge's, as it is."""
+        self.set_value(dict(D.DEFAULT, absorbers=self._value['absorbers']), emit=True)
 
     def set_monp_gain_known(self, known):
         """The Monp gain tick live only where the open file records Monp's gain (#M Monp Gain); greyed with its note
@@ -226,7 +214,6 @@ class NormDialog(QDialog):
     def _enable(self):
         by = self._value['by']
         self.gainMonc.setEnabled(by == 'Monc')
-        self.gidAbsorbers.setEnabled(by != 'photons')      # per incident photon takes the absorbers out already
 
     def _changed(self, **kw):
         new = D.value_of(dict(self._value, **kw))

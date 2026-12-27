@@ -63,6 +63,7 @@ def map_kwargs(exp, st):
               background=background_points(exp, st.get('background')), **errors_kw(st))
     if not kw['raw_counts']:               # #921: the Monitors tab's choice (raw counts divide by nothing at all)
         kw.update(_divide.core_kw(st.get('divide')))
+        kw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))
     return kw
 
 
@@ -1304,7 +1305,8 @@ class DynamicsPage(base.DynamicsBase):
         return dict(direction=d, band=(float(band[0]), float(band[1])), time=self.timeCombo.currentData(),
                     background=tuple(sorted(int(s) for s in bg)) if bg else None,
                     raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
-                    db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)))
+                    db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
+                    divide=st.get('divide'))       # #921: the global normalisation
 
     def job(self):
         return track_job

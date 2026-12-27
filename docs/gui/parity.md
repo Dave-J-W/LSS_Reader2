@@ -545,11 +545,11 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `errorModelLabel` | legacy (per-pixel I/M^2 + I^2/M^3) ... | Errors pane | hosted | `expErrorsDescribe` — the model in words, under the Errors pane |
 | `errorsBadgeLabel` | legacy errors \| budget errors | Status bar, right | hosted | `expBadgeBar` — the page's error model badge, and the shared monitor's on every page; a click opens the Errors pane |
 | `normBadgeLabel` | / Monc / gain \| / Monc \| / Monc Photons | Status bar, right | hosted | `expBadgeBar` — the norm badge, a core badge on every experiment's page |
-| `normMenu` |  | Status bar, from the norm badge | hosted | `normDialog` — the norm badge opens Monitors and detectors on every page (#918) |
+| `normMenu` |  | Status bar, from the norm badge | hosted | `normBadgeMenu`, `normDialog` — the norm badge drops down the divide-by choices and opens Monitors and detectors, on every page (#918, #921) |
 | `normMoncAction` | Monc | Norm badge menu > Monitor, on every tab | hosted | `normByMoncRadioButton` — Monitors and detectors › Monitors: Divide by, one setting for every experiment (#921) |
 | `normPhotonsAction` | Monc Photons (per incident photon) | Norm badge menu > Monitor, on every tab | hosted | `normByPhotonsRadioButton` — Monitors and detectors › Monitors: Divide by Monc Photons (#921) |
 | `normGainAction` | Monc gain correction | Norm badge menu > Monitor, on every tab | hosted | `normGainMoncCheckBox` — Monitors and detectors › Monitors: Gain correction (#921) |
-| `normSpecAction` | Normalize | Norm badge menu > SpecPlot | hosted | `alignMonitorComboBox` — the monitor choice of Alignment divides y by a monitor |
+| `normSpecAction` | Normalize | Norm badge menu > SpecPlot | hosted | `normBadgeMenu` — the norm badge's drop-down: what every experiment divides by, Alignment's curves too (#921) |
 | `normPerSecondAction` | per s | Norm badge menu > SpecPlot | gap | scan-plot — no counts-per-second tick |
 | `patchBadgeLabel` | joint patch \| legacy patch | Status bar, right | hosted | `expBadgeBar` — Reflectivity's patch badge; a click shows its control |
 | `readOnlyLightLabel` | read-only | Status bar, right of the state badges | gap | write-access — no read-only light for the workbook |
@@ -726,8 +726,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `spXComboBox` | X: | SpecPlot | hosted | `alignXComboBox` — the x column box of Alignment |
 | `spYComboBox` | Y1: | SpecPlot | hosted | `alignYComboBox` — the y column box of Alignment |
 | `spY2ComboBox` | Y2: | SpecPlot | gap | scan-plot — no second y column |
-| `spNCheckBox` | Normalize by | SpecPlot | hosted | `alignMonitorComboBox` — the monitor choice of Alignment divides y by a monitor |
-| `spNComboBox` |  | SpecPlot, after Normalize by | hosted | `alignMonitorComboBox` — the monitor box of Alignment |
+| `spNCheckBox` | Normalize by | SpecPlot | hosted | `normBadgeMenu`, `alignDivideLabel` — the norm badge's drop-down sets what Alignment's curves divide y by, which its Columns box names (#921) |
+| `spNComboBox` |  | SpecPlot, after Normalize by | hosted | `normBadgeMenu` — the norm badge's drop-down: the divisor, Alignment's curves too |
 | `spPerSecondCheckBox` | per s | SpecPlot, after the source | gap | scan-plot — no counts-per-second tick |
 | `specPlotMplWidget` |  | SpecPlot | hosted | `alignRawPage` — the plot of the Alignment Raw data page |
 | `spLogXCheckBox` | LogX | SpecPlot | gap | plot-options — no log-x tick |

@@ -330,10 +330,10 @@ def test_the_raw_page_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     gate = threading.Event()
     real = X.frame_job
 
-    def held(exp, scans):
+    def held(exp, scans, *a):          # (the global normalisation passes on, #921)
         if len(scans) == 2:
             gate.wait(30)
-        return real(exp, scans)
+        return real(exp, scans, *a)
     monkeypatch.setattr(X, 'frame_job', held)
     spec = _set(tmp_path)
     m = X.GIXOSModel()
@@ -389,10 +389,10 @@ def test_a_raw_frame_after_its_window_closed_is_dropped_quietly(qapp, recorder, 
     real = X.frame_job
     landed = []
 
-    def held(exp, scans):
+    def held(exp, scans, *a):          # (the global normalisation passes on, #921)
         started.set()
         gate.wait(30)
-        out = real(exp, scans)
+        out = real(exp, scans, *a)
         landed.append(out)
         return out
     monkeypatch.setattr(X, 'frame_job', held)
@@ -907,7 +907,8 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     _run(qapp, page)
     out = page.result
     assert out is not None and page.error is None and out.scans == list(SAMPLE)
-    assert out.kw == dict(band=None, direction='Pix V', background=tuple(BACKGROUND), time='clock')
+    assert out.kw == dict(band=None, direction='Pix V', background=tuple(BACKGROUND), time='clock',
+                          divide=None)                                           # #921: the global normalisation
     want = Experiment(spec).diffuse_track(list(SAMPLE), background=BG_POINTS)     # the model's settings: the core's
     _same_track(out.track, want)
     assert out.track.band == m.result.gioxs.band                    # the band of Reduce & fit (the direct beam ± 4)
