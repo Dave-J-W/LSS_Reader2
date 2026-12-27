@@ -88,6 +88,7 @@ def test_the_required_check_waits_on_the_card_job():
     run = ' '.join(step.get('run', '') for step in card['steps'])
     assert '.github/scripts/card_line.py' in run
     quick = jobs['quick']
-    assert set(quick['needs']) == {'shard', 'card'}
+    # the tier and documentation jobs since the owner's ruling of 2026-12-27 (tests/test_change_tier.py)
+    assert set(quick['needs']) == {'changes', 'shard', 'docs', 'card'}
     check = ' '.join(step.get('run', '') for step in quick['steps'])
     assert 'needs.card.result' in check and 'skipped' in check and 'needs.shard.result' in check

@@ -27,6 +27,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The owner, 2026-12-27: "Relax also the requirement to do tests when documentation is filed in repo, unless that is
+  # required to keep naughty agents from making mistakes". The files a pull request changes give its tier
+  # (.github/scripts/change_tier.py; docs/notes/2026-12-27-docs-only-pull-requests.md): "notes", dated notes no code
+  # names, which no test reads: no test runs; "docs", documentation only: the tests that read documentation run (job
+  # "docs"); "code", anything else, or any doubt: the four parts below, as before. A push to main always runs them.
+  changes:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
+      tests: ${{ steps.tier.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: tier
+        run: |
+          python3 .github/scripts/change_tier.py tier "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
   # #511: the quick suite as four jobs side by side (LSS_SHARD, tests/conftest.py); since #673 each part takes whole
   # modules, filled longest first from tests/quick_durations.json, where it took every fourth test before.
   # Three parts at first took a run from 17-20 min to 6-7 min; by 2026-12-15 the slowest had grown to a median of
@@ -34,6 +55,9 @@ jobs:
   # the end is green only when every part is, under the check name that the skills and merges wait on.
   shard:
     name: quick ${{ matrix.shard }}/4
+    needs: changes
+    # every run but a pull request of notes or documentation only; also when the tier could not be read
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.tier == 'code') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -97,6 +121,38 @@ jobs:
           path: quick-${{ matrix.shard }}.xml
           retention-days: 14
 
+  # A pull request of documentation only: the tests that read documentation (the "tests" the job "changes" chose)
+  docs:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'docs' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.pythonLocation }}
+          key: env-${{ runner.os }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}-${{ steps.week.outputs.week }}
+      - name: Qt's system libraries (offscreen)
+        run: bash .github/qt-libs.sh
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: The tests that read documentation
+        run: python -m pytest -q -p no:cacheprovider -rfE --tb=short -n auto ${{ needs.changes.outputs.tests }}
+
   # AGENTS.md rule 17 (owner, 2026-12-16: "I want more breadcrumbs and the cards are the main one"): a pull request
   # that changes the fit code or the fit studies, or adds a row to OUTPUT_DECISIONS, COMPARISONS or UNCERTAINTY,
   # names its step cards in a line "card: s72", or says why it has none, "card: none - <why>", in its description
@@ -117,17 +173,23 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/card_line.py "${{ github.repository }}" "${{ github.event.pull_request.number }}"
 
-  # The check of record (AGENTS.md rule 14): green when every part of the quick suite passed and, on a pull request,
-  # the card line is there (skipped on a push). Skipped when the run is cancelled (a newer push), so a cancelled run
-  # is never reported red.
+  # The check of record (AGENTS.md rule 14): green when the pull request's tier passed (every part of the quick suite
+  # for code, the documentation tests for docs, the tier itself for notes) and, on a pull request, the card line is
+  # there (skipped on a push). Skipped when the run is cancelled (a newer push), so a cancelled run is never red.
   quick:
-    needs: [shard, card]
+    needs: [changes, shard, docs, card]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every part of the quick suite passed, and the card line is there
+      - name: The tier's tests passed, and the card line is there
         run: |
-          echo "the four parts: ${{ needs.shard.result }}; the card line: ${{ needs.card.result }}"
-          test "${{ needs.shard.result }}" = success
+          echo "tier: ${{ needs.changes.outputs.tier || 'code (a push, or the tier unread)' }}; the four parts: ${{ needs.shard.result }}; docs: ${{ needs.docs.result }}; the card line: ${{ needs.card.result }}"
+          if [ "${{ needs.changes.result }}" = success ] && [ "${{ needs.changes.outputs.tier }}" = notes ]; then
+            true
+          elif [ "${{ needs.changes.result }}" = success ] && [ "${{ needs.changes.outputs.tier }}" = docs ]; then
+            test "${{ needs.docs.result }}" = success
+          else
+            test "${{ needs.shard.result }}" = success
+          fi
           case "${{ needs.card.result }}" in success|skipped) ;; *) exit 1 ;; esac
