@@ -41,11 +41,18 @@ def test_the_words_are_short():
     from lss_core.addendum import too_long
     from expgui import divide as D
     for v in [None] + [{'by': b} for b in D.BYS] + [{'gain': False}, {'gid_absorbers': False}]:
-        assert len(D.badge_text(v)) <= 24, v
         assert not too_long(D.describe(v)), v
-        assert not too_long('%s (click for Monitors and detectors).' % D.divide_words(v)), v
+        for exp in D.TAKES:                   # the badge's words have no length limit (the owner), its tip does
+            assert not too_long(D.badge_tip(v, exp)), (v, exp)
     assert D.badge_text(None) == '/ Monc / gain' and D.badge_text({'by': 'none'}) == 'counts'
     assert D.badge_text({'by': 'Monp'}, gain_known=False) == '/ Monp'
+    assert D.badge_text(None, 'gid') == '/ Monc / gain · absorbers out'
+    assert D.badge_text({'by': 'time', 'gid_absorbers': False}, 'gid') == '/ s · absorbers in'
+    assert D.badge_text({'by': 'photons', 'gid_absorbers': False}, 'gid') == '/ Monc photons · absorbers out'
+    # Reflectivity: the patch takes a gain or a per-photon factor out with each scan's level, so neither is named
+    assert D.badge_text(None, 'reflectivity') == D.badge_text({'by': 'photons'}, 'reflectivity') == '/ Monc'
+    assert D.page_default({'gain': False}, 'reflectivity') and not D.page_default({'gain': False}, 'gid')
+    assert not D.page_default({'gid_absorbers': False}, 'gid') and D.page_default({'gid_absorbers': False}, 'gixos')
 
 
 # ---------------------------------------------------------------- the window
@@ -75,8 +82,8 @@ def test_the_dialog_sets_every_experiment_keeps_it_and_restores_the_default(qapp
         w.badge_clicked(w.badgeBar.badges['norm'])
         qapp.processEvents()
         assert d.isVisible()
-        assert w.badgeBar.labels['norm'].text() == '/ Monc / gain'
-        assert w.badgeBar.labels['absorbers'].text() == 'absorbers out'
+        assert w.badgeBar.labels['norm'].text() == '/ Monc / gain · absorbers out'
+        assert 'absorbers' not in w.badgeBar.labels                               # in the norm badge, not apart
         assert w.badgeBar.labels['norm'].styleSheet() == B.STYLE                  # the default: not orange
         d.byButtons['time'].setChecked(True)                                       # applies at once
         qapp.processEvents()
@@ -86,14 +93,14 @@ def test_the_dialog_sets_every_experiment_keeps_it_and_restores_the_default(qapp
         al = w.models['alignment'].settings
         assert (al['monitor'], al['monitor_gain'], al['per_photon']) == ('Seconds', False, False)
         assert preferences.load()[D.PREF] == want                                  # remembered between sessions
-        assert w.badgeBar.labels['norm'].text() == '/ s'
+        assert w.badgeBar.labels['norm'].text() == '/ s · absorbers out'
         assert w.badgeBar.labels['norm'].styleSheet() == B.CHANGED_STYLE          # the colour tag
         assert 'counting time' in w.statusBar().currentMessage()
         assert not d.gainMonc.isEnabled()                                          # a gain only for Monc
         d.gidAbsorbers.setChecked(False)
         qapp.processEvents()
         assert w.models['gid'].settings['divide']['gid_absorbers'] is False
-        assert w.badgeBar.labels['absorbers'].text() == 'absorbers in'
+        assert w.badgeBar.labels['norm'].text() == '/ s · absorbers in'
         d.restoreButton.click()
         qapp.processEvents()
         for exp in D.TAKES:

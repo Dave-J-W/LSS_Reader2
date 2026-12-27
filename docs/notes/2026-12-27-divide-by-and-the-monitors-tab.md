@@ -34,8 +34,13 @@
   - Alignment's row is set from it and can still be changed there; "/ gain" is live for Monc or Monp, "/ photon" for
     Monc only.
 - **Dialog, `expgui/normdialog.py`:** "Monitors and detectors", its Monitors tab as the last mockup. It is made hidden
-  with the window (the parity test finds its widgets) and opened by the norm badge, and by GID's new "absorbers" badge.
-  The norm badge names the choice and turns orange off Monc with its gain.
+  with the window (the parity test finds its widgets) and opened by the norm badge.
+  - The norm badge names the choice and turns orange off its page's default.
+  - On GID it adds "· absorbers out" or "· absorbers in"; on Reflectivity it names no gain, which the patch takes out
+    with each scan's level.
+  - The owner, 2026-12-27: "The normalization badge is the most important and does not have an arbitrary 24 limit",
+    so its words have no length limit (every other badge keeps 24 characters). A first build had put GID's absorbers in
+    a badge of their own to fit.
 - **Records:** the parity table's `normalisation` gap is hosted (4 rows). Addendum entries `exp.norm.*`, the
   `OUTPUT_DECISIONS` row of 2026-12-27, invariant I56, SCRIPTING and MANUAL_NOTES.
 

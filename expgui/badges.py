@@ -75,8 +75,8 @@ def norm_badge(exp, st, gain_known=False):
                                                   'preference for raw counts).', NORM_TARGET)
     if exp in D.TAKES:
         v = st.get('divide')
-        return Badge('norm', D.badge_text(v, gain_known=gain_known), D.divide_default(v),
-                     '%s (click for Monitors and detectors).' % D.divide_words(v), NORM_TARGET)
+        return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp), D.badge_tip(v, exp),
+                     NORM_TARGET)
     return None
 
 
@@ -168,16 +168,10 @@ def _reflectivity(st, d):
 
 
 def _gid(st, d):
-    from . import divide as D
     response = str(st.get('response') or d['response'])
     distance = str(st.get('distance') or d['distance'])
     relax = bool(st.get('relax'))
-    v = D.value_of(st.get('divide'))
-    out = v['gid_absorbers'] or v['by'] == 'photons'        # #921: per incident photon takes them out too
     return [errors_badge(st),
-            Badge('absorbers', 'absorbers %s' % ('out' if out else 'in'), out == D.DEFAULT['gid_absorbers'],
-                  'GID maps %s the absorbers (click for Monitors and detectors).' % ('take out' if out else 'keep'),
-                  NORM_TARGET),
             Badge('response', 'response: %s' % response, response == d['response'],
                   'The column response the patch divides out: %s (click for its box).' % response,
                   'gidReduceResponseComboBox'),

@@ -108,17 +108,55 @@ def monp_gain_known(exp):
 
 
 def badge_text(value, exp=None, gain_known=True):
-    """The norm badge's words for ``value``: '/ Monc / gain', '/ Monc photons', '/ Monp', '/ s' or 'counts' (GID's
-    absorbers have a badge of their own). ``gain_known``: the open file records Monp's gain."""
+    """The norm badge's words for ``value`` on page ``exp``, as long as they need to be (the owner, 2026-12-27: "The
+    normalization badge is the most important and does not have an arbitrary 24 limit"): '/ Monc / gain',
+    '/ Monc photons', '/ Monp', '/ s' or 'counts'; Reflectivity's without a gain or per photon, which its patch takes
+    out with each scan's level ('/ Monc'); GID's with its absorbers, ' · absorbers out' or ' · absorbers in'.
+    ``gain_known``: the open file records Monp's gain."""
     v = value_of(value)
     by = 'Monc' if v['by'] == 'photons' else v['by']
-    return divisor.describe(by, monitor_gain(v), v['by'] == 'photons', gain_known if by == 'Monp' else True)
+    if exp == 'reflectivity':
+        return divisor.describe(by, False)
+    text = divisor.describe(by, monitor_gain(v), v['by'] == 'photons', gain_known if by == 'Monp' else True)
+    if exp == 'gid':
+        text += ' · absorbers %s' % ('out' if gid_absorbers_out(v) else 'in')
+    return text
+
+
+def gid_absorbers_out(value):
+    """Whether GID maps take the absorbers out: the tick, or per incident photon, which takes them out anyway."""
+    v = value_of(value)
+    return v['gid_absorbers'] or v['by'] == 'photons'
 
 
 def divide_default(value):
-    """True where what is divided by is the default (Monc with its gain), whatever GID's absorbers are."""
+    """True where what is divided by is the default, Monc with its gain (Monp's gain tick matters only for Monp)."""
     v = value_of(value)
-    return (v['by'], v['gain'], v['gain_monp']) == (DEFAULT['by'], DEFAULT['gain'], DEFAULT['gain_monp'])
+    return v['by'] == 'Monc' and v['gain']
+
+
+def page_default(value, exp):
+    """Whether page ``exp``'s norm badge shows its default: Reflectivity's divisor alone (its patch takes a gain out),
+    GID's divisor and absorbers, any other page's divisor and gain."""
+    v = value_of(value)
+    if exp == 'reflectivity':
+        return divide_by(v) is None
+    if exp == 'gid':
+        return divide_default(v) and v['gid_absorbers'] == DEFAULT['gid_absorbers']
+    return divide_default(v)
+
+
+def badge_tip(value, exp):
+    """The norm badge's tooltip, one sentence (the badge's words may be long, its tooltip stays short)."""
+    v = value_of(value)
+    if exp == 'reflectivity':
+        words = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'the counting time',
+                 'none': 'nothing'}[v['by']]
+        return ('Reflectivity divides each frame by %s, and the patch joins the scans (click for Monitors and '
+                'detectors).' % words)
+    if exp == 'gid':
+        return '%s (click for Monitors and detectors).' % describe(v)[:-1]
+    return '%s (click for Monitors and detectors).' % divide_words(v)
 
 
 def divide_words(value):

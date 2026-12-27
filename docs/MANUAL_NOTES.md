@@ -3716,7 +3716,8 @@ single-element scans in five of six beamtimes; card s129 measured the loss for o
 - **What:** Divide by Monc (default), Monc Photons, Monp, Count time or Nothing; the gain corrections (Monc's;
   Monp's greyed until a file records `#M Monp Gain`); the monitor's error model with a button to the Errors pane; how
   each experiment takes the absorbers out, with "Take them out of GID maps too" (on by default). Changes apply at
-  once; the norm badge turns orange off the default; GID shows "absorbers out/in" as a badge of its own.
+  once; the norm badge turns orange off the default and, on GID, says "· absorbers out" or "· absorbers in" (it has no
+  length limit: the owner, 2026-12-27, "the most important" badge).
 - **Why:** the owner, 2026-12-26 (quotes in the Addendum entries `exp.norm.*` and in
   `docs/notes/2026-12-27-divide-by-and-the-monitors-tab.md`).
 - **Script:** `divide_by=` on every reduction, `GIDParams.gain` (SCRIPTING, "What every reduction divides by").
