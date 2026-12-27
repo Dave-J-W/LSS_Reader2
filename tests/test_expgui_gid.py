@@ -289,10 +289,10 @@ def test_the_raw_page_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     gate = threading.Event()
     real = G.views_job
 
-    def held(exp, scans):
+    def held(exp, scans, *a):                  # (the global normalisation passes on, #921)
         if len(scans) == 2:
             gate.wait(30)
-        return real(exp, scans)
+        return real(exp, scans, *a)
     monkeypatch.setattr(G, 'views_job', held)
     spec, scans = _set(tmp_path)
     m = G.GIDModel()
@@ -358,7 +358,7 @@ def test_the_raw_page_draws_what_the_core_gives(qapp, recorder, tmp_path):
     page.slider.setValue(5)
     _settle(qapp, page)
     assert page.image[0] == 5
-    for got, core in zip(page.image[1], exp.gid_view_image(want[5])):
+    for got, core in zip(page.image[1], exp.gid_view_image(want[5], absorbers_out=True)):   # #921: the default
         assert np.array_equal(got, core, equal_nan=True)
     n = np.arange(1, len(want) + 1)
     ap = page.figP.axes[0]
@@ -386,11 +386,11 @@ def test_a_frame_read_across_a_series_change_gives_way_to_the_new_series(qapp, r
     real = G.image_job
     calls = []
 
-    def held(exp, view):
+    def held(exp, view, *a):
         calls.append(view.scan)
         if len(calls) == 1:
             gate.wait(30)
-        return real(exp, view)
+        return real(exp, view, *a)
     monkeypatch.setattr(G, 'image_job', held)
     spec, scans = _set(tmp_path)
     m = G.GIDModel()
@@ -412,7 +412,7 @@ def test_a_frame_read_across_a_series_change_gives_way_to_the_new_series(qapp, r
     gate.set()
     _settle(qapp, page)
     assert page.image is not None and page.image[0] == 0 and calls == [scans[0], scans[1]]
-    for got, core in zip(page.image[1], Experiment(spec).gid_view_image(page.views[0])):
+    for got, core in zip(page.image[1], Experiment(spec).gid_view_image(page.views[0], absorbers_out=True)):
         assert np.array_equal(got, core, equal_nan=True)
     assert 'S# %d pt' % scans[1] in page.geometry.text() and page.figF.axes[0].collections
     page.close()

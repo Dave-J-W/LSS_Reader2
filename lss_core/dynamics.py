@@ -441,7 +441,7 @@ def _borrowed(exp, scan, gid_scans):
 
 
 def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, monitor='Monc', errors=None,
-        dose=None, beam_mm=None, line_kw=None):
+        dose=None, beam_mm=None, line_kw=None, divide_by=None, absfac=None, monitor_gain=None, per_photon=None):
     """The Dynamics tab's data for ``scans`` (module docstring): a
     ``DynamicsResult``. ``rows``: 'mean' (the run's signal rows,
     ``burn.signal_rows``; all rows when no peak stands out), None (all), or
@@ -450,7 +450,14 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
     ``x_range`` the line's window); ``channels``: the elements summed (multi-
     element files); ``errors``: the error model; ``dose``: None, 'photons' or
     'monitor' (``lss_core.dose``), per mm² with ``beam_mm``; ``line_kw``: more
-    options for ``FluorescenceResult.fit_lines`` (poisson, detector_width, ...)."""
+    options for ``FluorescenceResult.fit_lines`` (poisson, detector_width, ...). ``divide_by``, ``absfac`` (#921): what
+    the GID frames' cuts and the MCA spectra are divided by, and their absorbers (absfac 1: kept in), as the
+    reductions take them; the dose stays a count of photons from Monc."""
+    from . import divisor
+    _more = {} if divisor.is_default(divide_by) else {'divide_by': divide_by}
+    for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain), ('per_photon', per_photon)):
+        if v is not None:
+            _more[k] = v
     from . import burn as burnmod
     from . import dose as dosemod
     from .images import read_pilatus
@@ -490,7 +497,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
             res.rows = (max(int(lo), 0), min(int(hi), last))
             for n in gid:
                 idx = [f.index for f in by_scan[n]]
-                c = exp.cut([n], 'Pix H', res.rows, axes='Q', points={n: idx}, errors=errors)
+                c = exp.cut([n], 'Pix H', res.rows, axes='Q', points={n: idx}, errors=errors, **_more)
                 st, mid, note = gid_times(exp, n, idx)
                 res.notes.append(note)
                 starts.append(float(st[0]))
@@ -509,7 +516,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
     spectra, s_mid, mca_dose = [], [], []
     line = xr = None
     if mca:
-        flu = exp.fluorescence(mca, monitor=monitor, errors=errors, channels=channels)
+        flu = exp.fluorescence(mca, monitor=monitor, errors=errors, channels=channels, **_more)
         opts = mca_options
         if opts is None:                   # #217: the strongest line, not the whole spectrum (which gave a flat 0.13)
             e = strongest_line(exp, mca, channels)
@@ -652,7 +659,8 @@ def workbook_items(res, shape):
     return items
 
 
-def recipe(scans, fit=None, mca_options=None, dose=None, errors=None, rows='mean'):
+def recipe(scans, fit=None, mca_options=None, dose=None, errors=None, rows='mean', divide_by=None, absfac=None,
+           monitor_gain=None, per_photon=None):
     """A run's recipe, ``run = exp.dynamics(scans, ...)`` (Experiment.dynamics, which lss_core.live remakes), with the
     keywords given: ``rows`` only where it is not 'mean' (run's default), and ``errors``, the error model the run was
     made with (None, 'legacy', 'budget', a dict or an ErrorModel; lss_core.errors.as_model), as
@@ -666,5 +674,11 @@ def recipe(scans, fit=None, mca_options=None, dose=None, errors=None, rows='mean
     if errors is not None:
         from .errors import as_model, script_kw
         text += ', ' + script_kw(as_model(errors))
+    from . import divisor                          # #921: written only away from Monc and the absorbers taken out
+    if divisor.script_kw(divide_by):
+        text += ', ' + divisor.script_kw(divide_by)
+    for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain), ('per_photon', per_photon)):
+        if v is not None:
+            text += ', %s=%r' % (k, v)
     head = 'from lss_core.fitcore.peaks import FitOptions\n' if fit is not None or mca_options is not None else ''
     return head + 'run = exp.dynamics(%r%s)' % (sorted(int(s) for s in scans), text)

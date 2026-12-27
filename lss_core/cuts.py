@@ -325,7 +325,8 @@ def save(name, cuts, labels, summed_label=None):
 
 
 def script(spec, scans, direction, range, axes='Pixels', summed=True, background=None, errors=None,
-           background_factor=1.0, ignore_negative=False, monitor_gain=True, per_photon=False, divide_by=None):
+           background_factor=1.0, ignore_negative=False, monitor_gain=True, per_photon=False, divide_by=None,
+           absfac=None):
     """The recipe of a cut with a background (``Experiment.cut``), which lss_core.live remakes: ``cut =
     exp.cut(scans, direction, (lo, hi), ...)`` and ``cut.save('<SPEC name>')``. Every keyword the call reads but
     ``points`` and ``workers`` is named (today's defaults for those not given here: sum_mode='monitors',
@@ -345,7 +346,7 @@ def script(spec, scans, direction, range, axes='Pixels', summed=True, background
         bg = {int(s): [int(p) for p in pts] for s, pts in sorted(background.items(), key=lambda kv: int(kv[0]))}
     kw = ['axes=%r' % str(axes), 'summed=%r' % bool(summed), "sum_mode='monitors'", 'reject=False',
           'background=%r' % (bg,), 'background_factor=%r' % float(background_factor),
-          'ignore_negative=%r' % bool(ignore_negative), 'absfac=None', script_kw(as_model(errors)),
+          'ignore_negative=%r' % bool(ignore_negative), 'absfac=%r' % (absfac,), script_kw(as_model(errors)),
           'monitor_gain=%r' % bool(monitor_gain), 'per_photon=%r' % bool(per_photon), 'distance=None',
           'db_pos=None', 'pinhole=True', 'bad_pixel_iterations=0', 'bad_pixel_factor=1']
     if divisor.script_kw(divide_by):

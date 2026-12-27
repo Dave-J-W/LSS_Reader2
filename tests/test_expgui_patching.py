@@ -153,7 +153,9 @@ def test_the_joins_are_worked_into_the_patched_curve_and_a_click_on_a_band_goes_
     assert bands()[0] == (A.BAND_ACCEPTED, 0.2) and bands()[1] == (A.BAND_ON_SHOW, 0.32)
     assert '✓ 1' in texts() and any(t.startswith('join 2: S# 7 → S# 8') for t in texts())
     box = '\n'.join(t.get_text() for t in patching.figC.axes[0].texts)
-    assert 'factor (this join) 0.0645' in box and 'scale on S# 8: 0.00148' in box and 'overlap Qz 0.0900' in box
+    # #921 round 2: with the absorbers out (the layout's default) the rows are relative efficiencies, so a join's
+    # factor is the foils' residual: 0.9832 (0.0645 with them in, = 0.9832 x T(31)/T(24)); scale 0.978 (0.00148)
+    assert 'factor (this join) 0.9832' in box and 'scale on S# 8: 0.978' in box and 'overlap Qz 0.0900' in box
     ax = patching.figP.axes[0]
     J = m.atlas.joins[2]
     x, yy = ax.transData.transform(((J.q_lo + J.q_hi) / 2, 1e-5))
@@ -190,7 +192,7 @@ def test_no_heading_names_the_join_the_graphs_annotations_carry_it(pages, record
     assert 'band' in patching.canP.toolTip() and 'point' in patching.canC.toolTip()
     box = _box(patching)
     assert box.startswith('join 2 of 3: S# 7 → S# 8, overlap Qz 0.0900–0.1000')
-    for words in ('factor (this join) 0.0645', 'scale on S# 8: 0.00148139 ± 0.63 % (fit)',
+    for words in ('factor (this join) 0.9832', 'scale on S# 8: 0.978058 ± 0.63 % (fit)',      # #921: absorbers out
                   'joint fit order 4, 2 either side, χ² p', 'slit moved (S1)', 'step -1.7 % (z -1.5)'):
         assert words in box, (words, box)
     assert any(t.get_text().startswith('join 2: S# 7 → S# 8') for t in patching.figP.axes[0].texts)   # on the curve
@@ -200,14 +202,15 @@ def test_no_heading_names_the_join_the_graphs_annotations_carry_it(pages, record
 
 @needs_nx
 def test_the_labels_tell_this_joins_factor_from_the_scale_on_scan_b(pages, recorder):
-    """The owner, 2026-12-23: "fix labels": the join's own factor (0.0645 at join 2) and the scale on scan b, the
-    product of all joins up to it (0.00148), no longer both say "factor"."""
+    """The owner, 2026-12-23: "fix labels": the join's own factor (0.9832 at join 2 with the absorbers out, the
+    layout's default since #921's second round; 0.0645 with them in) and the scale on scan b, the product of all joins
+    up to it (0.978; 0.00148), no longer both say "factor"."""
     m, patching, reduce = pages
     patching.go(1)
     row = patching.joinTree.topLevelItem(1).text(0)
-    assert 'factor (this join) 0.0645' in row, row
+    assert 'factor (this join) 0.9832' in row, row
     assert patching.scaleBox.title() == 'Scale on S# 8'
-    assert patching.choices['default'].text().startswith('As reduced: 0.00148')
+    assert patching.choices['default'].text().startswith('As reduced: 0.978')
     assert recorder.exceptions == []
 
 

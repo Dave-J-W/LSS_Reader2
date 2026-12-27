@@ -346,14 +346,25 @@ def provenance(model):
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
 # ---------------------------------------------------------------- Raw data
-def views_job(exp, scans):
-    """Experiment.gid_views of ``scans``, in the page's worker thread (only the arguments are read)."""
-    return exp.gid_views(list(scans))
+def views_job(exp, scans, divide=None):
+    """Experiment.gid_views of ``scans``, in the page's worker thread (only the arguments are read); ``divide`` the
+    global normalisation (#921): each frame over what every experiment divides by."""
+    dv = _divide.divide_by(divide)
+    return exp.gid_views(list(scans), **({} if dv is None else {'divide_by': dv}))
 
 
-def image_job(exp, view):
-    """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read)."""
-    return exp.gid_view_image(view)
+def image_job(exp, view, divide=None):
+    """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read); with the absorbers
+    out (#921) where the global normalisation takes them out."""
+    return exp.gid_view_image(view, absorbers_out=_divide.value_of(divide)['absorbers'])
+
+
+def tool_kw(st):
+    """#921: the global normalisation's keywords for a page's tools (dynamics runs, burns, tracks): the divisor's
+    and the absorbers' factor (absfac 1 keeps them in), only away from the core's defaults."""
+    kw = _divide.core_kw(st.get('divide'))
+    kw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))
+    return kw
 
 
 class RawPage(QWidget):
@@ -465,7 +476,8 @@ class RawPage(QWidget):
 
     def _key(self):
         m = self.model
-        return (m.exp, tuple(m.scans)) if m.exp is not None and m.scans else None
+        # #921: the global normalisation in the key, so that a change reads the frames again
+        return (m.exp, tuple(m.scans), repr(m.settings.get('divide'))) if m.exp is not None and m.scans else None
 
     def load(self):
         """Read the frames of the series on show (views_job) unless they are read or being read; while another
@@ -477,8 +489,8 @@ class RawPage(QWidget):
         if self.running:
             return False
         self.running, self.running_for = True, key
-        exp, scans = key[0], list(key[1])
-        w = Worker(lambda: views_job(exp, scans))
+        exp, scans, divide = key[0], list(key[1]), self.model.settings.get('divide')
+        w = Worker(lambda: views_job(exp, scans, divide))
         w.key = key
         w.done.connect(self._views_done)        # a slot, not a lambda: the page may go first
         w.start()
@@ -518,7 +530,8 @@ class RawPage(QWidget):
             return
         self.image_busy = True
         exp, view, k = self.model.exp, self.views[self.want], self.want
-        w = Worker(lambda: image_job(exp, view))
+        divide = self.model.settings.get('divide')
+        w = Worker(lambda: image_job(exp, view, divide))
         w.k, w.views = k, self.views
         w.done.connect(self._image_done)
         w.start()
@@ -1079,12 +1092,13 @@ def dynamics_job(exp, scans, kw):
     (only the arguments are read); each one's exception kept in its place (a beam size that cannot be found is the
     burn test's)."""
     out = DynOut(list(scans), kw)
+    more = dict(kw.get('norm') or {})          # #921: the global normalisation, as every reduction takes it
     try:
-        out.run = exp.dynamics(list(scans), fit=kw['fit'], dose=kw['dose'], errors=kw['errors'])
+        out.run = exp.dynamics(list(scans), fit=kw['fit'], dose=kw['dose'], errors=kw['errors'], **more)
     except Exception as e:                 # noqa: BLE001 (kept and said; the burn test still runs)
         out.run_error = e
     try:
-        bkw = dict(kw['burn'])
+        bkw = dict(kw['burn'], **more)
         beam = burn_beam(exp, scans[0])
         if beam is not None:
             bkw['beam_mm'] = beam
@@ -1223,7 +1237,8 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
         return dict(fit=peaks.FitOptions(shape=self.tab.shape()), dose='photons',
                     errors=errors_model(self.model.settings) or errmod.DEFAULT,
                     burn=dict(estimator=burn.DEFAULT_ESTIMATOR,
-                              monitor_doubt=preferences.monitor_doubt()))    # #621: the burn test takes the rule
+                              monitor_doubt=preferences.monitor_doubt()),    # #621: the burn test takes the rule
+                    norm=tool_kw(self.model.settings))                       # #921: the global normalisation
 
     def job(self):
         return dynamics_job
@@ -1237,7 +1252,8 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
         its recipe; the window marks the Data dock's rows of the scans (``savedOf``). Returns the first id."""
         from lss_core import burn, dynamics, live
         from lss_core import errors as errmod
-        rrec = dynamics.recipe(out.scans, fit=out.kw['fit'], dose=out.kw['dose'], errors=out.kw['errors'])
+        rrec = dynamics.recipe(out.scans, fit=out.kw['fit'], dose=out.kw['dose'], errors=out.kw['errors'],
+                               **dict(out.kw.get('norm') or {}))
 
         def items():
             todo = []

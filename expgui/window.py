@@ -276,6 +276,17 @@ class Page(QWidget):
         self.drawn = True
 
 
+def _file_energy(exp):
+    """The open file's energy (keV) from its first scan's wavelength, for the Absorbers dialog's calculator; None
+    without a file or a wavelength."""
+    from lss_core import absorbers as ab
+    try:
+        wl = next(iter(exp.scans.values())).parameters.get('Wavelength')
+        return ab.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
+    except (AttributeError, StopIteration, TypeError, ValueError):
+        return None
+
+
 class ExperimentWindow(QMainWindow):
     """Design A over the pages (``layout.CELLS``), the Data dock with the routed series, and reduce on arrival."""
 
@@ -1299,12 +1310,16 @@ class ExperimentWindow(QMainWindow):
     # ---- what every experiment divides by (#921) and the norm badge's dialog (#918) ----
 
     def build_divide(self):
-        """What every experiment divides by, one setting kept in the preferences (``divide.PREF``; the owner,
-        2026-12-26: "everything follows monitors tab", "Remember between sessions"): put in the settings of every
-        experiment that reduces frames or spectra (None while it is the default), and Alignment's own row set from it.
-        The norm badge's dialog, "Monitors and detectors" (``normdialog.NormDialog``), is made here, hidden."""
+        """The global normalisation, what every experiment divides by and its absorbers, one setting kept in the
+        preferences (``divide.PREF``; the owner, 2026-12-26: "everything follows monitors tab", "Remember between
+        sessions"; 2026-12-27: "let's make it global. No exceptions"): put in the settings of every experiment (None
+        while it is the default), Alignment's curves set from it. Made here, hidden: the norm badge's drop-down
+        (``normMenu``), its dialog "Monitors and detectors" (``normdialog.NormDialog``) and the absorbers badge's
+        dialog (``absorbersdialog.AbsorbersDialog``); the View menu opens both dialogs."""
+        from PyQt5.QtWidgets import QMenu
         from lss_core import preferences
         from . import divide as D
+        from .absorbersdialog import AbsorbersDialog
         from .normdialog import NormDialog
         try:
             self.divide = D.stored(preferences.load().get(D.PREF))
@@ -1318,6 +1333,77 @@ class ExperimentWindow(QMainWindow):
         self.normDialog = NormDialog(self, self.divide)
         self.normDialog.valueChanged.connect(self.divide_changed)
         self.normDialog.errorsRequested.connect(lambda: self.panes.show_pane('errors', True))
+        self.normDialog.absorbersRequested.connect(self.open_absorbers_dialog)
+        self.absorbersDialog = AbsorbersDialog(self, self.divide)
+        self.absorbersDialog.valueChanged.connect(self.divide_changed)
+        self.normMenu = QMenu(self)
+        self.normMenu.setObjectName(B.NORM_TARGET)
+        self.normMenu.setToolTipsVisible(True)
+        view = getattr(self, 'viewMenu', None)
+        if view is not None:
+            view.addSeparator()
+            for name, text, slot in (('expNormAction', 'Monitors and detectors…', self.open_norm_dialog),
+                                     ('expAbsorbersAction', 'Absorbers…', self.open_absorbers_dialog)):
+                a = QAction(text, self)
+                a.setObjectName(name)
+                a.triggered.connect(slot)
+                view.addAction(a)
+
+    def fill_norm_menu(self):
+        """The norm badge's drop-down (the owner, 2026-12-27: "it would be nice if the monitors badge had a dropdown
+        menu to select between the 'divide by' options, since doing that quickly is part of the workflow"): the five
+        choices, the gain correction of the monitor chosen, then Monitors and detectors…."""
+        from PyQt5.QtWidgets import QActionGroup
+        from . import divide as D
+        v = D.value_of(self.divide)
+        menu = self.normMenu
+        menu.clear()
+        group = QActionGroup(menu)
+        group.setExclusive(True)
+        for by in D.BYS:
+            a = menu.addAction(D.LABELS[by])
+            a.setObjectName('normMenu_%s' % by)
+            a.setCheckable(True)
+            a.setChecked(v['by'] == by)
+            group.addAction(a)
+            a.triggered.connect(lambda _c=False, b=by: self.divide_changed(dict(D.value_of(self.divide), by=b)))
+        menu.addSeparator()
+        exp = next((m.exp for m in self.models.values() if getattr(m, 'exp', None) is not None), None)
+        key = {'Monc': 'gain', 'Monp': 'gain_monp'}.get(v['by'])
+        g = menu.addAction('Gain correction')
+        g.setObjectName('normMenu_gain')
+        g.setCheckable(True)
+        g.setEnabled(key == 'gain' or (key == 'gain_monp' and D.monp_gain_known(exp)))
+        g.setChecked(bool(D.monitor_gain(v)) or v['by'] == 'photons')
+        g.setToolTip('The monitor\'s gain from the scan header (per photon includes it).')
+        if key is not None:
+            g.triggered.connect(lambda on, k=key: self.divide_changed(dict(D.value_of(self.divide), **{k: on})))
+        menu.addSeparator()
+        d = menu.addAction('Monitors and detectors…')
+        d.setObjectName('normMenu_dialog')
+        d.triggered.connect(self.open_norm_dialog)
+
+    def show_norm_menu(self):
+        """The norm badge clicked: its drop-down, at the badge (Qt keeps it on the screen)."""
+        from PyQt5.QtCore import QPoint
+        from PyQt5.QtGui import QCursor
+        self.fill_norm_menu()
+        lab = getattr(self, 'badgeBar', None) and self.badgeBar.labels.get('norm')
+        self.normMenu.popup(lab.mapToGlobal(QPoint(0, 0)) if lab is not None else QCursor.pos())
+
+    def open_absorbers_dialog(self):
+        """The absorbers badge's button: Absorbers, up to date with the setting and at the open file's energy."""
+        exp = next((m.exp for m in self.models.values() if getattr(m, 'exp', None) is not None), None)
+        self.absorbersDialog.set_value(self.divide)
+        self.absorbersDialog.set_energy(_file_energy(exp))
+        self.absorbersDialog.show()
+        self.absorbersDialog.raise_()
+        self.absorbersDialog.activateWindow()
+
+    def absorbers_toggled(self, on):
+        """The absorbers badge's checkbox (#921): every detector's data over T(n), or the absorbers kept in."""
+        from . import divide as D
+        self.divide_changed(dict(D.value_of(self.divide), absorbers=bool(on)))
 
     def open_norm_dialog(self):
         """The norm badge clicked: "Monitors and detectors", up to date with the file and the monitor's model."""
@@ -1331,20 +1417,35 @@ class ExperimentWindow(QMainWindow):
         self.normDialog.activateWindow()
 
     def divide_changed(self, value):
-        """The dialog's Monitors tab changed: every experiment that takes it reduces again, Alignment's row follows,
-        the preference keeps it (nothing for the default), Messages says what every experiment now divides by."""
+        """The global normalisation changed (the norm badge's drop-down, Monitors and detectors, the absorbers badge
+        or its dialog): every experiment reduces again, Alignment's curves follow, both dialogs show it, the preference
+        keeps it (nothing for the default), Messages says what every experiment now divides by."""
         from . import divide as D
         from . import prefs as layout_prefs
         value = D.stored(value)
         if value == self.divide:
             return
+        flipped = D.value_of(value)['absorbers'] != D.value_of(self.divide)['absorbers']
         self.divide = value
-        for exp, model in self.models.items():
-            if exp in D.TAKES:
-                model.change(divide=None if value is None else dict(value))
+        self.normDialog.set_value(value)
+        self.absorbersDialog.set_value(value)
         al = self.models.get('alignment')
-        if al is not None:
-            al.change(**D.align_settings(value))
+        dropped = None
+        self._hold_badges = True                    # one rebuild of the badges below, not one per experiment
+        try:
+            for exp, model in self.models.items():
+                if exp in D.TAKES:
+                    kw = {'divide': None if value is None else dict(value)}
+                    if model is al:                 # its curves' monitor, gain, per photon and absorbers too
+                        kw.update(D.align_settings(value))
+                    if exp == 'reflectivity' and flipped and model.settings.get('factors'):
+                        from .refl import factors_for_absorbers     # typed join factors: the rows' units changed
+                        kw['factors'], dropped = factors_for_absorbers(model, D.value_of(value)['absorbers'])
+                    model.change(**kw)
+        finally:
+            self._hold_badges = False
+        if dropped:
+            self.say(dropped, warning=True)
         err = layout_prefs.keep(self, D.PREF, None if value is None else dict(value))
         self.update_badges()
         self.say(D.describe(value))
@@ -1359,6 +1460,7 @@ class ExperimentWindow(QMainWindow):
         self.badgeBar = B.BadgeBar()
         self.statusBar().addPermanentWidget(self.badgeBar)
         self.badgeBar.clicked.connect(self.badge_clicked)
+        self.badgeBar.absorbersToggled.connect(self.absorbers_toggled)
         self.shared_keys = B.shared_keys(self.models.values())
         for model in self.models.values():
             model.settingsChanged.connect(self.update_badges)
@@ -1370,7 +1472,7 @@ class ExperimentWindow(QMainWindow):
         """The badges of the page on show, as Preferences' ``state_badges`` says (read each time: the old GUI may
         change it)."""
         from lss_core import preferences
-        if getattr(self, 'badgeBar', None) is None:
+        if getattr(self, 'badgeBar', None) is None or getattr(self, '_hold_badges', False):
             return
         exp = self.cell_shown()[0] if self.main is not None else 'session'
         model = self.models.get(exp)
@@ -1384,8 +1486,11 @@ class ExperimentWindow(QMainWindow):
         if badge.target == 'errors':
             self.panes.show_pane('errors', True)
             return
-        if badge.target == 'normDialog':            # #918: the norm badge opens Monitors and detectors
-            self.open_norm_dialog()
+        if badge.target == B.NORM_TARGET:           # #921: the norm badge drops down its choices
+            self.show_norm_menu()
+            return
+        if badge.target == B.ABSORBERS_TARGET:      # the absorbers badge's button: the Absorbers dialog
+            self.open_absorbers_dialog()
             return
         w = self.findChild(QWidget, badge.target) if badge.target else None
         if w is None:

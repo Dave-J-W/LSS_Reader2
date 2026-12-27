@@ -366,32 +366,32 @@ The old GUI's Preferences dialog, moved into the layout as it is (the Preference
 
 <a id="exp.badges.norm"></a>
 ### Normalisation badge (status bar)
-<!-- key: exp.badges.norm; controls: expBadgeBar -->
+<!-- key: exp.badges.norm; controls: expBadgeBar, normBadgeMenu -->
 *Experiment layout › the status bar, right*
 
-What the reductions of the page on show divide by: "/ Monc / gain" (Monc with the gain correction, the default), "/ Monc", "/ Monc photons" (per incident photon), "/ Monp", "/ s" (the counting time) or "counts" (nothing), and "raw counts" on GISAXS with the raw-counts preference. It is one of the core badges every experiment's page shows (the owner, 2026-12-23, on #679 idea 2). Every experiment follows one setting, the Monitors tab of Monitors and detectors, which a click opens (#918, #921); Alignment's badge comes from its own monitor row, which that setting starts. Orange when not the default. On GID it also says whether the maps take the absorbers out ("· absorbers out" or "· absorbers in"); on Reflectivity it names no gain, which the patch takes out with each scan's level. It has no length limit (the owner, 2026-12-27: "The normalization badge is the most important and does not have an arbitrary 24 limit"); every other badge keeps to 24 characters.
+What every experiment divides by, the global normalisation: "/ Monc / gain" (Monc with the gain correction, the default), "/ Monc", "/ Monc photons" (per incident photon), "/ Monp", "/ s" (the counting time) or "counts" (nothing), and "raw counts" on GISAXS with the raw-counts preference. It is one of the core badges every experiment's page shows (the owner, 2026-12-23, on #679 idea 2), Alignment's too since #921's second round (the owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions"). A click drops down the choices (its words end in ▾; the owner: "it would be nice if the monitors badge had a dropdown menu to select between the 'divide by' options, since doing that quickly is part of the workflow"): the five divisors, the gain correction of the monitor chosen, and Monitors and detectors…, which View › Monitors and detectors… also opens. Orange when not the default. On Reflectivity it names no gain, which the patch takes out with each scan's level. The absorbers have their own badge beside it. It has no length limit (the owner, 2026-12-27: "The normalization badge is the most important and does not have an arbitrary 24 limit"); every other badge keeps to 24 characters.
 
 <a id="exp.norm.dialog"></a>
 ### Monitors and detectors (the norm badge's dialog)
-<!-- key: exp.norm.dialog; controls: normDialog, normTabWidget, normMonitorsTab, normClosePushButton -->
-*Experiment layout › the norm badge*
+<!-- key: exp.norm.dialog; controls: normDialog, normTabWidget, normMonitorsTab, normClosePushButton, expNormAction -->
+*Experiment layout › the norm badge's drop-down, or View › Monitors and detectors…*
 
-One dialog for what every experiment divides by and for each detector's corrections, a tab per device (the owner, 2026-12-26: "make it tabbed with monitors, Pilatus, and SDD/Vortex tabs"). The Monitors tab is built (#921); the Pilatus and SDD/Vortex tabs follow. A change applies at once: every experiment reduces again, the norm badge names the choice (orange when not the default), Messages says it in a sentence, and the preferences keep it for the next session.
+One dialog for what every experiment divides by and for each detector's corrections, a tab per device (the owner, 2026-12-26: "make it tabbed with monitors, Pilatus, and SDD/Vortex tabs"). The Monitors tab is built (#921); the Pilatus and SDD/Vortex tabs follow. A change applies at once: every experiment reduces again, the norm badge names the choice (orange when not the default), Messages says it in a sentence, and the preferences keep it for the next session. The absorbers have a badge and a dialog of their own (the owner, 2026-12-27: "break out the absorbers into their own badge and dialog").
 
 <a id="exp.norm.divide-by"></a>
 ### Divide by
 <!-- key: exp.norm.divide-by; controls: normByMoncRadioButton, normByPhotonsRadioButton, normByMonpRadioButton, normByTimeRadioButton, normByNoneRadioButton -->
-*Experiment layout › Monitors and detectors › Monitors*
+*Experiment layout › Monitors and detectors › Monitors, or the norm badge's drop-down*
 
-What every experiment divides each frame or spectrum by (the owner: "everything follows monitors tab. But allow users to not use monc at all"):
+What every experiment divides each frame, spectrum or detector column by (the owner: "everything follows monitors tab. But allow users to not use monc at all"):
 
 - **Monc**, the default: the monitor downstream of S1, upstream of the absorbers.
-- **Monc Photons**: the photons through the Monc chamber, from its calibration and the energy (the gain included).
+- **Monc Photons**: the photons through the Monc chamber, from its calibration and the energy (the gain included). EXAFS takes each point's own energy, since Monc's photons per count change across the edge.
 - **Monp**: the monitor upstream of S1. It does not follow what changes between it and Monc: on the public NX file, R divided by Monp falls below R divided by Monc as Qz grows, to 0.42 of it at the top of the run, the fall Monc sees along each scan and Monp does not.
 - **Count time**: counts per second. A Pilatus frame takes its scan's Seconds column; an MCA spectrum its own real time, so that counts × real/live over real time are counts per live second.
 - **Nothing**: counts per frame or spectrum.
 
-The count time and nothing carry no error of their own, so the monitor's error model is left out; the legacy error model, which takes the monitor as Poisson counts, refuses them. Whatever is divided by, each experiment takes the absorbers out as before, an MCA's real/live correction stays, and the monitor rule still judges Monc against Monp. Reflectivity still joins the scans in the patch and sets R to 1 below Qc, so a gain or per-photon factor changes nothing there. Fluorescence takes Monp from its scan's Monp column, one spectrum to a point, since the MCA files record only Monc. Dynamics (burns and tracks), the Raw data views, the dose and EXAFS keep Monc. Alignment keeps its own monitor row: this sets it, and the row can still be changed there.
+There is no exception (the owner, 2026-12-27: "there's really only three kinds of data: monitors, pilatus, vortex. These distinctions of 'dynamics and EXAFS' are artificial when it comes to monitor normalization"): the reductions, Dynamics (burns, runs, tracks), EXAFS (I0 is the divisor), the Raw data views, Alignment's curves and the sample-height fits of its beam height and of the timeline all follow it. Two things are not normalisations and keep their own: the dose, a count of photons from Monc's calibration, and the beam's width, fitted on the S1 slit scans' counts as recorded, since a monitor downstream of S1 would divide the profile out. The count time and nothing carry no error of their own, so the monitor's error model is left out; the legacy error model, which takes the monitor as Poisson counts, refuses them. Whatever is divided by, an MCA's real/live correction stays, and the monitor rule still judges Monc against Monp and EXAFS's beam checks still read Monc. Reflectivity still joins the scans in the patch and sets R to 1 below Qc, so a gain or per-photon factor changes nothing there. Fluorescence and EXAFS take Monp from their scan's Monp column, one spectrum to a point, since the MCA files record only Monc.
 
 <a id="exp.norm.gain"></a>
 ### Gain correction (Monc, Monp)
@@ -407,19 +407,54 @@ Each monitor's current amplifier (SR570) gain from the scan header, as S_ref/S w
 
 The monitor's error model, the Errors pane's lower frame, in words: a Gaussian of 0.04 % per reading by default, for Monc and for Monp alike (the owner: "Monp error can be the same 0.04 percent"). The button opens the Errors pane, where it is set.
 
-<a id="exp.norm.gid-absorbers"></a>
-### Take them out of GID maps too
-<!-- key: exp.norm.gid-absorbers; controls: normGidAbsorbersCheckBox, normAbsorbersLabel -->
+<a id="exp.norm.absorbers"></a>
+### Absorbers (Monitors tab)
+<!-- key: exp.norm.absorbers; controls: normAbsorbersLabel, normAbsorbersPushButton -->
 *Experiment layout › Monitors and detectors › Monitors*
 
-Monc and Monp sit upstream of the absorbers, so dividing by either leaves them in. Reflectivity measures each scan's scale in the patch, with the calibrated foils as a prior; GIXOS, GISAXS and Fluorescence multiply each frame or spectrum by 1/T(n); Alignment's curves are the columns as recorded. GID maps take them out with this tick, on by default (the owner, 2026-12-26: "gid tick on by default"): each frame times 1/T(n), so that maps, and the cuts from them, taken at different absorber settings compare. Without it a map is per monitor as collected: its shape is right, its scale low by 1/T(n) (99.7 at n = 12 at 10 keV), and a map that mixes settings carries a warning. Per incident photon takes them out already, so the tick is greyed then. 1/T(n) comes from the six calibrated foils with aluminium's attenuation at the scan's energy, up to 15 keV (NIST SRD 126); it carries no error of its own.
+Monc and Monp sit upstream of the absorbers, so no monitor is ever corrected for them. Whether every detector's data is divided by the absorbers' transmission is the absorbers badge's checkbox, which this line names; the button opens the Absorbers dialog. Until #921's second round GID maps had a tick here of their own ("Take them out of GID maps too"); the absorbers' switch now holds for every experiment.
 
 <a id="exp.norm.restore"></a>
 ### Restore defaults (Monitors and detectors)
 <!-- key: exp.norm.restore; controls: normRestorePushButton -->
 *Experiment layout › Monitors and detectors*
 
-Every setting of the dialog back to its default: Monc with its gain correction, Monp's gain where recorded, and GID maps taking the absorbers out.
+Every setting of the dialog back to its default: Monc with its gain correction and Monp's gain where recorded. The absorbers' switch, the absorbers badge's, stays as it is.
+
+<a id="exp.badges.absorbers"></a>
+### Absorbers badge (status bar)
+<!-- key: exp.badges.absorbers; controls: expBadge_absorbers, expBadgeButton_absorbers, expBadgeFrame_absorbers -->
+*Experiment layout › the status bar, right, beside the norm badge*
+
+The global absorbers switch (#921; the owner, 2026-12-27: "clicking on the badge (or a checkbox in the badge) turns on dividing all data by the absorbers estimated transmission, thereby turning the signal levels into relative efficiencies"). Ticked, "absorbers out", the default: every detector's data, Pilatus frames, Vortex spectra and a detector's SPEC column, is multiplied by 1/T(n) at its setting n, so that levels taken at different settings compare. Unticked, "absorbers in" (orange): every detector's data is per monitor as collected. Monitors, the Seconds column and clocks are never corrected. The default keeps what GIXOS, GISAXS, Fluorescence, the cuts and (since #923) GID maps always did; Reflectivity's R is the same either way, since its patch sets R to 1 below Qc and measures each join, and only its per-scan rows change; Alignment's detector curves, the burn tests, the Raw data views and EXAFS take it too. The "…" button opens the Absorbers dialog, which View › Absorbers… also opens.
+
+<a id="exp.absorbers.dialog"></a>
+### Absorbers (the absorbers badge's dialog)
+<!-- key: exp.absorbers.dialog; controls: absorbersDialog, absorbersTabWidget, absorbersCorrectionTab, absorbersCorrectionLabel, absorbersClosePushButton, expAbsorbersAction -->
+*Experiment layout › the absorbers badge's "…", or View › Absorbers…*
+
+The switch at the top and two tabs (the owner: "The absorbers dialog needs a tab with information on the absorber thicknesses themselves"). Correction says what the switch divides for each kind of data: each Pilatus frame (Reflectivity's rows, GID, GIXOS, GISAXS, their cuts and tracks, the burn tests, the Raw data views) and each Vortex spectrum (Fluorescence, EXAFS, the burn tests) times 1/T(n) from the scan's #A; each point of a detector's SPEC column from the scan's Absorber column where it has one, else its #A (Alignment's curves); never a monitor or a clock. 1/T(n) carries no error of its own, except in the patch's prior. Foils gives the foils themselves.
+
+<a id="exp.absorbers.out"></a>
+### Divide every detector's data by the absorbers' transmission
+<!-- key: exp.absorbers.out; controls: absorbersOutCheckBox -->
+*Experiment layout › Absorbers*
+
+The absorbers badge's checkbox, the same switch: ticked, every detector's data times 1/T(n), on by default.
+
+<a id="exp.absorbers.foils"></a>
+### Foils (Absorbers)
+<!-- key: exp.absorbers.foils; controls: absorbersFoilsTab, absorbersFoilsTable, absorbersProvenanceLabel -->
+*Experiment layout › Absorbers › Foils*
+
+SPEC's #A gives the setting n, a sum of six binary-weighted foils of 1, 2, 4, 8, 16 and 32 units (n = 52 is foils 4, 16 and 32). The table gives each foil's nominal thickness (50 µm of aluminium per unit) and its calibrated aluminium-equivalent thickness: 54.7, 112.2, 218.0, 432.1, 862.7 and 1725.1 µm, with the fit's error (0.1–0.5 µm) and the run-to-run spread, leaving one run out of 17 (0.5–1.3 µm). They were measured at 10 keV on 389 joins of the owner's reflectivity data across which Monc/Monp did not change, and checked against energy scans at 7.1–7.8 keV, where the slope is 1.00 ± 0.02 with these foils and 1.08 ± 0.01 with the nominal 50 µm per unit (docs/notes/2026-12-02-measured-foils-hold-at-7-kev.md). T(n) = exp(−μ Σ t_k) over the foils in, μ aluminium's attenuation at the scan's energy from NIST SRD 126 (Hubbell and Seltzer, [doi:10.18434/T4D01F](https://doi.org/10.18434/T4D01F)), up to 15 keV; above, aluminium is assumed (copper foils at 30 keV, thickness not known). A ratio of two settings has the run-to-run spreads of the foils that differ, in quadrature, with 0.5 % per step (× 3.2 above Qz 0.25 Å⁻¹): the patch's prior (lss_core.absorbers).
+
+<a id="exp.absorbers.calculator"></a>
+### Setting n at an energy (Absorbers › Foils)
+<!-- key: exp.absorbers.calculator; controls: absorbersSettingSpinBox, absorbersEnergySpinBox, absorbersTransmissionLabel -->
+*Experiment layout › Absorbers › Foils*
+
+T(n) of a setting at an energy, the open file's when it has one: the foils in, their thickness, T with its relative error, 1/T (what a count at that setting is multiplied by) and, for comparison, T with the nominal 50 µm per unit; lss_core.absorbers.transmission, which `python -m lss_core.absorbers` also prints. At 10 keV, n = 24 (foils 8 and 16, 1294.8 µm) lets through 1.045 × 10⁻⁴ ± 1.1 %, 1/T = 9571; nominally 2.04 × 10⁻⁴.
 
 <a id="exp.badges.monitor"></a>
 ### Monitor badge (status bar)
@@ -610,6 +645,13 @@ The x column of every curve. "default": each scan's own, as the SpecPlot chooses
 
 ## 3. Pilatus image viewing
 <!-- section: 3; manual: 04_frames.md, 02_normalisation.md -->
+
+<a id="exp.align.divided-by"></a>
+### Divided by (Alignment & beam columns)
+<!-- key: exp.align.divided-by; controls: alignDivideLabel -->
+*Experiment layout › Alignment & beam › Raw data and Reduce & fit, the Columns box*
+
+What y is divided by and its absorbers, the global normalisation's (the status bar's norm and absorbers badges): "Monc × gain · absorbers out" by default. Until #921's second round Alignment had its own Monitor box and "/ gain" and "/ photon" ticks; the owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions." A column is never divided by itself (Monc as y over Monc is Monc as recorded), and a monitor or clock column is never corrected for the absorbers. The sample-height scans' beam height follows the divisor too; the beam's width keeps the counts as recorded, since a monitor downstream of S1 would divide its profile out.
 
 <a id="prefs.foil-range"></a>
 ### Absorber foils' energy range

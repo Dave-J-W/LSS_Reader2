@@ -403,7 +403,8 @@ def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
 
 def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='point',
           calibrated_foils=True, absfac=None, errors=None, min_monitor_cps=MIN_MONITOR_CPS,
-          witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None):
+          witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None, divide_by=None,
+          per_photon=False):
     """The EXAFS curve of the energy scans ``scans`` of ``exp`` (an ``Experiment``): see the module
     docstring. ``window``: the line's (lo, hi) in keV; ``absorbers``: 'point' or 'scan'; ``absfac``: a fixed
     factor per unit (or ``absorbers.Foils``) for every point instead; ``errors``: as ``fluorescence`` (the
@@ -416,7 +417,12 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     (a ``monitordoubt.Settings`` or the preference's dict; None: the defaults). Where the scan's SPEC columns
     hold Monp, Monc/Monp is judged too (#601, ``lss_core.monitordoubt``), and the energies where the beam changed
     in several scans are flagged in all of them (glitches). The result's ``recut`` cuts again at another level or
-    drift cut."""
+    drift cut. ``divide_by`` (#921, lss_core.divisor; None: ``monitor`` as given): what each point's line is divided
+    by, I0: Monc, Monp (the scan's own column, one spectrum to a point), the spectrum's real time, or nothing (the
+    owner: monitor normalisation has no EXAFS exception). The beam checks (a monitor at 0, below
+    ``min_monitor_cps``) and the monitor rule's witness still read the file's monitor. ``per_photon`` (#921): Monc
+    per incident photon at each point's own energy (lss_core.flux.photon_factor, the gain included), so that mu is
+    counts per photon across the edge, where Monc's photons per count change with the energy."""
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
     s_ = settings = md.as_settings(monitor_doubt)
@@ -424,7 +430,9 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     if monc_level not in MONC_LEVELS:
         raise ValueError('monc_level: one of %s' % sorted(MONC_LEVELS))
     from .experiment import monitor_factor
-    model = as_model(errors)
+    from . import divisor
+    model = divisor.error_model(as_model(errors), divide_by)
+    dv = divisor.check(divide_by) if divide_by is not None else None
     notes = []
     no_monitor, mismatch, slow = {}, {}, {}
     cand = []           # (scan, row, absorber factor, energy keV, monitor rate, witness, point, empty): per scan below
@@ -458,17 +466,34 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                 note = 'scan %d: Monc gain unknown, no gain factor' % scan
                 if note not in notes:
                     notes.append(note)
-        i0 = m / g                                  # the monitor on the reference gain's scale
+        i0_witness = m / g                          # the monitor on the reference gain's scale (the rule's witness)
+        if per_photon and monitor == 'Monc' and (dv is None or dv == 'Monc'):
+            g = _photon_g(exp, scan, e_kev, notes)  # #921: per incident photon at this point's energy
+        i0 = m / g
+        dm = m
+        if dv is not None and dv != 'Monc':         # #921: I0 is what every experiment divides by
+            if dv == 'Monp':
+                col = exp.scans[scan].columns.get('Monp')
+                if col is None or len(col) != count[scan]:
+                    raise ValueError('scan %d: its spectra cannot be divided by Monp: the MCA files record only Monc, '
+                                     'and the scan has %s Monp readings for %d spectra'
+                                     % (scan, 'no' if col is None else len(col), count[scan]))
+                dm = float(col[int(num) - 1])
+                gp, known = divisor.gain(exp.scans[scan].parameters, 'Monp', monitor_gain)
+                i0 = dm / gp
+            else:
+                dm = float(par['Time'][1]) if dv == 'time' else 1.0
+                i0 = dm
         ifl = n_counts * tc * a
         mu = ifl / i0
         if model.budget:
-            u = float(model.monitor.relative(m))
+            u = float(model.monitor.relative(dm))
         else:
-            u = 1.0 / np.sqrt(m)
+            u = 1.0 / np.sqrt(dm)
         # the counting error from the counts themselves (at least one), not as mu x a relative error, which
         # is 0 at a point with no counts (review of #363); the monitor's term as before
         err = np.sqrt(max(n_counts, 1.0) * (tc * a) ** 2 + (ifl * u) ** 2) / i0
-        w, r = _witness(s, e_kev, tc, a, i0), _rate(m, par)
+        w, r = _witness(s, e_kev, tc, a, i0_witness), _rate(m, par)     # the rule's witness: over the monitor
         cand.append((scan, [e_kev * 1000.0, i0, ifl, mu, err], a, e_kev, r, w, int(num) - 1, _empty(s, w, r)))
     by = {}
     for c in cand:
@@ -565,10 +590,39 @@ def _empty_in_box(spectrum, window):
     return not np.any(s[w, 1])
 
 
+def _divisor_i0(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain):
+    """#921: a point's I0, what its line is divided by: the file's monitor over its gain (``g``), else Monp from the
+    scan's own column (point ``k``), the spectrum's real time, or 1 for nothing (lss_core.divisor)."""
+    from . import divisor
+    d = divisor.check(divide_by)
+    if d == 'Monc':
+        return float(data[monitor]) / g
+    if d == 'Monp':
+        col = exp.scans[scan].columns.get('Monp')
+        if col is None or not 0 <= int(k) < len(col):
+            raise ValueError('scan %d: its spectra cannot be divided by Monp: the MCA files record only Monc, and the '
+                             'scan has no Monp reading for point %d' % (scan, int(k)))
+        return float(col[int(k)]) / divisor.gain(exp.scans[scan].parameters, 'Monp', monitor_gain)[0]
+    return float(par['Time'][1]) if d == 'time' else 1.0
+
+
+def _photon_g(exp, scan, e_kev, notes):
+    """#921: Monc counts per incident photon at energy ``e_kev`` (lss_core.flux.photon_factor, the scan's Monc gain
+    included); 1, said once in ``notes``, where the gain or the energy is unknown or outside the table."""
+    from .flux import photon_factor
+    f, _ = photon_factor(exp.scans[scan].parameters.get('MoncGain'), e_kev, None)
+    if f is None:
+        note = 'scan %d: per incident photon unknown (Monc gain or energy), Monc counts kept' % scan
+        if note not in notes:
+            notes.append(note)
+        return 1.0
+    return float(f)
+
+
 def fitted(exp, scans, window, line_kev=None, background='quadratic', options=None, channels=None,
            monitor='Monc', monitor_gain=True, absorbers='point', calibrated_foils=True, absfac=None, errors=None,
            min_monitor_cps=MIN_MONITOR_CPS, witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None,
-           **fit):
+           divide_by=None, per_photon=False, **fit):
     """The EXAFS curve of ``scans`` with each point's line fitted (the window's Fit lines) instead of summed over
     ``window`` (keV): see the module docstring. Each scan is fitted as one series. ``line_kev``: the line's energy
     (names the line, which turns on Fit lines' check of the sum's line and its fallback, #407; None: the range
@@ -586,6 +640,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     import dataclasses
     from .fitcore import peaks
     from .experiment import monitor_factor
+    from . import divisor
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
     s_ = settings = md.as_settings(monitor_doubt)
@@ -602,7 +657,8 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     for scan in scans:
         pts = exp.spectra([scan], channels)
         flu = exp.fluorescence([scan], window=window, monitor=monitor, errors=errors, absfac=absfac,
-                               monitor_gain=monitor_gain, channels=channels)
+                               monitor_gain=monitor_gain, channels=channels,
+                               **({} if divide_by is None else {'divide_by': divide_by}))   # #921
         p = exp.scans[scan].parameters
         g = 1.0
         if monitor_gain and monitor == 'Monc':
@@ -669,12 +725,16 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
             _, _, data, par = pts[k]
             e_kev = float(par['Energy'])
             a = _absorber(exp, scan, e_kev, absorbers, calibrated_foils, absfac)
-            i0 = float(data[monitor]) / g
+            i0 = _divisor_i0(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain)    # #921
+            ph = 1.0                    # #921: per photon, the line's area x f(E) / g at this point's energy
+            if per_photon and monitor == 'Monc' and divisor.check(divide_by) == 'Monc':
+                f = _photon_g(exp, scan, e_kev, notes)
+                ph, i0 = f / g, float(data[monitor]) / f
             if k in fitted_rows:
                 area, err = float(fitted_rows[k][3]), float(fitted_rows[k][4])
                 if not np.isfinite(area):
                     nan += 1
-                mu, mu_err = area * a / a_flu, err * a / a_flu
+                mu, mu_err = area * a / a_flu * ph, err * a / a_flu * ph
             elif k in empty:            # no count in the window: 0, the error one count's (``exafs``' rule)
                 tc = par['Time'][1] / par['Time'][2]
                 mu, mu_err = 0.0, tc * a / i0

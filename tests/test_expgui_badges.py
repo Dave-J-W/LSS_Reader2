@@ -41,9 +41,9 @@ def test_at_the_defaults_the_core_set_leads_and_nothing_is_orange():
     assert B.shared_keys([_M(m) for m in mods.values()]) == []     # no setting every experiment holds, today
     for exp, mod in mods.items():
         got = B.page_badges(exp, _M(mod), None)
-        assert [b.key for b in got[:2]] == ['norm', 'monitor'], exp
+        assert [b.key for b in got[:3]] == ['norm', 'absorbers', 'monitor'], exp      # #921: the absorbers switch
         assert all(b.default for b in got), (exp, [b for b in got if not b.default])
-        assert got[1].text == 'monitor σ 0.04 %'
+        assert got[1].text == 'absorbers out' and got[2].text == 'monitor σ 0.04 %'
     session = B.page_badges('session', None, None)
     assert [b.key for b in session] == ['monitor']
 
@@ -67,8 +67,10 @@ def test_a_changed_setting_is_orange_and_says_it():
                                                            distance=500.0, db_pos=12, background={1: [0]}), None)}
     assert gisaxs['norm'].text == 'raw counts' and not gisaxs['norm'].default
     assert {'pinhole', 'distance', 'db_pos', 'background'} <= set(gisaxs)
-    align = B.page_badges('alignment', _M(mods['alignment'], per_photon=True), None)
-    assert align[0].text == '/ Monc Photons' and not align[0].default
+    # #921: Alignment's norm badge is every experiment's, the global normalisation (no exception, the owner)
+    align = B.page_badges('alignment', _M(mods['alignment'], divide={'by': 'photons', 'absorbers': False}), None)
+    assert align[0].text == '/ Monc photons' and not align[0].default
+    assert align[1].text == 'absorbers in' and not align[1].default
     fluo = {b.key: b for b in B.page_badges('fluorescence', _M(mods['fluorescence'], poisson=False, elements=False,
                                                                recommended=True), None)}
     assert fluo['poisson'].text == 'data weights' and fluo['elements'].text == 'sum only' and 'recommended' in fluo
@@ -113,8 +115,9 @@ def test_the_bar_follows_the_page_the_settings_and_the_preference(qapp, recorder
         bar = w.badgeBar
         w.goto('gid', 'reduce')
         qapp.processEvents()
-        assert list(bar.labels)[:2] == ['norm', 'monitor'] and 'response' in bar.labels
-        assert bar.labels['norm'].text() == '/ Monc / gain · absorbers out'    # #921: GID's maps take them out
+        assert list(bar.labels)[:3] == ['norm', 'absorbers', 'monitor'] and 'response' in bar.labels
+        assert bar.labels['norm'].text() == '/ Monc / gain' + B.MENU_MARK       # #921: a drop-down; the absorbers apart
+        assert bar.labels['absorbers'].text() == 'absorbers out' and bar.labels['absorbers'].isChecked()
         w.goto('reflectivity', 'reduce')
         qapp.processEvents()
         assert 'patch' in bar.labels and 'response' not in bar.labels
@@ -180,10 +183,13 @@ def test_a_click_shows_the_control_or_the_pane(qapp, recorder, tmp_path, prefs):
         w.badge_clicked(w.badgeBar.badges['monitor'])
         qapp.processEvents()
         assert w.panes.isVisible() and w.panes.frames['errors'].isVisible()
-        w.badge_clicked(w.badgeBar.badges['norm'])       # #918: the norm badge opens Monitors and detectors
+        w.badge_clicked(w.badgeBar.badges['norm'])       # #921: the norm badge drops down its choices
+        assert w.normMenu.isVisible() and not w.normDialog.isVisible()
+        w.normMenu.hide()
+        w.badge_clicked(w.badgeBar.badges['absorbers'])  # the absorbers badge's button: the Absorbers dialog
         qapp.processEvents()
-        assert w.normDialog.isVisible() and w.normDialog.windowTitle() == 'Monitors and detectors'
-        w.normDialog.hide()
+        assert w.absorbersDialog.isVisible() and w.absorbersDialog.windowTitle() == 'Absorbers'
+        w.absorbersDialog.hide()
     finally:
         w.close()
     assert recorder.exceptions == []

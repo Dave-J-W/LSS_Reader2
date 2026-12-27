@@ -267,8 +267,10 @@ def _span_times(exp, n):
     return t0, t1
 
 
-def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True, fit_cache=None, cache=None):
-    """The timeline of ``exp`` (lss_core.experiment.Experiment).
+def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True, fit_cache=None, cache=None,
+          divide_by=None):
+    """The timeline of ``exp`` (lss_core.experiment.Experiment). ``divide_by`` (#921, lss_core.divisor): what the
+    sample-height scans' Pilatus counts are divided by before their fit (None: Monc, as always).
 
     ``fit_cache``: a dict the caller keeps between builds (#476), so that a live tick refits only the height scans
     that are new or changed: each fit is kept under its scan number and a digest of the columns it was made from,
@@ -392,7 +394,7 @@ def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True,
         if s.kind != 'height':
             continue
         hit = was.get(s.scan)
-        if hit is not None and hit[0] is s and hit[1] == fit_heights:
+        if hit is not None and hit[0] is s and hit[1] == (fit_heights, divide_by):
             now[s.scan] = hit
             tl.heights.append(hit[2])
             continue
@@ -400,20 +402,24 @@ def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True,
         sx = exp.scans[s.scan].parameters.get('Sample_X')
         x = y = None
         if fit_heights and 'Pilatus' in cols and 'Monc' in cols and cols:
+            from . import divisor
             x = np.asarray(cols[next(iter(cols))], float)
-            m = np.asarray(cols['Monc'], float)
+            try:                                        # #921: the global divisor (Monc by default)
+                m = divisor.scan_values(cols, divide_by, len(x))
+            except ValueError:
+                m = np.asarray(cols['Monc'], float)
             with np.errstate(divide='ignore', invalid='ignore'):
                 y = np.asarray(cols['Pilatus'], float) / m * float(np.mean(m))
-            key = (s.scan, _digest_columns(x, cols['Pilatus'], cols['Monc'])) if fit_cache is not None else None
+            key = (s.scan, _digest_columns(x, cols['Pilatus'], m)) if fit_cache is not None else None
             fit = fit_cache.get(key) if key is not None else None
             if fit is None:
-                fit = peaks.fit_super_gaussian(x, cols['Pilatus'], cols['Monc'])
+                fit = peaks.fit_super_gaussian(x, cols['Pilatus'], m)
                 if key is not None:
                     fit_cache[key] = fit
         else:
             fit = peaks.SuperGaussianFit(False, 'no Pilatus and Monc columns' if fit_heights else 'not fitted')
         hs = HeightScan(s.scan, s.t0, fit, sx if isinstance(sx, (int, float)) else None, x, y)
-        now[s.scan] = (s, fit_heights, hs)
+        now[s.scan] = (s, (fit_heights, divide_by), hs)
         tl.heights.append(hs)
     c['heights'] = now
     return tl

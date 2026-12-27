@@ -113,6 +113,7 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
         progress.check()
     bg = background_points(exp, st.get('background'))
     dkw = _divide.core_kw(st.get('divide'))                # #921: the Monitors tab's choice (none: the default)
+    dkw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))     # and the absorbers (absfac 1: kept in)
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
                     avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st), **dkw)
     if progress is not None:
@@ -130,11 +131,12 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     if progress is not None:
         progress.check()
     name = spec or getattr(exp, 'specfile', '')
-    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None, absfac=None,
+    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None, absfac=dkw.get('absfac'),
                              monitor_gain=dkw.get('monitor_gain', True), per_photon=dkw.get('per_photon', False),
                              db_pos=None, divide_by=dkw.get('divide_by'))
     cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, monitor_gain=dkw.get('monitor_gain', True),
-                              per_photon=dkw.get('per_photon', False), divide_by=dkw.get('divide_by'))
+                              per_photon=dkw.get('per_photon', False), divide_by=dkw.get('divide_by'),
+                              absfac=dkw.get('absfac'))
                   if cut is not None else '')
     return GIXOSOut(res, cut, sorted(int(n) for n in scans), bg, (direction, rng, axes), recipe, cut_error,
                     cut_recipe)
@@ -294,9 +296,12 @@ def provenance(model):
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
 # ---------------------------------------------------------------- Raw data
-def frame_job(exp, scans):
-    """Experiment.gioxs_frame of ``scans``, in the page's worker thread (only the arguments are read)."""
-    return exp.gioxs_frame(list(scans))
+def frame_job(exp, scans, divide=None):
+    """Experiment.gioxs_frame of ``scans``, in the page's worker thread (only the arguments are read), each frame
+    under the global normalisation ``divide`` (#921)."""
+    kw = _divide.core_kw(divide)
+    kw.update(_divide.absorbers_kw(divide, 'absfac'))
+    return exp.gioxs_frame(list(scans), **kw)
 
 
 class RawPage(QWidget):
@@ -410,7 +415,8 @@ class RawPage(QWidget):
 
     def _key(self):
         m = self.model
-        return (m.exp, tuple(m.scans)) if m.exp is not None and m.scans else None
+        # #921: the global normalisation in the key, so that a change reads the frames again
+        return (m.exp, tuple(m.scans), repr(m.settings.get('divide'))) if m.exp is not None and m.scans else None
 
     def load(self):
         """Read the frames of the series on show (frame_job) unless they are read or being read; while another
@@ -421,8 +427,8 @@ class RawPage(QWidget):
         if self.running:
             return False
         self.running, self.running_for = True, key
-        exp, scans = key[0], list(key[1])
-        w = Worker(lambda: frame_job(exp, scans))
+        exp, scans, divide = key[0], list(key[1]), self.model.settings.get('divide')
+        w = Worker(lambda: frame_job(exp, scans, divide))
         w.key = key
         w.done.connect(self._frame_done)        # a slot, not a lambda: the page may go first
         w.start()
@@ -884,8 +890,10 @@ def track_job(exp, scans, kw):
     axis the page read in the GUI thread), in the page's worker thread (only the arguments are read): the background
     scans become every frame of theirs on disk, as Reduce & fit's job takes them (``background_points``)."""
     bg = background_points(exp, kw.get('background'))
+    nkw = _divide.core_kw(kw.get('divide'))        # #921: the global normalisation, as the profiles take it
+    nkw.update(_divide.absorbers_kw(kw.get('divide'), 'absfac'))
     return TrackOut(list(scans), dict(kw), exp.diffuse_track(list(scans), kw.get('band'), background=bg,
-                                                             direction=kw['direction'], time=kw['time']))
+                                                             direction=kw['direction'], time=kw['time'], **nkw))
 
 
 class DynamicsPage(base.DynamicsBase):
@@ -988,7 +996,8 @@ class DynamicsPage(base.DynamicsBase):
         band = st.get('band') if d == 'Pix V' else parse_range(st.get('cut_range'))
         bg = st.get('background')
         return dict(band=None if band is None else (float(band[0]), float(band[1])), direction=d,
-                    background=tuple(sorted(int(s) for s in bg)) if bg else None, time=self.timeCombo.currentData())
+                    background=tuple(sorted(int(s) for s in bg)) if bg else None, time=self.timeCombo.currentData(),
+                    divide=st.get('divide'))       # #921: the global normalisation
 
     def job(self):
         return track_job

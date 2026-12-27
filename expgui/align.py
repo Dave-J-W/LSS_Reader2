@@ -40,7 +40,10 @@ from views import addendumtip
 from views.plot import SCAN_COLOURS
 
 KINDS = ('alignment', 'direct_beam')
-DEFAULTS = dict(x=None, y=None, monitor='Monc', monitor_gain=True, per_photon=False, log=False, fit=True)
+# monitor, monitor_gain, per_photon and absorbers_out: the global normalisation's (expgui.divide.align_settings, pushed
+# by the window; the owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions")
+DEFAULTS = dict(x=None, y=None, monitor='Monc', monitor_gain=True, per_photon=False, absorbers_out=True, log=False,
+                fit=True)
 DISPLAY_ONLY = ('log',)            # settings that change the drawing, not the result: not in the settings key
 DEBOUNCE_MS = 450                  # a change re-reduces after this, as Reflectivity's settings do
 SET_ZERO_COLOUR = '#d00000'        # the timeline tab's colour for a "set sh 0" (timelineview.EVENT_COLOURS)
@@ -72,14 +75,27 @@ def columns_for(scan, st):
 
 def curve_kwargs(st):
     return dict(monitor=st.get('monitor') or None, monitor_gain=bool(st.get('monitor_gain')),
-                per_photon=bool(st.get('per_photon')), fit=bool(st.get('fit', True)))
+                per_photon=bool(st.get('per_photon')), fit=bool(st.get('fit', True)),
+                absorbers_out=bool(st.get('absorbers_out')))
 
 
 def script_line(scan, x, y, st):
     """The ``lss_core`` call that remakes one curve (its recipe): ``Experiment.curve`` with every option named."""
     kw = curve_kwargs(st)
-    return ('curve = exp.curve(%d, %r, %r, monitor=%r, monitor_gain=%r, per_photon=%r, fit=%r)'
-            % (int(scan), x, y, kw['monitor'], kw['monitor_gain'], kw['per_photon'], kw['fit']))
+    return ('curve = exp.curve(%d, %r, %r, monitor=%r, monitor_gain=%r, per_photon=%r, fit=%r, absorbers_out=%r)'
+            % (int(scan), x, y, kw['monitor'], kw['monitor_gain'], kw['per_photon'], kw['fit'], kw['absorbers_out']))
+
+
+def divide_text(st):
+    """What y is divided by, from the global normalisation's settings ``st``: 'Monc × gain · absorbers out'."""
+    mon = st.get('monitor')
+    if not mon:
+        words = 'nothing (counts)'
+    elif st.get('per_photon'):
+        words = '%s per photon' % mon
+    else:
+        words = '%s%s' % (mon, ' × gain' if st.get('monitor_gain') and mon in ('Monc', 'Monp') else '')
+    return '%s · absorbers %s' % (words, 'out' if st.get('absorbers_out') else 'in')
 
 
 def _num(v):
@@ -160,7 +176,10 @@ def align_job(exp, scans, st):
             continue
         curves[n], fits[n], cols[n], height[n] = c, c.fit, (x, y, mon), sg
     try:
-        bh = exp.beam_height(list(scans))          # the sample-height scans among them
+        # the sample-height scans among them, over the global divisor (#921: the monitor is upstream of the sample);
+        # the width's slit scans keep the counts as recorded (a monitor downstream of S1 divides the profile out)
+        bh = exp.beam_height(list(scans), **({} if st.get('monitor', 'Monc') == 'Monc' else
+                                             {'monitor': st.get('monitor') or None}))
     except Exception as e:                         # noqa: BLE001 (said on the page)
         bh = e
     try:                                           # the S1 horizontal slit scans among them (dose.is_slit_scan)
@@ -350,8 +369,8 @@ class AlignModel(ExperimentModel):
             _kind, its = live.item_for(live.parse(recipe), c, [n])
             it = its[0]
             it['settings'] = dict(x=x, y=y, monitor=mon, monitor_gain=bool(st.get('monitor_gain')),
-                                  per_photon=bool(st.get('per_photon')), fit=fit_numbers(r.fits.get(n)),
-                                  height_scan=height_numbers(r.height.get(n)))
+                                  per_photon=bool(st.get('per_photon')), absorbers_out=bool(st.get('absorbers_out')),
+                                  fit=fit_numbers(r.fits.get(n)), height_scan=height_numbers(r.height.get(n)))
             it['recipe'] = recipe
             out.append(it)
         return out
@@ -390,6 +409,8 @@ def provenance(model):
     if st.get('monitor'):
         bits.append('/ %s%s' % (st['monitor'], ' per photon' if st.get('per_photon') else
                                 ' × gain' if st.get('monitor_gain') else ''))
+    if st.get('absorbers_out'):
+        bits.append('absorbers out')
     bits.append('Experiment.curve, peaks.fit_scan')
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
@@ -398,8 +419,9 @@ def provenance(model):
 
 # ---------------------------------------------------------------- the Input group
 class ColumnsBox(QGroupBox):
-    """X, Y and the monitor of the curves, the gain and photon options and log y: the SpecPlot's display options,
-    shared through the model's settings by Raw data and Reduce & fit. A change re-reduces after 0.45 s."""
+    """X and Y of the curves and log y: the SpecPlot's display options, shared through the model's settings by Raw
+    data and Reduce & fit. A change re-reduces after 0.45 s. What y is divided by, and its absorbers, is the global
+    normalisation's (the status bar's norm and absorbers badges, #921), said in a line here."""
 
     def __init__(self, model):
         super().__init__('Columns')
@@ -415,34 +437,25 @@ class ColumnsBox(QGroupBox):
         self.yCombo.setToolTip('The y column. "default": each scan\'s last column, as the SpecPlot\'s Y starts. The '
                                'list holds the columns of the first scan on show')
         f.addRow('Y', self.yCombo)
-        self.monCombo = QComboBox()
-        self.monCombo.setObjectName('alignMonitorComboBox')
-        self.monCombo.setToolTip('Divide y by this column (Monc by default, as the SpecPlot normalises); "none" plots '
-                                 'the counts as recorded. Errors: √N, over a monitor √(y/m² + y²/m³)')
-        f.addRow('Monitor', self.monCombo)
+        self.divideLabel = QLabel()
+        self.divideLabel.setObjectName('alignDivideLabel')
+        self.divideLabel.setEnabled(False)
+        addendumtip.tip(self.divideLabel, 'What y is divided by and its absorbers, set for every experiment by the '
+                                          'status bar\'s badges.', 'exp.align.divided-by')
+        f.addRow('Divided by', self.divideLabel)
         row = QHBoxLayout()
-        self.gainCheck = QCheckBox('/ gain')
-        self.gainCheck.setObjectName('alignGainCheckBox')
-        self.gainCheck.setToolTip('Times the monitor\'s gain factor from the header (Monc\'s; Monp\'s where '
-                                  'recorded); only for Monc or Monp')
-        self.photonCheck = QCheckBox('/ photon')
-        self.photonCheck.setObjectName('alignPhotonCheckBox')
-        self.photonCheck.setToolTip('Per incident photon: Monc turned into photons with its calibration (#292), as '
-                                    'the SpecPlot\'s "per photon" monitor; only for Monc')
         self.logCheck = QCheckBox('log y')
         self.logCheck.setObjectName('alignLogCheckBox')
         self.logCheck.setToolTip('A log y axis (kept linear when nothing is positive); the result is not remade')
-        for w in (self.gainCheck, self.photonCheck, self.logCheck):
-            row.addWidget(w)
+        row.addWidget(self.logCheck)
         f.addRow(row)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(DEBOUNCE_MS)
         self.timer.timeout.connect(model.reduce)
-        for w in (self.xCombo, self.yCombo, self.monCombo):
+        for w in (self.xCombo, self.yCombo):
             w.currentIndexChanged.connect(self.changed)
-        for w in (self.gainCheck, self.photonCheck, self.logCheck):
-            w.toggled.connect(self.changed)
+        self.logCheck.toggled.connect(self.changed)
         model.seriesChanged.connect(self.refill)
         model.settingsChanged.connect(self.sync)
         self.refill()
@@ -456,7 +469,7 @@ class ColumnsBox(QGroupBox):
     def refill(self):
         s = self.first_scan()
         cols = list(s.columns or {}) if s is not None else []
-        for combo in (self.xCombo, self.yCombo, self.monCombo):
+        for combo in (self.xCombo, self.yCombo):
             combo.blockSignals(True)
             combo.clear()
         if s is not None:
@@ -465,18 +478,17 @@ class ColumnsBox(QGroupBox):
         else:
             self.xCombo.addItem('default', '')
             self.yCombo.addItem('default', '')
-        self.monCombo.addItem('none', '')
         for c in cols:
-            for combo in (self.xCombo, self.yCombo, self.monCombo):
+            for combo in (self.xCombo, self.yCombo):
                 combo.addItem(c, c)
-        for combo in (self.xCombo, self.yCombo, self.monCombo):
+        for combo in (self.xCombo, self.yCombo):
             combo.blockSignals(False)
         self.sync()
 
     def sync(self):
         """The controls from the model's settings (another page changed them, or another series is on show)."""
         st = self.model.settings
-        for combo, key in ((self.xCombo, 'x'), (self.yCombo, 'y'), (self.monCombo, 'monitor')):
+        for combo, key in ((self.xCombo, 'x'), (self.yCombo, 'y')):
             combo.blockSignals(True)
             want = st.get(key) or ''
             k = combo.findData(want)
@@ -485,19 +497,10 @@ class ColumnsBox(QGroupBox):
                 k = combo.count() - 1
             combo.setCurrentIndex(k)
             combo.blockSignals(False)
-        for check, key in ((self.gainCheck, 'monitor_gain'), (self.photonCheck, 'per_photon'),
-                           (self.logCheck, 'log')):
-            check.blockSignals(True)
-            check.setChecked(bool(st.get(key)))
-            check.blockSignals(False)
-        self.enable_gain()
-
-    def enable_gain(self):
-        """#921: "/ gain" only for a monitor with a gain (Monc, or Monp where its header records it), "/ photon"
-        only for Monc; greyed otherwise, where they did nothing."""
-        mon = self.monCombo.currentData() or ''
-        self.gainCheck.setEnabled(mon in ('Monc', 'Monp'))
-        self.photonCheck.setEnabled(mon == 'Monc')
+        self.logCheck.blockSignals(True)
+        self.logCheck.setChecked(bool(st.get('log')))
+        self.logCheck.blockSignals(False)
+        self.divideLabel.setText(divide_text(st))
 
     def changed(self, *_a):
         m = self.model
@@ -505,11 +508,7 @@ class ColumnsBox(QGroupBox):
         st = m.settings
         st['x'] = self.xCombo.currentData() or None
         st['y'] = self.yCombo.currentData() or None
-        st['monitor'] = self.monCombo.currentData() or None
-        st['monitor_gain'] = self.gainCheck.isChecked()
-        st['per_photon'] = self.photonCheck.isChecked()
         st['log'] = self.logCheck.isChecked()
-        self.enable_gain()
         m.settingsChanged.emit()
         if m.settings_key() != before and m.scans:
             self.timer.start()
@@ -971,10 +970,14 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
 # ---------------------------------------------------------------- Dynamics & burn
 
-def timeline_job(exp):
-    """The session's timeline (``timeline.build``) and Monc per second (``timeline.column_rate``), in a Worker."""
+def timeline_job(exp, divide=None):
+    """The session's timeline (``timeline.build``, its height fits over the global divisor ``divide``, #921) and
+    Monc per second (``timeline.column_rate``, the monitor's own rate: what the beam did), in a Worker."""
     from lss_core import timeline
-    return timeline.build(exp), timeline.column_rate(exp, 'Monc', 'Seconds')
+    from . import divide as D
+    dv = D.divide_by(divide)
+    return (timeline.build(exp, **({} if dv is None else {'divide_by': dv})),
+            timeline.column_rate(exp, 'Monc', 'Seconds'))
 
 
 class DynamicsPage(QWidget):
@@ -1038,7 +1041,7 @@ class DynamicsPage(QWidget):
             return
         self.running = True
         self.runButton.setEnabled(False)
-        w = Worker(functools.partial(timeline_job, exp))
+        w = Worker(functools.partial(timeline_job, exp, self.model.settings.get('divide')))    # #921
         w.exp = exp                       # what the result is of: checked when it arrives
         w.done.connect(self._timeline_done)
         self._worker = w

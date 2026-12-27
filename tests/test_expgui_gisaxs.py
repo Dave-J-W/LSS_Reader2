@@ -1063,7 +1063,7 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     out = page.result
     assert out is not None and page.error is None and out.scans == list(SAMPLE)
     assert out.kw == dict(direction='H', band=QY_BAND, time='clock', background=tuple(BACKGROUND), raw_counts=False,
-                          distance=None, db_pos=None, pinhole=True)
+                          distance=None, db_pos=None, pinhole=True, divide=None)   # #921: the global normalisation
     want = Experiment(spec).gisaxs_track(list(SAMPLE), 'H', QY_BAND, background=BG_POINTS)   # the model's: the core's
     _same_track(out.track, want)
     top, bottom = page.fig.axes

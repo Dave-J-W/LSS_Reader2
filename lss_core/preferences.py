@@ -194,9 +194,9 @@ OPTIONAL = {
     # the Experiment layout's monitor model, one for every experiment (the owner, 2026-12-23, mockup e2): the kind and
     # the fields it uses (expgui.errors.monitor_value); absent, lss_core.errors.MonitorModel()
     'exp_monitor_model': dict,
-    # the Experiment layout's normalisation, what every experiment divides by (#921, the Monitors tab of #918's
-    # Monitors and detectors; the owner, 2026-12-26: "Remember between sessions"): by, gain, gain_monp, gid_absorbers
-    # (expgui.divide); absent, the default (Monc with its gain, GID maps taking the absorbers out)
+    # the Experiment layout's global normalisation, what every experiment divides by and its absorbers (#921, #918;
+    # the owner, 2026-12-26: "Remember between sessions"): by, gain, gain_monp, absorbers (expgui.divide; the first
+    # build's gid_absorbers is read as absorbers); absent, the default (Monc with its gain, the absorbers out)
     'exp_normalisation': dict,
     # the burn test's scatter against counting (#716; mainwindow.plotBurnScatter): the quantity the Trends tab's lower
     # panel shows, absent until chosen under "Scatter of" (then the intensity, or the burn's first quantity)
