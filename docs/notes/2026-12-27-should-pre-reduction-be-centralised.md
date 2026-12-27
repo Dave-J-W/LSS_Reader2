@@ -148,3 +148,64 @@ be a decision of its own, with its row in OUTPUT_DECISIONS.
 - **Order:** do steps 1–3 before #921's parts 2 and 3, not after.
 - **Lane:** core reduction is main man's lane. This is a proposal for the owner to assign: main man, or the perf
   session if the owner gives it.
+
+## Follow-up: what if the bit-for-bit requirement were dropped? (the owner, 2026-12-27)
+> "What would change about your recommendations if the byte identical requirement were dropped?"
+
+"Byte identical" here is rule 1's "hold numbers to the bit" for a refactor. The legacy export fixtures are held to
+0.18 ppm (rule 3), and rounding-level changes (about 1e-16) are far inside that.
+
+**What dropping it frees (measured in this session, on synthetic frames and the public NX file):**
+1. **One combined scale per record** instead of separate factors. The 42 % of pixels whose last bit moves when
+   gain × 1/T(n) is multiplied first no longer matter.
+2. **One representation for the three kinds of data:** raw counts, their counting variance, and one normalisation
+   number per frame, spectrum or point (M / (gain × 1/T(n) × …)), with the monitor's and the foils' correlated terms
+   beside them. This is pyFAI's signal/normalisation split.
+   - Combining is then Σcounts / Σnormalisation. That is already your rule for the cut's Sum All (F91, "sum the
+     signals, sum the monitor/normalizer, then do the normalization") and GID's merge.
+   - Today the cut gets there by normalising every pixel of each frame (to stay bit for bit with the old GUI's
+     `sumFiles`) and then weighting each frame back by its monitor.
+   - The direct ratio of sums equals today's Sum All to 2.2e-16 (2.4 % of pixels differ in the last bit).
+3. **Factors applied late,** after the region sums. Measured:
+   - per 1M frame, 0.04 ms instead of 16–20 ms;
+   - an NX 100K frame normalises in 1.85 ms against a 27 ms uncached read.
+   - With frames cached (`read_pilatus`'s default), a switch of divisor or absorbers re-normalises every pixel of
+     every frame: about 6 s for 300 1M frames. Re-dividing cached region sums takes milliseconds. This is what would
+     make the norm badge's dropdown quick.
+4. **One frame normalisation in the core.** `normalise.py` no longer has to copy `TwoDDetector.sumFiles` operation by
+   operation, and EXAFS's own spectrum arithmetic folds into the spectrum chain.
+5. **Bigger steps.** Equivalence is checked at a stated tolerance (say 1e-12 relative) on NX and the legacy
+   fixtures, not bit by bit.
+
+**What stays, because it is not about bits:**
+- **Estimators that differ in their mathematics:**
+  - the legacy mean (the old GUI's `sumFiles` averages normalised frames, ÷ count; the cut's `sum_mode='mean'`)
+    against the ratio of sums;
+  - Reflectivity's patch;
+  - GISAXS's raw counts;
+  - EXAFS's witness on Monc.
+  - Changing any of these moves numbers beyond rounding: each is a decision with its OUTPUT_DECISIONS row.
+- **Correlated uncertainties** stay out of per-pixel errors.
+- **The legacy error model's per-pixel I²/M³ monitor term** stays an option: it is a different number, not a
+  rounding.
+- **The old GUI** is bug fixes only (#795), so `TwoDDetector` stays. The core simply stops copying its order of
+  operations.
+- **Recipes** keep remaking: the remake tests compare at 1e-12.
+
+**The recommendation, revised:**
+- **Unchanged:** stage 1 (one settings object) and stage 3 (the chains as data, the generated flow charts and
+  provenance).
+- **Stage 2 grows.** The layer applies the factors itself, in the counts / variance / normalisation form, for every
+  path in the per-record and ratio-of-sums family: the cut, GIXOS, GISAXS, GID, the tracks, the Raw views, the
+  spectra and the curves. Reflectivity's patch, the legacy mean and the legacy error model stay as they are.
+- **New:** each frame's region sums of raw counts are cached, so a change of divisor or absorbers re-divides
+  numbers, not images.
+- **Relax bit-for-bit for this refactor only,** with a stated tolerance (1e-12 relative) recorded once in
+  OUTPUT_DECISIONS. Keep "a changed number is a bug or a decision" as the default elsewhere: a bit comparison is the
+  cheapest guard against an accidental change.
+- **Cost:** tests that pin two code paths bit-equal would take that tolerance where the refactor moves rounding. The
+  suite has 702 `array_equal` lines in 192 files, and the core states a bit-for-bit commitment 66 times in 23 files.
+  Most concern other code (the fits). The tests that compare the core with the old GUI's arithmetic already use
+  1e-12 in places (`test_gioxs_core`).
+- **Effort:** about the same in total, but more of it lands once in the shared layer and less on each path. The
+  speed-up is the new payoff.
