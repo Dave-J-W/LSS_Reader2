@@ -40,7 +40,8 @@ the work it governs. The owner's rulings on private data are in `docs/PRIVACY.md
     (`OUTPUT_DECISIONS`, `COMPARISONS`, `UNCERTAINTY`), its tooltip and manual note. Generated files are brought up
     to date only before a release.
 12. *(Paused.)* 13. *(Paused.)*
-14. **CI's run is the check of record.** Run locally only the tests of what you changed; merge only on green.
+14. **CI's run is the check of record.** Run locally only the tests of what you changed; merge only on green. Dated
+    notes alone run no test, other documentation alone only the tests that read it (`change_tier.py`; owner, 12-27).
 15. **Tasks are GitHub issues:** claim one (`claimed`, your lane label, a comment), report and close on it. A tidbit
     that blocks nothing is a `TO-CONSIDER:` comment; new work gets its own issue.
 16. **No fit ships without real data:** a test on real data of its type, marked `private` if need be.

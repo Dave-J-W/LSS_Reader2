@@ -102,6 +102,18 @@ on private data are in `docs/PRIVACY.md`.
     - Locally, run only the tests for what you changed (`pytest tests/test_<area>.py`); CI runs the rest.
     - Merge only when CI is green on the head you merge. A reviewer reads CI's result and doesn't rerun it. If
       CI fails, fix it and push: the new push gets its own run.
+    - **Documentation needs no full run.** The owner, 2026-12-27: "Relax also the requirement to do tests when
+      documentation is filed in repo, unless that is required to keep naughty agents from making mistakes".
+      - CI reads the pull request's tier from the files it changes (`.github/scripts/change_tier.py`), never from
+        what the pull request says about itself.
+      - **Notes:** dated notes (`docs/notes/YYYY-MM-DD-<topic>.md`) that no code names run no test, since no test
+        reads a note.
+      - **Documentation:** anything else under `docs/`, or a Markdown file at the top or under `.claude/`, runs the
+        tests that read documentation (48 files, about 2.5 min of tests).
+      - **Code:** anything else runs the whole quick suite. That includes the manual (`docs/manual/`): every tooltip
+        reads its Addendum, and a key it lacks raises in tests. It also includes any doubt.
+      - `quick` stays the one check a merge waits on. A push to `main` always runs everything.
+      - Measured in `docs/notes/2026-12-27-docs-only-pull-requests.md`.
     - On the owner's Windows PC, the quick suite has environment failures (display scaling, fonts), so a local
       run there is never the check.
     - The slow and sweep suites run nightly on `main` (`.github/workflows/nightly.yml`). A failure opens or
