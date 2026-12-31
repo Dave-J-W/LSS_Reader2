@@ -3838,3 +3838,15 @@ with the setting before until its series changed.
   `distance_per_monc=True`).
 - The explanation is the Addendum's `exp.gid.distance-options`; the before and after is the ledger row of the same day
   (`docs/OUTPUT_DECISIONS.md`).
+
+## GISAXS raw counts take the Pilatus tab (2026-12-31, #947)
+
+- **GISAXS › raw counts** (the preference "GISAXS: raw counts") are now read with the Pilatus tab's flat field and
+  bad-pixel pass, as every other Pilatus view is (the owner, 2026-12-31: "of course, that's why we are working in a
+  per-data-type paradigm now"). They still divide by nothing and keep the absorbers in, so the norm badge and the
+  absorbers badge leave them as they were.
+- At the tab's defaults nothing changes. With the flat field "as camserver stored" the raw counts are the stored
+  values (on NX scan 6, 7 % of the pixels move, by 0.75 % at the median); a bad-pixel pass replaces hot pixels in raw
+  counts too.
+- The Addendum's `exp.gisaxs.counts` and `exp.norm.pilatus` say so; the before and after is the ledger row of the same
+  day.

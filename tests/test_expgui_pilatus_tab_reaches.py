@@ -68,3 +68,33 @@ def test_the_gid_raw_views_and_the_gisaxs_map_follow_the_tab():
     out = S.gisaxs_job(exp, [6], dict(S.DEFAULTS, divide=STORED))
     assert "pre=PreReduction(flat_field='stored')" in out.map.recipe, out.map.recipe
     assert 'pre=' not in S.gisaxs_job(exp, [6], dict(S.DEFAULTS)).map.recipe
+
+
+def test_the_pilatus_section_alone_is_what_raw_counts_take():
+    full = P(by='Monp', gain=False, absorbers=False, flat_field='stored', bad_pixel_iterations=1, bad_pixel_factor=5,
+             slow_points_out=False)
+    assert full.pilatus_only() == P(flat_field='stored', bad_pixel_iterations=1, bad_pixel_factor=5)
+    assert P(by='time', absorbers=False).pilatus_only() == P() and P().pilatus_only().call_kw('frame') == {}
+
+
+@needs_nx
+def test_gisaxs_raw_counts_follow_the_tab_and_divide_by_nothing():
+    """#947 item 4 (the owner, 2026-12-31: "of course, that's why we are working in a per-data-type paradigm now"):
+    GISAXS's raw counts take the Pilatus tab's flat field and bad-pixel pass, as every Pilatus view does, and nothing
+    of the norm badge or the absorbers badge, which they never divide by. At the tab's defaults they are read as
+    before, bit for bit, and their recipe names no ``pre``; until then the page passed them neither."""
+    from expgui import gisaxs as S
+    exp = Experiment(SPEC)
+    raw = dict(S.DEFAULTS, raw_counts=True)
+    plain = S.gisaxs_job(exp, [6], raw)
+    assert 'pre=' not in plain.map.recipe and 'raw_counts=True' in plain.map.recipe
+    for divide in ({'by': 'Monp'}, {'absorbers': False}, {'by': 'time', 'gain': False}):
+        same = S.gisaxs_job(exp, [6], dict(raw, divide=divide))
+        assert 'pre=' not in same.map.recipe
+        assert np.array_equal(same.map.data, plain.map.data, equal_nan=True)
+    stored = S.gisaxs_job(exp, [6], dict(raw, divide=dict(STORED, by='Monp')))
+    assert "pre=PreReduction(flat_field='stored')" in stored.map.recipe, stored.map.recipe
+    assert not np.array_equal(stored.map.data, plain.map.data, equal_nan=True)
+    again = exp.gisaxs([6], raw_counts=True, pre=P(flat_field='stored'))
+    assert np.array_equal(again.data, stored.map.data, equal_nan=True)
+    assert S.map_kwargs(exp, dict(raw, divide=dict(PASS, absorbers=False)))['pre'] == P(**PASS)

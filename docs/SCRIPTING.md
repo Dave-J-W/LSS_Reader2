@@ -1292,7 +1292,7 @@ monitors summed, normalised once), the geometry from the SPEC header (`distance`
 typed) and `pinhole=True`, as the window's box: the horizontal angle takes the S4-S5 pinhole distance above Det_Th
 1 degree and the sample-detector distance below it, as `cut` does (#682, the owner's choice of 2026-12-20, provisional;
 before, the map took the pinhole distance at every Det_Th). `raw_counts=True` (the window's preference `gisaxs_raw_counts`) gives the
-raw counts, their mean when summed, and refuses a `background` (a background is subtracted per Monc); an empty or None
+raw counts, their mean when summed, read with `pre`'s flat field and bad-pixel pass like every frame (the Experiment layout passes its Pilatus tab, `PreReduction.pilatus_only()`, #947), and refuses a `background` (a background is subtracted per Monc); an empty or None
 background means none. `points` ({scan: [points]}) uses only some frames; `progress=` is an `lss_core.progress.Progress`,
 checked before each frame. The map's `error` per cell is the pixels' sigma regridded linearly, as the window's.
 

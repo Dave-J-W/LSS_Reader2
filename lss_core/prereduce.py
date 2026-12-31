@@ -57,6 +57,7 @@ NEUTRAL = {'absfac': (None,), 'monitor_gain': (True, None), 'per_photon': (False
            'divide_by': (None, 'Monc'), 'absorbers_out': (False, None), 'calibrated_foils': (True, None),
            'bad_pixel_iterations': (0, None), 'bad_pixel_factor': (1, None), 'flat_field': (None,)}
 SLOW_CPS = 2000.0      # Monc counts per second of real time below which a Vortex point is slow (the owner, #531)
+PILATUS_FIELDS = ('flat_field', 'bad_pixel_iterations', 'bad_pixel_factor')    # the Pilatus frames' section
 PHOTONS_NEED_MONC = ('per incident photon needs Monc: Monp, the counting time and nothing have no photon '
                      'calibration')
 
@@ -221,6 +222,13 @@ class PreReduction:
         return (self.calibrated_foils and self.flat_field is None and not self.bad_pixel_iterations
                 and self.dead_time == 'real/live' and self.photons_dark and self.slow_points_out
                 and self.empty_window_one_count)
+
+    def pilatus_only(self):
+        """This object's Pilatus section (``PILATUS_FIELDS``: the flat field and the bad-pixel pass), every other field
+        at its default (#947 item 4): what GISAXS's raw counts take, which divide by nothing and keep the absorbers in
+        while their frames are read as every Pilatus view reads them (the owner, 2026-12-31: "of course, that's why we
+        are working in a per-data-type paradigm now")."""
+        return PreReduction(**{f: getattr(self, f) for f in PILATUS_FIELDS})
 
     def is_default(self):
         return self == PreReduction()

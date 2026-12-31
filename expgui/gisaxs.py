@@ -54,15 +54,21 @@ EV_ANGSTROM = 12.398419843320026      # keV·Å: the photon energy of a waveleng
 
 def map_kwargs(exp, st):
     """The keywords Experiment.gisaxs takes for the settings ``st``: the geometry (typed distance and DBPos, or None
-    for the SPEC header's), the pinhole box, raw counts or per Monc, and the background's frames. Reads the disk (the
-    background's frame list), so it runs in a worker."""
+    for the SPEC header's), the pinhole box, raw counts or per Monc, the background's frames, and the global
+    normalisation (raw counts: its Pilatus section alone). Reads the disk (the background's frame list), so it runs in
+    a worker."""
     db = st.get('db_pos')
     dist = st.get('distance')
     kw = dict(raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
               db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
               background=background_points(exp, st.get('background')), **errors_kw(st))
-    if not kw['raw_counts']:               # #921: the Monitors tab's choice (raw counts divide by nothing at all)
-        kw.update(_divide.pre(st.get('divide')).call_kw('frame'))      # #933: the object where its keywords can't say it
+    p = _divide.pre(st.get('divide'))      # #921: the Monitors tab's choice
+    if kw['raw_counts']:
+        # raw counts divide by nothing at all, but their frames take the Pilatus tab's flat field and bad-pixel pass as
+        # every Pilatus view's do (#947 item 4; the owner, 2026-12-31: "of course, that's why we are working in a
+        # per-data-type paradigm now"); until then they took neither
+        p = p.pilatus_only()
+    kw.update(p.call_kw('frame'))          # #933: the object where its keywords can't say it
     return kw
 
 
