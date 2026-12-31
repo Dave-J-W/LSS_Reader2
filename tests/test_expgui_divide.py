@@ -24,7 +24,8 @@ def test_the_value_and_what_each_page_passes():
     # #918's Pilatus and SDD/Vortex tabs (2026-12-31): the detectors' keys after the monitors' and the absorbers'
     assert D.value_of(None) == D.DEFAULT == {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True,
                                              'flat_field': None, 'bad_pixel_iterations': 0, 'bad_pixel_factor': 1,
-                                             'dead_time': 'real/live'}
+                                             'dead_time': 'real/live', 'photons_dark': True,
+                                             'slow_points_out': True, 'empty_window_one_count': True}   # #936
     assert D.stored(None) is None and D.stored(dict(D.DEFAULT)) is None and D.is_default({'by': 'Monc'})
     assert D.value_of({'gid_absorbers': False})['absorbers'] is False          # the first build's key, read
     with pytest.raises(ValueError, match='by'):

@@ -13,6 +13,7 @@ import pytest
 
 from lss_core import absorbers, divisor, errors, gid
 from lss_core.experiment import Experiment
+from lss_core.prereduce import PreReduction
 
 SPEC = 'sample_data/NX_school/2026sep/20260923'
 needs_nx = pytest.mark.skipif(not os.path.exists(SPEC), reason='NX_school data not present')
@@ -313,9 +314,15 @@ def test_exafs_divides_by_the_global_choice_and_its_checks_keep_monc(tmp_path):
         exafs.exafs(exp, [1], divide_by='Monp', **kw)
     ph = exafs.exafs(exp, [1], window=win, per_photon=True)
     gain = exp.scans[1].parameters['MoncGain']
-    f = np.array([flux.photon_factor(gain, e, None)[0] for e in tx.E])
+    rates = [float(d['Monc']) / float(p['Time'][1]) for _s, _n, d, p in exp.spectra([1])]
+    f = np.array([flux.photon_factor(gain, e, r)[0] for e, r in zip(tx.E, rates)])
     assert np.allclose(ph.rows[:, 3] / a.rows[:, 3], f, rtol=1e-9)        # per point: not one factor for the scan
-    assert f.max() / f.min() > 1.01
+    # #936: Monc's dark rate subtracted at each point's own rate, as Fluorescence and the cuts do (the option, on by
+    # default); off, the factor as before #936
+    f0 = np.array([flux.photon_factor(gain, e, None)[0] for e in tx.E])
+    off = exafs.exafs(exp, [1], window=win, pre=PreReduction(by='photons', photons_dark=False))
+    assert np.allclose(off.rows[:, 3] / a.rows[:, 3], f0, rtol=1e-9)
+    assert f0.max() / f0.min() > 1.01
     assert n.scans == t.scans == a.scans                 # the beam checks and the monitor rule: Monc's, the same points
 
 

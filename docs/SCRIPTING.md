@@ -321,7 +321,10 @@ detector's data over 1/T(n)), `absfac` (a factor per unit or `Foils`; None: each
 energy), `calibrated_foils`; for Pilatus frames `flat_field` ('exact' or 'stored'; None follows
 `images.FLAT_FIELD_EXACT`, which the old GUI sets) and the bad-pixel pass (`bad_pixel_iterations`,
 `bad_pixel_factor`, offered now by GIXOS, GISAXS and the GID view image too); for Vortex spectra
-`dead_time` ('real/live'). `pre.frame_kw()`, `reflectivity_kw()`, `curve_kw()` and `gid_params()` give
+`dead_time` ('real/live'), `slow_points_out` (the points of a Monc below 2000 counts/s left out and said) and
+`empty_window_one_count` (an empty window's error one count's); and with the divisor `photons_dark`
+(per photon, Monc's dark rate subtracted). The last three are EXAFS's treatment, on by default for every
+Vortex reduction (#936); turn one off to get a path's old behaviour back. `pre.frame_kw()`, `reflectivity_kw()`, `curve_kw()` and `gid_params()` give
 each reduction family's old keywords. A recipe made with `pre=` names the old keywords where they say
 all of it, and `pre=PreReduction(...)` where they cannot (a flat field, a bad-pixel pass, the
 calibrated foils off).

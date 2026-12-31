@@ -46,7 +46,8 @@ from lss_core.prereduce import PreReduction
 
 PREF = 'exp_normalisation'
 DEFAULT = {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True,
-           'flat_field': None, 'bad_pixel_iterations': 0, 'bad_pixel_factor': 1, 'dead_time': 'real/live'}
+           'flat_field': None, 'bad_pixel_iterations': 0, 'bad_pixel_factor': 1, 'dead_time': 'real/live',
+           'photons_dark': True, 'slow_points_out': True, 'empty_window_one_count': True}     # the last three: #936
 BYS = ('Monc', 'photons', 'Monp', 'time', 'none')
 LABELS = {'Monc': 'Monc', 'photons': 'Monc Photons (per incident photon)', 'Monp': 'Monp',
           'time': 'Count time (per second)', 'none': 'Nothing'}
@@ -60,7 +61,9 @@ DEAD_TIMES = prereduce.DEAD_TIMES
 DEAD_TIME_LABELS = {'real/live': 'Real/live'}
 # each detector's own keys: an experiment whose data are not that detector's takes them at their defaults
 # (``for_experiment``), so that a change on one detector's tab reduces only its experiments again
-DETECTOR_KEYS = {'pilatus': ('flat_field', 'bad_pixel_iterations', 'bad_pixel_factor'), 'vortex': ('dead_time',)}
+DETECTOR_KEYS = {'pilatus': ('flat_field', 'bad_pixel_iterations', 'bad_pixel_factor'),
+                 'vortex': ('dead_time', 'slow_points_out', 'empty_window_one_count')}
+NORM_KEYS = ('absfac', 'monitor_gain', 'per_photon', 'divide_by', 'absorbers_out')   # the old keywords pre replaces
 DETECTOR_OF = {'reflectivity': 'pilatus', 'gid': 'pilatus', 'gixos': 'pilatus', 'gisaxs': 'pilatus',
                'fluorescence': 'vortex', 'alignment': None}     # Alignment's curves: SPEC columns, neither
 PILATUS_PAGES = tuple(e for e, d in DETECTOR_OF.items() if d == 'pilatus')
@@ -92,7 +95,7 @@ def value_of(value):
             out[k] = v
     if out['by'] not in BYS:
         raise ValueError('by: one of %s, not %r' % (', '.join(BYS), out['by']))
-    for k in ('gain', 'gain_monp', 'absorbers'):
+    for k in ('gain', 'gain_monp', 'absorbers', 'photons_dark', 'slow_points_out', 'empty_window_one_count'):
         out[k] = bool(out[k])
     ff = out['flat_field']
     if not (ff is None or (isinstance(ff, str) and ff in FLAT_FIELDS)):
@@ -170,14 +173,40 @@ def pilatus_words(value):
     return out
 
 
+def vortex_words(value):
+    """The SDD/Vortex tab's settings away from their defaults (#936), a few words each ([] at the defaults): 'slow
+    points kept', 'empty windows without error'. The dead time has one model only, so it is never named."""
+    v = value_of(value)
+    out = []
+    if not v['slow_points_out']:
+        out.append('slow points kept')
+    if not v['empty_window_one_count']:
+        out.append('empty windows without error')
+    return out
+
+
 def detector_words(value):
     """The detectors' settings away from their defaults, as a clause ('' at the defaults): 'Pilatus: flat field as
-    stored, bad-pixel pass ×2 at factor 3'. The Vortex dead time has one model only, so it is never named."""
+    stored, bad-pixel pass ×2 at factor 3', 'Vortex: slow points kept' (#936), '; '-joined."""
     v = value_of(value)
     words = pilatus_words(v)
     if v['bad_pixel_iterations']:
         words[-1] = '%s at factor %d' % (words[-1], v['bad_pixel_factor'])
-    return ('Pilatus: %s' % ', '.join(words)) if words else ''
+    parts = ['Pilatus: %s' % ', '.join(words)] if words else []
+    if vortex_words(v):
+        parts.append('Vortex: %s' % ', '.join(vortex_words(v)))
+    return '; '.join(parts)
+
+
+def apply(kw, value, kind='frame'):
+    """``kw`` (a reduction's keywords, a dict) with the global normalisation ``value`` (#933, #936): the object's old
+    keywords where they say all of it (``PreReduction.call_kw``), so that a recipe reads as before, else the object
+    itself, ``pre=``, with the old normalisation keywords (``NORM_KEYS``) taken out of ``kw`` (a page's own, kept from
+    before the global choice, would clash with it). Returns a new dict."""
+    extra = pre(value).call_kw(kind)
+    out = {k: v for k, v in kw.items() if not ('pre' in extra and k in NORM_KEYS)}
+    out.update(extra)
+    return out
 
 
 def divide_by(value):
@@ -212,7 +241,12 @@ def badge_text(value, exp=None, gain_known=True):
         text = divisor.describe(by, False)
     else:
         text = divisor.describe(by, monitor_gain(v), v['by'] == 'photons', gain_known if by == 'Monp' else True)
-    return ' · '.join([text] + (pilatus_words(v) if exp in PILATUS_PAGES else []))
+    more = pilatus_words(v) if exp in PILATUS_PAGES else []
+    if exp == 'fluorescence':                       # #936: the SDD/Vortex tab's, on the page of Vortex spectra
+        more = ['Vortex: %s' % ', '.join(vortex_words(v))] if vortex_words(v) else []
+    if v['by'] == 'photons' and not v['photons_dark'] and exp != 'reflectivity':
+        more = ['no dark rate'] + more
+    return ' · '.join([text] + more)
 
 
 def divide_default(value):
@@ -223,9 +257,10 @@ def divide_default(value):
 
 def page_default(value, exp):
     """Whether page ``exp``'s norm badge shows its default: Reflectivity's divisor alone (its patch takes a gain out),
-    any other page's divisor and gain; on a page of Pilatus frames, the Pilatus tab's settings too."""
+    any other page's divisor and gain; on a page of Pilatus frames, the Pilatus tab's settings too, and on
+    Fluorescence's the SDD/Vortex tab's (#936)."""
     v = value_of(value)
-    own = exp not in PILATUS_PAGES or not pilatus_words(v)
+    own = (exp not in PILATUS_PAGES or not pilatus_words(v)) and (exp != 'fluorescence' or not vortex_words(v))
     if exp == 'reflectivity':
         return divide_by(v) is None and own
     return divide_default(v) and own

@@ -62,6 +62,8 @@ def _click_frame(w, qapp, row, modifier=None):
     QTest.mouseClick(il.viewport(), Qt.LeftButton, modifier or Qt.NoModifier, il.visualItemRect(il.item(row)).center())
     _settle(qapp)
     w.flushPendingSelection()
+    if modifier:                # let go, as a user does: Qt keeps a QTest click's modifier until a key is released,
+        QTest.keyRelease(il.viewport(), Qt.Key_Control)    # and the next test in the process saw Ctrl held
 
 
 def _ref_patch(w, qapp):
@@ -126,6 +128,7 @@ def test_a_ctrl_click_still_takes_one_scan_out_of_the_series(shown, qapp):
     _click_scan(w, qapp, 1)
     QTest.mouseClick(lw.viewport(), Qt.LeftButton, Qt.ControlModifier, lw.visualItemRect(lw.item(w.scanRow(2))).center())
     _settle(qapp)
+    QTest.keyRelease(lw.viewport(), Qt.Key_Control)                # Ctrl let go (see _click_frame)
     assert sorted(w.selectedScanNums) == [1]                       # scans removed stay removed
 
 

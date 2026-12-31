@@ -46,6 +46,7 @@ DEAD_TIMES = ('real/live',)
 NEUTRAL = {'absfac': (None,), 'monitor_gain': (True, None), 'per_photon': (False, None),
            'divide_by': (None, 'Monc'), 'absorbers_out': (False, None), 'calibrated_foils': (True, None),
            'bad_pixel_iterations': (0, None), 'bad_pixel_factor': (1, None), 'flat_field': (None,)}
+SLOW_CPS = 2000.0      # Monc counts per second of real time below which a Vortex point is slow (the owner, #531)
 PHOTONS_NEED_MONC = ('per incident photon needs Monc: Monp, the counting time and nothing have no photon '
                      'calibration')
 
@@ -67,6 +68,10 @@ class PreReduction:
     bad_pixel_iterations: int = 0
     bad_pixel_factor: float = 1
     dead_time: str = 'real/live'
+    # #936 (the owner, 2026-12-31: decisions become options, in the data type's tab or with their experiment)
+    photons_dark: bool = True           # per incident photon: Monc's dark rate subtracted (the Monitors tab)
+    slow_points_out: bool = True        # Vortex: points whose Monc counted below SLOW_CPS left out, said
+    empty_window_one_count: bool = True     # Vortex: an empty window's counting error is one count
 
     def __post_init__(self):
         if self.by not in BYS:
@@ -199,9 +204,11 @@ class PreReduction:
 
     def keywords_say_all(self):
         """True where the old keywords say all of it: the calibrated foils, the flat field as the global has it, no
-        bad-pixel pass and real/live (what a recipe written with the keywords alone remakes)."""
+        bad-pixel pass, real/live and the #936 options at their defaults (what a recipe written with the keywords alone
+        remakes)."""
         return (self.calibrated_foils and self.flat_field is None and not self.bad_pixel_iterations
-                and self.dead_time == 'real/live')
+                and self.dead_time == 'real/live' and self.photons_dark and self.slow_points_out
+                and self.empty_window_one_count)
 
     def is_default(self):
         return self == PreReduction()
@@ -234,6 +241,12 @@ class PreReduction:
             parts.append('Pilatus flat field %s' % self.flat_field)
         if self.bad_pixel_iterations:
             parts.append('bad-pixel pass %d x %r' % (self.bad_pixel_iterations, self.bad_pixel_factor))
+        if self.per_photon and not self.photons_dark:
+            parts.append("per photon without Monc's dark rate subtracted")
+        if not self.slow_points_out:
+            parts.append('Vortex points of a slow Monc kept')
+        if not self.empty_window_one_count:
+            parts.append('an empty window with error 0')
         return '; '.join(parts) + '.'
 
     @classmethod

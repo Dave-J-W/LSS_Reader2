@@ -3761,3 +3761,10 @@ data type"), read from that section of `lss_core.prereduce.PreReduction`; the va
   whose data it touches (`divide.for_experiment`). Restore defaults covers both tabs.
 - **Script:** `pre=PreReduction(flat_field='stored', bad_pixel_iterations=1, bad_pixel_factor=10)` on any reduction
   (SCRIPTING, "One normalisation for every reduction"); a layout recipe names it the same way.
+
+- **Monitors and detectors: per photon's dark rate, the Vortex slow points and empty window (2026-12-31, #936).** The
+  Monitors tab's "Subtract Monc's dark rate (50 counts/s)" (live with Monc Photons only) and the SDD/Vortex tab's
+  "Leave out the points whose Monc counted below 2000 counts/s" and "Give a window with no count one count's error",
+  all ticked by default: EXAFS's treatment for every Vortex reduction, each an option (the owner, 2026-12-31: "make
+  them options that can be toggled on and off"). Away from their defaults the norm badge of the Fluorescence page
+  names them ("· Vortex: slow points kept"), Messages says the choice, and recipes write `pre=PreReduction(...)`.

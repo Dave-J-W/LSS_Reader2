@@ -104,7 +104,7 @@ CHAINS = {
         Step('Monitor error model', 'lss_core.divisor:error_model', ('by',),
              "the error model as the divisor needs it: the monitor's own term for Monc and Monp (0.04 % in the "
              "budget model, the default), none for the counting time and nothing; the legacy model refuses those two"),
-        Step('Gain', 'lss_core.experiment:Experiment._scan_gain', ('by', 'gain', 'gain_monp'),
+        Step('Gain', 'lss_core.experiment:Experiment._scan_gain', ('by', 'gain', 'gain_monp', 'photons_dark'),
              "the scan's gain factor: S_ref/S of Monc (#M Monc Gain) or of Monp (where its header records it), or "
              "Monc's counts per incident photon at the scan's energy ('photons': the gain included, the dark rate "
              "subtracted at the scan's median rate); 1 for the counting time and nothing, and where the gain is not "
@@ -148,9 +148,10 @@ CHAINS = {
              "A(n) at the scan's #A and energy (#W), as for the frames (fitcore.fluorescence.absorber_factor): one "
              "factor per scan",
              "The one lookup (#934), through Experiment._frame_absfac; EXAFS takes it at each point's energy."),
-        Step('Gain', 'lss_core.experiment:monitor_factor', ('by', 'gain', 'gain_monp'),
+        Step('Gain', 'lss_core.experiment:monitor_factor', ('by', 'gain', 'gain_monp', 'photons_dark'),
              "S_ref/S of Monc, or per incident photon at the scan's energy with the dark rate subtracted at the "
-             "spectrum's own Monc over real time; Monp's S_ref/S where its header records it (divisor.gain)",
+             "spectrum's own Monc over real time (photons_dark, #936); Monp's S_ref/S where its header records it "
+             "(divisor.gain)",
              "Scans whose gain is not known get no factor and are listed in the result's unknown_gain."),
         Step('Real/live', 'lss_core.fitcore.fluorescence:real_live', ('dead_time',),
              "each spectrum's dead-time factor, its real over its live time (#@CTIME)",
@@ -160,9 +161,15 @@ CHAINS = {
              "per channel: counts / divisor × real/live × A(n) × gain; σ √N / M × real/live with the monitor's term "
              "(budget model), or Poisson on both (legacy)",
              "Without a divisor (monitor None) the spectrum stays raw counts."),
-        Step('Window sum', 'lss_core.fitcore.fluorescence:window_sum', (),
+        Step('Window sum', 'lss_core.fitcore.fluorescence:window_sum', ('empty_window_one_count',),
              "Σ over the window (keV, clipped to the spectrum) and its error, the monitor's term taken off each "
-             "channel and put on the sum (budget model)"),
+             "channel and put on the sum (budget model); a window with no count gets one count's error "
+             "(empty_window_one_count, #936, as EXAFS's)"),
+        Step('Slow points out', 'lss_core.experiment:Experiment._slow_out', ('slow_points_out',),
+             "the points whose Monc counted below 2000 counts/s of real time (a beam off or slow) left out and said "
+             "(slow_points_out, #936, as EXAFS does)",
+             "The monitor rule at level 1 or more leaves them out itself; EXAFS takes the option as its "
+             "min_monitor_cps."),
     ),
     'columns': (
         Step('Read the SPEC file', 'spec_routines:specread', (),
@@ -174,7 +181,7 @@ CHAINS = {
              "σ Poisson on both, √y / M over the counting time, which carries no error of its own",
              "PreReduction.curve_kw names the column for Alignment's curves; the timeline's height fits divide by "
              "divisor.scan_values."),
-        Step('Gain', 'lss_core.experiment:monitor_factor', ('by', 'gain', 'gain_monp'),
+        Step('Gain', 'lss_core.experiment:monitor_factor', ('by', 'gain', 'gain_monp', 'photons_dark'),
              "S_ref/S of Monc, or per incident photon at the scan's energy with the dark rate subtracted at the "
              "scan's median rate; Monp's S_ref/S where its header records it (divisor.gain)"),
         Step('Columns the absorbers reach', 'lss_core.experiment:_monitor_like', (),

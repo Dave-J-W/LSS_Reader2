@@ -1298,6 +1298,8 @@ def fluorescence_recipe(scans, kwargs, lines_fit=None, combined=False):
                                channels=list(kwargs['channels']) if kwargs.get('channels') else None, every=True,
                                monitor_doubt=kwargs.get('monitor_doubt'),
                                elements=recipe_elements(lines_fit, combined), divide_by=kwargs.get('divide_by'))
+    if kwargs.get('pre') is not None:           # #933, #936: the object, where the keywords above cannot say it all
+        kw.append('pre=%r' % (kwargs['pre'],))
     head = 'from lss_core import absorbers\n' if isinstance(kwargs.get('absfac'), absorbers.Foils) else ''
     head += 'from lss_core.fitcore import peaks\n' if lines_fit else ''
     text = '%sflu = exp.fluorescence(%r, %s)\n' % (head, sorted(int(n) for n in scans), ', '.join(kw))

@@ -115,6 +115,7 @@ def test_f1_opens_the_entry_of_the_control_or_its_parent(qapp, book, recorder, m
     QTest.keyClick(plain, Qt.Key_F1)                                   # no key anywhere: the top
     QTest.keyClick(b, Qt.Key_F2)                                       # other keys pass through
     QTest.keyClick(b, Qt.Key_F1, Qt.ShiftModifier)
+    QTest.keyRelease(b, Qt.Key_Shift)     # let go: Qt keeps a QTest event's modifier for the tests after this one
     assert opened == ['t.one', 't.two', 't.two', None]
     assert addendumf1.key_for(None) is None
     assert recorder.exceptions == []
