@@ -94,11 +94,15 @@ def test_the_map_cut_fits_and_rod_equal_the_core(qapp, recorder, tmp_path):
     m = _model(qapp, spec, str(tmp_path / 'out'), scans)
     r = m.result
     # #921 (the owner, 2026-12-26: "gid tick on by default"): the layout's maps take the absorbers out with the
-    # Monitors tab's gain, so the core is called with the same; the remakes below check that the recipe names them
+    # Monitors tab's gain, so the core is called with the same; the remakes below check that the recipe names them.
+    # #937 (the owner, 2026-12-31: "turn on by default"): the page calibrates with both distance options on, which
+    # GIDParams leaves off, so the core is called with them and the map's recipe names them
     res = Experiment(spec).gid(scans, params=dict(response='beam', distance='calibrate', normalise='absorbers',
-                                                  gain=True), axes='Q')
+                                                  gain=True, distance_peak_per_monitor=True, distance_per_monc=True),
+                               axes='Q')
     for k in ('x', 'y', 'data', 'err'):
         assert np.array_equal(getattr(r.gid, k), getattr(res, k), equal_nan=True)
+    assert 'distance_peak_per_monitor=True' in r.map_recipe and 'distance_per_monc=True' in r.map_recipe
     band = gidpeaks.band_of(np.asarray(res.products('Q')['y'], float)[:, 0])
     assert r.band == band and r.band_default
     assert np.array_equal(r.cut, res.cut('Q H', band), equal_nan=True)

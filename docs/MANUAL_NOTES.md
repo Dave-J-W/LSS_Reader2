@@ -3781,7 +3781,8 @@ with the setting before until its series changed.
   page read its frames but kept the image read with the setting before).
 
 - **GID › Reduce & fit: Peak per monitor alone, Calibrate per Monc (2026-12-31, #937).** Two ticks under Distance,
-  live with Distance calibrate, both off by default: the calibration finds its peak per monitor alone (the absorbers,
+  live with Distance calibrate, off by default until the owner turned them on the same day ("GID's distance options
+  on by default", below): the calibration finds its peak per monitor alone (the absorbers,
   the gain and per photon left out), and the distance is calibrated per Monc whatever is divided by. Each lets a
   change of the badges reuse the calibrated distance (about 15 of a switch's 17 s on NX 11).
 - **Reflectivity › Raw data: the count chart names what its rows divide by (2026-12-31, #947).** "counts / Monp",
@@ -3815,3 +3816,25 @@ with the setting before until its series changed.
 - **GID, GIXOS and GISAXS › Raw data follow the PILATUS3 preference (2026-12-31, #947).** With the Pilatus tab's flat
   field at its default, a change of the old GUI's "PILATUS3: as camserver stored" preference reads the frame on show
   again, as the Reflectivity Raw page already did.
+
+## GID's distance options on by default (2026-12-31, #937)
+
+- **Where:** Experiment layout › GID › Reduce & fit, the Map box, two ticks under Distance: **Peak per monitor alone**
+  and **Calibrate per Monc**. They are live with Distance calibrate and greyed with the header's distance.
+- **On by default** (the owner, 2026-12-31: "turn on by default"). Each is a tick of its own; unticked, each is the
+  calibration as it was before.
+- **Peak per monitor alone:** the calibration looks for its strongest peak on the frames divided by their monitor only,
+  without their scale (the absorbers' factor, the gain, per photon). A change of the absorbers badge, the gain or per
+  photon then keeps the calibrated distance. The distance can move only where one Qz level mixes absorber settings or
+  gains; on NX it does not move.
+- **Calibrate per Monc:** the distance is calibrated on each frame's Monc count whatever the norm badge divides by (the
+  distance is geometry); the map itself still divides by the badge's choice. A change of the divisor then keeps the
+  distance. With Monp or the counting time chosen the distance is Monc's: on NX 11 it moves by 3.4e-4 and 6.0e-4 mm
+  (its error is 1.24 mm), and the map's bins move with it by at most 0.89σ. With Monc, the default, nothing moves.
+- **Why:** the calibration is most of what a change of either badge costs on a GID map, about 15 of a switch's 17 s on
+  NX 11. With both on, the switch makes only the map again, in about 2 s.
+- **Scripts and recipes:** `exp.gid` leaves both off, so a script, or a recipe saved before, makes the same map as it
+  did. The page's recipes name the options while they are on (`distance_peak_per_monitor=True`,
+  `distance_per_monc=True`).
+- The explanation is the Addendum's `exp.gid.distance-options`; the before and after is the ledger row of the same day
+  (`docs/OUTPUT_DECISIONS.md`).
