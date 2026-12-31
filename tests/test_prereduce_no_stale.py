@@ -345,11 +345,10 @@ def test_the_run_resolution_keeps_each_setting_s_edges_apart(after):
 
 
 @needs_nx
-@pytest.mark.xfail(strict=True, reason="qres_run's edges are keyed on the reduction's keywords, in which flat_field "
-                                       "None stands for images.FLAT_FIELD_EXACT, the old GUI's preference: after it "
-                                       "changes, the edges fitted with the other reading are given (NX's sigma_Q of "
-                                       "scan 6 then 3.0e-8 for a fresh 9.8e-8)")
 def test_the_run_resolution_follows_the_old_gui_s_reading(monkeypatch):
+    """The edges are keyed on the reading the reduction's keywords stand for (``qres_run._reading``): their flat field
+    of None follows ``images.FLAT_FIELD_EXACT``, the old GUI's preference, so after it changes the edges are fitted
+    again (until #937 the edges read the other way were given: scan 6's sigma_Q 3.0e-8 for a fresh 9.8e-8)."""
     exp = Experiment(SPEC)
     exact = _run(exp, P())
     monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', False)
