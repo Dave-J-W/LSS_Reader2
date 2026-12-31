@@ -192,12 +192,14 @@ class PreReduction:
     def call_kw(self, kind='frame'):
         """The keywords a page passes to a reduction of ``kind`` (#933): its old keywords where they say all of this
         object (``keywords_say_all``), so that its recipe reads as before, else ``{'pre': self}``. ``kind``:
-        'frame' (``frame_kw``), 'divisor' (``divisor_kw``), 'reflectivity' (``reflectivity_kw``) or 'burn' (the
-        divisor's keywords and ``absorbers_out``, as the Reflectivity page's burn takes them)."""
+        'frame' (``frame_kw``), 'divisor' (``divisor_kw``), 'reflectivity' (``reflectivity_kw``) or 'burn'
+        (``Experiment.burn``'s: the frame keywords for its GID geometry and ``absorbers_out`` for its reflectivity
+        geometry, so that both follow the absorbers switch; the frame keywords' ``absfac`` until 2026-12-31 left the
+        reflectivity geometry's absorbers in, and the divisor's alone left the GID geometry's out)."""
         if not self.keywords_say_all():
             return {'pre': self}
         if kind == 'burn':
-            return dict(self.divisor_kw(), **({'absorbers_out': True} if self.absorbers else {}))
+            return dict(self.frame_kw(), **({'absorbers_out': True} if self.absorbers else {}))
         return {'frame': self.frame_kw, 'divisor': self.divisor_kw, 'reflectivity': self.reflectivity_kw}[kind]()
 
     def keywords_say_all(self):
