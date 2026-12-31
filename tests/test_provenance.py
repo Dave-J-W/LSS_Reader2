@@ -176,17 +176,22 @@ def test_curves_gisaxs_and_gioxs_carry_theirs(nx):
 
 def test_gids_rows_are_what_its_frame_scale_multiplies():
     """GID's maps divide each frame by its monitor and multiply it by ``frame_scale``: the rows hold its parts
-    (``gid.frame_parts``), and the map's PreReduction is its own normalisation (a script's default map is per
+    (``gid.frame_parts``), per photon with Monc's dark rate subtracted at the scan's rate or not, as the map's
+    ``photons_dark`` says; and the map's PreReduction is its own normalisation (a script's default map is per
     monitor as collected, the absorbers in, whatever the background's keywords say)."""
     frames = [types.SimpleNamespace(gain=g, wavelength=12.398419843320026 / 10.0, absorber=n, scan=1, point=k,
-                                    params={'MoncGain': 5e-6}, monitor=1e5 + k)
+                                    params={'MoncGain': 5e-6}, monitor=1e5 + k, rate=400.0)
               for k, (g, n) in enumerate([(1.0, 0), (2.5, 3), (1.0, 5)])]
-    for norm in gid.NORMALISE:
-        gp = gid.GIDParams(normalise=norm, gain=norm != 'photons')
+    for norm, dark in [(m, True) for m in gid.NORMALISE] + [('photons', False)]:
+        gp = gid.GIDParams(normalise=norm, gain=norm != 'photons', photons_dark=dark)
         prov = gid.provenance(frames, gp, gid.pre_of(gp, P()))
-        _close([r.scale for r in prov.rows], [gid.frame_scale(f, norm)[0] for f in frames])
+        _close([r.scale for r in prov.rows], [gid.frame_scale(f, norm, dark=dark)[0] for f in frames])
         assert [r.point for r in prov.rows] == [0, 1, 2]
         assert prov.pre.absorbers == (norm != 'monitor') and prov.pre.per_photon == (norm == 'photons')
+        assert prov.pre.photons_dark == dark
+    off = gid.provenance(frames, gid.GIDParams(normalise='photons', photons_dark=False), P(by='photons'))
+    on = gid.provenance(frames, gid.GIDParams(normalise='photons'), P(by='photons'))
+    assert all(a.photons > b.photons for a, b in zip(on.rows, off.rows))      # 1 / (1 - D/r): the dark taken out
     assert gid.pre_of(gid.GIDParams(), P()) == P(gain=False, gain_monp=False, absorbers=False)
 
 
