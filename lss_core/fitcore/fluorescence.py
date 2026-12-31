@@ -49,6 +49,12 @@ def first_channel(par):
         return 1
 
 
+def real_live(par):
+    """A spectrum's dead-time factor, its real over its live time (``par['Time']``: preset, real, live; #@CTIME), the
+    one copy every Vortex reduction takes (#934; the Xspress3 corrects its own dead time before this)."""
+    return par['Time'][1] / par['Time'][2]
+
+
 def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, absorber=1.0, gain=1.0):
     """(N, 3) energy, normalised counts, error, as ``updateMcaPlotData``.
     ``errors``: error model (``errors.as_model``; None: the default, the
@@ -70,7 +76,7 @@ def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, abs
     if monitor_value is None:
         return np.vstack((x, y, np.sqrt(y))).transpose()
     n = monitor_value
-    tc = par['Time'][1] / par['Time'][2]          # real / live time
+    tc = real_live(par)                           # real / live time (#934: one copy)
     model = as_model(errors)
     if model.budget:
         u = model.monitor.relative(n)

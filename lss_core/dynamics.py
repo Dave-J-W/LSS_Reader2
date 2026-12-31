@@ -492,7 +492,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
             if isinstance(rows, str):
                 if rows != 'mean':
                     raise ValueError("rows: 'mean', None or (first, last), not %r" % (rows,))
-                found = burnmod.signal_rows(exp.mean_frame(recs))
+                found = burnmod.signal_rows(exp.mean_frame(recs, pre=pre))      # #934: its flat field
                 if found is None:
                     res.notes.append('GID rows: all (no peak stands out in the mean frame of the run)')
                 else:
@@ -568,7 +568,8 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
                         'Seconds': [float(p.get('Time', [0, 0])[1]) for _, _, p in items],
                         'L': [float(p.get('Q', [0, 0, 0])[2]) for _, _, p in items]}
                 try:
-                    d = dosemod.scan_dose(cols, params, unit=dose, beam_mm=beam_mm, scan=n)
+                    d = dosemod.scan_dose(cols, params, unit=dose, beam_mm=beam_mm, scan=n,
+                                          calibrated_foils=True if pre is None else pre.calibrated_foils)   # #934
                     mca_dose.append((d.per_point, d.to_middle, d.unit))
                     if src is not None:
                         res.notes.append('scan %d: dose with the wavelength, gain and motors of GID scan %d'

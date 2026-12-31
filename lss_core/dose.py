@@ -129,27 +129,26 @@ def scaled_unit(unit, scale):
     return unit if scale == 1 else '%.0e %s' % (scale, unit)
 
 
-def absorber_factor(params, absfac=None):
+def absorber_factor(params, absfac=None, calibrated_foils=True):
     """(A, note): the factor the scan's absorber setting attenuates the beam
     by. ``absfac``: a factor per unit or an ``absorbers.Foils``; None: the
-    calibrated foils at the scan's energy where they apply, else the factor
-    per unit of 50 µm Al at the energy (``absorbers.factor_at``), as the
-    window's defaults. DoseError when neither is known and an absorber is in."""
+    calibrated foils at the scan's energy where they apply and ``calibrated_foils``
+    (the preference, #934: as every other absorber factor follows it), else the
+    factor per unit of 50 µm Al at the energy (``absorbers.factor_at``), as the
+    window's defaults; the one lookup, ``absorbers.model_for``. DoseError when
+    neither is known and an absorber is in."""
     n = params.get('Absorber')
     n = 0 if n is None else int(n)
     if n == 0:
         return 1.0, 'no absorber'
+    e = None
     if absfac is None:
         wl = params.get('Wavelength')
         e = absorbers.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
-        foils = absorbers.calibrated(e)
-        if foils is not None:
-            return float(absorbers.attenuation(foils, n)), 'absorber %d: calibrated foils at %.2f keV' % (n, foils.energy_kev)
-        f, how = absorbers.factor_at(e)
-        if f is None:
-            raise DoseError('absorber %d: its factor is not known (%s)' % (n, how))
-        return float(absorbers.attenuation(f, n)), 'absorber %d: %s' % (n, how)
-    return float(absorbers.attenuation(absfac, n)), 'absorber %d: factor %s given' % (n, absfac)
+    model, how = absorbers.model_for(e, n, absfac, calibrated_foils)
+    if model is None:
+        raise DoseError('absorber %d: its factor is not known (%s)' % (n, how))
+    return float(absorbers.attenuation(model, n)), 'absorber %d: %s' % (n, how)
 
 
 SHUTTERS = ('closed', 'open')
@@ -487,7 +486,7 @@ def dose_map(per_point, sin_alpha, width_mm, height_mm, extent=EXTENT_SHARE, top
 
 
 def scan_dose(columns, params, points=None, unit='photons', beam_mm=None, absfac=None, monitor='Monc', scan=0,
-              shutter='closed', point_times=None):
+              shutter='closed', point_times=None, calibrated_foils=True):
     """Dose of the points ``points`` (all when None) of one scan, from its
     data ``columns`` and header ``params`` (module docstring). ``unit``:
     'photons' (falls back to 'monitor', with the reason in the notes, when
@@ -510,7 +509,7 @@ def scan_dose(columns, params, points=None, unit='photons', beam_mm=None, absfac
     m = mon[idx]
     sec = columns.get('Seconds')
     sec = None if sec is None else np.asarray(sec, float)[idx]
-    A, how = absorber_factor(params, absfac)
+    A, how = absorber_factor(params, absfac, calibrated_foils)
     notes = [how]
     S = params.get('MoncGain')
     wl = params.get('Wavelength')

@@ -111,12 +111,14 @@ CHAINS = {
              "known",
              "experiment.monitor_factor for Monc, divisor.gain for the others (lss_core.monitor.gain_factor, "
              "lss_core.flux.photon_factor)."),
-        Step('Absorber factor', 'lss_core.experiment:Experiment._frame_absfac',
+        Step('Absorber factor', 'lss_core.absorbers:model_for',
              ('absorbers', 'absfac', 'calibrated_foils'),
              "the factor per setting, A(n) = 1/T(n): the one given (absfac), 1.0 with the absorbers kept in, else "
              "the scan's own model at its energy (#W): the calibrated foils at every Al energy where they are "
-             "preferred, else 50 µm Al per unit (Experiment.absorber_model, absorbers.for_energy)",
-             "A ValueError for absorbers in at an energy whose factor is not known."),
+             "preferred, else 50 µm Al per unit",
+             "The one lookup every reduction and the dose take (#934), through Experiment._frame_absfac and "
+             "absorber_model; prereduce.frame_factors gathers it with the gain and the divisor. A ValueError for "
+             "absorbers in at an energy whose factor is not known."),
         Step('Normalise the frame', 'lss_core.normalise:normalise_frame', (),
              "R = I × A(n) × gain / M per pixel; σ_R its counting part, σ_I × A(n) × gain / M, in the budget "
              "model, and with the monitor's Poisson term I²/M³ in the legacy one",
@@ -141,20 +143,23 @@ CHAINS = {
              "reduction's None means Monc."),
         Step('Monitor error model', 'lss_core.divisor:error_model', ('by',),
              "as for the frames: the monitor's own term for Monc and Monp, none for the real time and nothing"),
-        Step('Absorber factor', 'lss_core.experiment:Experiment._frame_absfac',
+        Step('Absorber factor', 'lss_core.absorbers:model_for',
              ('absorbers', 'absfac', 'calibrated_foils'),
              "A(n) at the scan's #A and energy (#W), as for the frames (fitcore.fluorescence.absorber_factor): one "
-             "factor per scan"),
+             "factor per scan",
+             "The one lookup (#934), through Experiment._frame_absfac; EXAFS takes it at each point's energy."),
         Step('Gain', 'lss_core.experiment:monitor_factor', ('by', 'gain', 'gain_monp'),
              "S_ref/S of Monc, or per incident photon at the scan's energy with the dark rate subtracted at the "
              "spectrum's own Monc over real time; Monp's S_ref/S where its header records it (divisor.gain)",
              "Scans whose gain is not known get no factor and are listed in the result's unknown_gain."),
-        Step('Real/live and normalise', 'lss_core.fitcore.fluorescence:normalise_spectrum', ('dead_time',),
+        Step('Real/live', 'lss_core.fitcore.fluorescence:real_live', ('dead_time',),
+             "each spectrum's dead-time factor, its real over its live time (#@CTIME)",
+             "The one copy (#934) Fluorescence and EXAFS take. dead_time has one value, 'real/live'; the code does "
+             "not consult the setting yet (the dead-time models of #612 would)."),
+        Step('Normalise', 'lss_core.fitcore.fluorescence:normalise_spectrum', (),
              "per channel: counts / divisor × real/live × A(n) × gain; σ √N / M × real/live with the monitor's term "
              "(budget model), or Poisson on both (legacy)",
-             "dead_time has one value, 'real/live', which this applies to every spectrum it divides; the code does "
-             "not consult the setting yet (the dead-time models of #612 would). Without a divisor (monitor None) the "
-             "spectrum stays raw counts."),
+             "Without a divisor (monitor None) the spectrum stays raw counts."),
         Step('Window sum', 'lss_core.fitcore.fluorescence:window_sum', (),
              "Σ over the window (keV, clipped to the spectrum) and its error, the monitor's term taken off each "
              "channel and put on the sum (budget model)"),
@@ -200,12 +205,12 @@ EXPERIMENTS = {
              "R normalised to 1 below Qc (and by a typed norm_factor), Qoff, R/R_F"),
     ), "The gain and per photon do not apply: the patch takes each scan's level out."),
     'GID': Reduction(('pilatus',), 'Gain', (
-        Step('Frame scale', 'lss_core.gid:frame_scale', ('by', 'absorbers', 'absfac'),
+        Step('Frame scale', 'lss_core.gid:frame_scale', ('by', 'absorbers', 'absfac', 'calibrated_foils'),
              "what each frame over its divisor is multiplied by: its gain ('monitor'), × A(n) ('absorbers'), or "
              "× A(n) × Monc's counts per incident photon ('photons', the dark rate not subtracted)",
-             "Its own absorber lookup (absorbers.for_energy) takes the calibrated foils whatever calibrated_foils "
-             "says: one of the lookups stage 2 makes one. PreReduction.gid_params turns the settings into "
-             "GIDParams' normalise, gain and absfac."),
+             "Its absorber factor is the one lookup (absorbers.model_for, #934), the calibrated foils as the "
+             "preference says (GIDParams.calibrated_foils). PreReduction.gid_params turns the settings into "
+             "GIDParams' normalise, gain, absfac and calibrated_foils."),
         Step('Background in counts', 'lss_core.pinhole:frame_counts', (),
              "N − kB on the pixels counted, variance N + k²σ_B²: B the Background frames' image made by the whole "
              "chain (Experiment._background_image), k = factor × M / (A(n) × gain) (normalise.counts_per_unit)",

@@ -55,6 +55,11 @@ def _dkw(divide_by):
     return {} if divisor.is_default(divide_by) else {'divide_by': divide_by}
 
 
+def _ff_unit(ff):
+    """(monitor, absfac, absnum, gain) of FrameFactors ``ff``, as ``normalise.counts_per_unit`` takes them."""
+    return ff.divisor, ff.absfac, ff.absorber, ff.gain
+
+
 def _gid_params_of(params, pre):
     """GID's ``params`` (None, a dict or a GIDParams) with ``pre``'s normalisation (#933,
     PreReduction.gid_params): ``normalise``, ``gain`` and ``absfac`` set from it. A dict that names any of them is
@@ -63,6 +68,7 @@ def _gid_params_of(params, pre):
     from . import gid as gidmod
     nkw = dict(pre.gid_params())
     nkw.setdefault('absfac', None)
+    nkw.setdefault('calibrated_foils', True)
     if isinstance(params, gidmod.GIDParams):
         return dataclasses.replace(params, **nkw)
     clash = sorted(k for k in nkw if k in (params or {}))
@@ -1150,11 +1156,9 @@ class Experiment:
         p = self.scans[scan].parameters
         wl = p.get('Wavelength')
         e = energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
-        model, why = absmod.for_energy(e, calibrated_foils)
+        model, why = absmod.model_for(e, absorber_setting(p), None, calibrated_foils)    # #934: the one lookup
         if model is not None:
             return model
-        if not absorber_setting(p):
-            return 1.0
         raise ValueError('scan %d has absorber %s in, and its factor is not known (%s): give absfac='
                          % (scan, absorber_setting(p), why))
 
@@ -1426,7 +1430,7 @@ class Experiment:
             doubt = self._reflectivity_doubt(per_scan, pts, monitor_doubt, qc, **_dkw(divide_by))
         ab_unknown = {}
         if absorbers_out:                          # #921: every scan's rows over its absorbers' transmission
-            afac = self._absorber_factors(per_scan, ab_unknown, pre.calibrated_foils)   # not known: kept in, said
+            afac = self._absorber_factors(per_scan, ab_unknown, pre.calibrated_foils, pre.absfac)   # unknown: kept in
             per_scan = {k: np.column_stack((v[:, :1], v[:, 1:] * afac[k])) for k, v in per_scan.items()}
             parts = {key: (pv[0],) + tuple(float(x) * afac[key[0]] for x in pv[1:]) for key, pv in parts.items()}
         if repeats not in ('monitors', 'mean'):
@@ -1558,12 +1562,13 @@ class Experiment:
         wl = self.scans[order[0]].parameters.get('Wavelength') if order and order[0] in self.scans else None
         return absmod.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
 
-    def _absorber_factors(self, scans, unknown=None, calibrated_foils=True):
+    def _absorber_factors(self, scans, unknown=None, calibrated_foils=True, absfac=None):
         """{scan: 1/T(n)}, what a count of each of ``scans`` is multiplied by to take its absorbers out (#921): its
         ``#A`` setting (0, no factor, where ``#A`` is missing: ``absorber_setting``, the owner 2026-11-19) through
         ``absorber_model`` (the calibrated foils at its energy). A factor not known at the scan's energy (absorbers in
         above 15 keV) raises ValueError, unless ``unknown`` is a dict: that scan then keeps its absorbers in (1.0) and
-        ``unknown[scan]`` says why. ``calibrated_foils`` (#933): as ``absorber_model`` takes it (the preference)."""
+        ``unknown[scan]`` says why. ``calibrated_foils`` (#933): as ``absorber_model`` takes it (the preference);
+        ``absfac`` (#934): a factor per unit or Foils given, in place of each scan's own model."""
         from .absorbers import attenuation
         out = {}
         for n in scans:
@@ -1572,7 +1577,8 @@ class Experiment:
                 out[n] = 1.0
                 continue
             try:
-                out[n] = float(attenuation(self.absorber_model(n, calibrated_foils), setting))
+                out[n] = float(attenuation(absfac if absfac is not None else self.absorber_model(n, calibrated_foils),
+                                           setting))
             except ValueError as e:
                 if unknown is None:
                     raise
@@ -1885,10 +1891,10 @@ class Experiment:
         ``pre``, a PreReduction, divides by: ``frames`` put it in ``f.monitor``), times its absorber factor
         (``_frame_absfac``) and the gain of what it is divided by (``_scan_gain``), σ_R in the error model ``model``
         (norm.normalise_frame; the window's sumFiles of one frame). How ``cut`` and ``gioxs`` normalise a frame."""
-        g = self._scan_gain(f.scan, pre)
-        af = self._frame_absfac(f.scan, pre)
-        d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber, model=model, gain=g)
-        return d, e, af, g
+        ff = prereduce.frame_factors(self, f, pre)          # #934: the frame's factors, worked out in one place
+        d, e = norm.normalise_frame(det.imageData, det.errorData, ff.divisor, ff.absfac, ff.absorber, model=model,
+                                    gain=ff.gain)
+        return d, e, ff.absfac, ff.gain
 
     def _frame_absfac(self, scan, pre):
         """The absorber factor of ``scan``'s frames as ``pre`` asks (#933): the factor ``pre`` gives, 1.0 with the
@@ -2575,8 +2581,7 @@ class Experiment:
             B, eB = self.gid_background(background, errors, pre=pre)
             VB = eB ** 2
             frames = [dataclasses.replace(f, background=B, background_var=VB, background_scale=float(
-                background_factor) * norm.counts_per_unit(
-                f.monitor, self._frame_absfac(f.scan, pre), f.absorber, self._scan_gain(f.scan, pre)))
+                background_factor) * norm.counts_per_unit(*_ff_unit(prereduce.frame_factors(self, f, pre))))
                 for f in frames]
         if params is None or isinstance(params, dict):     # the frames' last row; a dict: settings on top (#483)
             gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data), **(params or {}))
@@ -2705,9 +2710,10 @@ class Experiment:
         (``PreReduction.curve_kw``: the monitor column, its gain, per photon, the absorbers), in place of
         ``monitor_gain``, ``per_photon`` and ``absorbers_out``; ``monitor``, if given, must be its column."""
         from .fitcore import peaks
-        cal = True
+        cal, given_af = True, None
         if pre is not None:
             prereduce.of(pre, monitor_gain=monitor_gain, per_photon=per_photon, absorbers_out=absorbers_out)
+            given_af = pre.absfac                  # #934: a factor the object gives, as every other reduction takes it
             ckw = pre.curve_kw()
             if monitor is not None and monitor != ckw['monitor']:
                 raise ValueError('monitor %r: pre= divides by %r; give one or the other' % (monitor, ckw['monitor']))
@@ -2743,7 +2749,7 @@ class Experiment:
                      np.full(len(yv), float(absorber_setting(s.parameters) or 0)))
             if np.any(n_abs > 0):
                 try:
-                    model = self.absorber_model(int(scan), cal)
+                    model = given_af if given_af is not None else self.absorber_model(int(scan), cal)
                 except ValueError:                 # not known at the scan's energy: kept in, said in the column
                     cols = [cols[0], cols[1] + ' (absorbers in: factor not known)', cols[2]]
                 else:
@@ -3023,16 +3029,19 @@ class Experiment:
         r.notes = list(d.notes) + notes + r.notes
         return r
 
-    def dose(self, scan, points=None, unit='photons', beam_mm=None, absfac=None, monitor='Monc', shutter='closed'):
+    def dose(self, scan, points=None, unit='photons', beam_mm=None, absfac=None, monitor='Monc', shutter='closed',
+             calibrated_foils=True):
         """The dose each point of ``scan`` gives the sample (lss_core.dose.scan_dose:
         photons, or Monc counts at 5 µA/V with the absorbers taken out; per mm²
         of footprint with ``beam_mm``, the beam's (width, height); ``shutter``
-        'open' in fast mode, from the scan's per-point times)."""
+        'open' in fast mode, from the scan's per-point times). ``calibrated_foils`` (#934): the preference, as
+        every absorber factor takes it."""
         from . import dose as dosemod
         sc = self.scans[scan]
         pt = self.point_times(scan) if shutter == 'open' else None
         return dosemod.scan_dose(sc.columns, sc.parameters, points, unit=unit, beam_mm=beam_mm, absfac=absfac,
-                                 monitor=monitor, scan=scan, shutter=shutter, point_times=pt)
+                                 monitor=monitor, scan=scan, shutter=shutter, point_times=pt,
+                                 calibrated_foils=calibrated_foils)
 
     def _prefetch(self, frames, workers=None, progress=None):
         """Read the frames' files concurrently into the memory cache (images.prefetch), so that the serial

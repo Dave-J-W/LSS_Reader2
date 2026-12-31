@@ -20,7 +20,7 @@ The 100K and the 1M. Each frame is read, its pixels checked and given errors, th
 | 6 | Divisor | `lss_core.experiment:Experiment.frames` | `by` | each frame's record with its divisor as its monitor: the point's Monc, Monp, counting time (Seconds) or 1 ('none') |
 | 7 | Monitor error model | `lss_core.divisor:error_model` | `by` | the error model as the divisor needs it: the monitor's own term for Monc and Monp (0.04 % in the budget model, the default), none for the counting time and nothing; the legacy model refuses those two |
 | 8 | Gain | `lss_core.experiment:Experiment._scan_gain` | `by`, `gain`, `gain_monp` | the scan's gain factor: S_ref/S of Monc (#M Monc Gain) or of Monp (where its header records it), or Monc's counts per incident photon at the scan's energy ('photons': the gain included, the dark rate subtracted at the scan's median rate); 1 for the counting time and nothing, and where the gain is not known |
-| 9 | Absorber factor | `lss_core.experiment:Experiment._frame_absfac` | `absorbers`, `absfac`, `calibrated_foils` | the factor per setting, A(n) = 1/T(n): the one given (absfac), 1.0 with the absorbers kept in, else the scan's own model at its energy (#W): the calibrated foils at every Al energy where they are preferred, else 50 µm Al per unit (Experiment.absorber_model, absorbers.for_energy) |
+| 9 | Absorber factor | `lss_core.absorbers:model_for` | `absorbers`, `absfac`, `calibrated_foils` | the factor per setting, A(n) = 1/T(n): the one given (absfac), 1.0 with the absorbers kept in, else the scan's own model at its energy (#W): the calibrated foils at every Al energy where they are preferred, else 50 µm Al per unit |
 | 10 | Normalise the frame | `lss_core.normalise:normalise_frame` | – | R = I × A(n) × gain / M per pixel; σ_R its counting part, σ_I × A(n) × gain / M, in the budget model, and with the monitor's Poisson term I²/M³ in the legacy one |
 | 11 | Monitor term | `lss_core.normalise:frame_terms` | – | the frame's MonitorTerms (budget model): every sum over the frame carries Σ R × u_M, u_M the divisor's relative error, added to whole sums rather than pixel by pixel |
 
@@ -31,7 +31,7 @@ The 100K and the 1M. Each frame is read, its pixels checked and given errors, th
 - **Pixel quality.** None with the stored flat field. The 1M gets tier 0 at its negative pixels (#463). Reflectivity's boxes use the tiers (TwoDDetector.sumROI).
 - **Divisor.** divisor.scan_values reads Monp, Seconds or ones. 'photons' divides by Monc; its photons are in the gain.
 - **Gain.** experiment.monitor_factor for Monc, divisor.gain for the others (lss_core.monitor.gain_factor, lss_core.flux.photon_factor).
-- **Absorber factor.** A ValueError for absorbers in at an energy whose factor is not known.
+- **Absorber factor.** The one lookup every reduction and the dose take (#934), through Experiment._frame_absfac and absorber_model; prereduce.frame_factors gathers it with the gain and the divisor. A ValueError for absorbers in at an energy whose factor is not known.
 - **Normalise the frame.** Through Experiment._frame_normalised (the cut, GIXOS, GISAXS). The Background frames' image (Experiment._background_image, TwoDDetector.sumFiles) does the same arithmetic.
 - **Monitor term.** The cut (and so the diffuse track and the burns' GID cuts) and GIXOS carry them.
 
@@ -45,7 +45,7 @@ flowchart TD
     pilatus5["Divisor<br/>lss_core.experiment:Experiment.frames<br/>reads: by"]
     pilatus6["Monitor error model<br/>lss_core.divisor:error_model<br/>reads: by"]
     pilatus7["Gain<br/>lss_core.experiment:Experiment._scan_gain<br/>reads: by, gain, gain_monp"]
-    pilatus8["Absorber factor<br/>lss_core.experiment:Experiment._frame_absfac<br/>reads: absorbers, absfac, calibrated_foils"]
+    pilatus8["Absorber factor<br/>lss_core.absorbers:model_for<br/>reads: absorbers, absfac, calibrated_foils"]
     pilatus9["Normalise the frame<br/>lss_core.normalise:normalise_frame"]
     pilatus10["Monitor term<br/>lss_core.normalise:frame_terms"]
     pilatus0 --> pilatus1
@@ -83,37 +83,42 @@ One element or seven. Fluorescence's path: each spectrum read, normalised channe
 | 1 | Read the spectra | `lss_core.experiment:Experiment.spectra` | – | one spectrum per point (mcafiles.read_mca, parsed once per file version), the elements in channels summed on the first one's axis (fitcore.fluorescence.combine_channels; a calibration that differs is flagged), with the block's Monc, real and live times, Qz and energy |
 | 2 | Divisor | `lss_core.experiment:Experiment._normalised` | `by` | what each spectrum is divided by: its block's Monc (the monitor given), the scan's Monp column (one spectrum to a point), its real time, or 1 |
 | 3 | Monitor error model | `lss_core.divisor:error_model` | `by` | as for the frames: the monitor's own term for Monc and Monp, none for the real time and nothing |
-| 4 | Absorber factor | `lss_core.experiment:Experiment._frame_absfac` | `absorbers`, `absfac`, `calibrated_foils` | A(n) at the scan's #A and energy (#W), as for the frames (fitcore.fluorescence.absorber_factor): one factor per scan |
+| 4 | Absorber factor | `lss_core.absorbers:model_for` | `absorbers`, `absfac`, `calibrated_foils` | A(n) at the scan's #A and energy (#W), as for the frames (fitcore.fluorescence.absorber_factor): one factor per scan |
 | 5 | Gain | `lss_core.experiment:monitor_factor` | `by`, `gain`, `gain_monp` | S_ref/S of Monc, or per incident photon at the scan's energy with the dark rate subtracted at the spectrum's own Monc over real time; Monp's S_ref/S where its header records it (divisor.gain) |
-| 6 | Real/live and normalise | `lss_core.fitcore.fluorescence:normalise_spectrum` | `dead_time` | per channel: counts / divisor × real/live × A(n) × gain; σ √N / M × real/live with the monitor's term (budget model), or Poisson on both (legacy) |
-| 7 | Window sum | `lss_core.fitcore.fluorescence:window_sum` | – | Σ over the window (keV, clipped to the spectrum) and its error, the monitor's term taken off each channel and put on the sum (budget model) |
+| 6 | Real/live | `lss_core.fitcore.fluorescence:real_live` | `dead_time` | each spectrum's dead-time factor, its real over its live time (#@CTIME) |
+| 7 | Normalise | `lss_core.fitcore.fluorescence:normalise_spectrum` | – | per channel: counts / divisor × real/live × A(n) × gain; σ √N / M × real/live with the monitor's term (budget model), or Poisson on both (legacy) |
+| 8 | Window sum | `lss_core.fitcore.fluorescence:window_sum` | – | Σ over the window (keV, clipped to the spectrum) and its error, the monitor's term taken off each channel and put on the sum (budget model) |
 
 - **Read the spectra.** Upstream, the Xspress3 multiplies its counts by its own dead-time factor before writing (#@DCT, which lss_core.mcaelements reads); the Vortex records its real and live times (#@CTIME).
 - **Divisor.** Fluorescence's divide_by None means the monitor as given (Monb, Mond or none), where every other reduction's None means Monc.
+- **Absorber factor.** The one lookup (#934), through Experiment._frame_absfac; EXAFS takes it at each point's energy.
 - **Gain.** Scans whose gain is not known get no factor and are listed in the result's unknown_gain.
-- **Real/live and normalise.** dead_time has one value, 'real/live', which this applies to every spectrum it divides; the code does not consult the setting yet (the dead-time models of #612 would). Without a divisor (monitor None) the spectrum stays raw counts.
+- **Real/live.** The one copy (#934) Fluorescence and EXAFS take. dead_time has one value, 'real/live'; the code does not consult the setting yet (the dead-time models of #612 would).
+- **Normalise.** Without a divisor (monitor None) the spectrum stays raw counts.
 
 ```mermaid
 flowchart TD
     vortex0["Read the spectra<br/>lss_core.experiment:Experiment.spectra"]
     vortex1["Divisor<br/>lss_core.experiment:Experiment._normalised<br/>reads: by"]
     vortex2["Monitor error model<br/>lss_core.divisor:error_model<br/>reads: by"]
-    vortex3["Absorber factor<br/>lss_core.experiment:Experiment._frame_absfac<br/>reads: absorbers, absfac, calibrated_foils"]
+    vortex3["Absorber factor<br/>lss_core.absorbers:model_for<br/>reads: absorbers, absfac, calibrated_foils"]
     vortex4["Gain<br/>lss_core.experiment:monitor_factor<br/>reads: by, gain, gain_monp"]
-    vortex5["Real/live and normalise<br/>lss_core.fitcore.fluorescence:normalise_spectrum<br/>reads: dead_time"]
-    vortex6["Window sum<br/>lss_core.fitcore.fluorescence:window_sum"]
+    vortex5["Real/live<br/>lss_core.fitcore.fluorescence:real_live<br/>reads: dead_time"]
+    vortex6["Normalise<br/>lss_core.fitcore.fluorescence:normalise_spectrum"]
+    vortex7["Window sum<br/>lss_core.fitcore.fluorescence:window_sum"]
     vortex0 --> vortex1
     vortex1 --> vortex2
     vortex2 --> vortex3
     vortex3 --> vortex4
     vortex4 --> vortex5
     vortex5 --> vortex6
+    vortex6 --> vortex7
     exp_fluorescence_xfntr(["Fluorescence (XFNTR)<br/>- Monitor rule<br/>- Fit lines<br/>- Per-element fits<br/>- Repeats merged"])
-    vortex6 --> exp_fluorescence_xfntr
+    vortex7 --> exp_fluorescence_xfntr
     exp_exafs(["EXAFS<br/>- Beam off or slow<br/>- Absorbers at the point<br/>- μ at the point<br/>- Monitor rule<br/>- Scans merged<br/>- Athena/Larch file"])
     vortex0 --> exp_exafs
     exp_dynamics_and_burns(["Dynamics and burns<br/>- Burn frames<br/>- Frame readings<br/>- One clock<br/>- Fluorescence burn<br/>- Trends<br/>- Dose"])
-    vortex6 --> exp_dynamics_and_burns
+    vortex7 --> exp_dynamics_and_burns
 ```
 
 Experiments that start here: Fluorescence (XFNTR) (at its end); EXAFS (after *Read the spectra*); Dynamics and burns (at its end).
@@ -178,14 +183,14 @@ Takes **Pilatus frames** after *Gain*, and does the rest its own way.
 
 | # | Step | Function | Settings read | Gives |
 |---|---|---|---|---|
-| 1 | Frame scale | `lss_core.gid:frame_scale` | `by`, `absorbers`, `absfac` | what each frame over its divisor is multiplied by: its gain ('monitor'), × A(n) ('absorbers'), or × A(n) × Monc's counts per incident photon ('photons', the dark rate not subtracted) |
+| 1 | Frame scale | `lss_core.gid:frame_scale` | `by`, `absorbers`, `absfac`, `calibrated_foils` | what each frame over its divisor is multiplied by: its gain ('monitor'), × A(n) ('absorbers'), or × A(n) × Monc's counts per incident photon ('photons', the dark rate not subtracted) |
 | 2 | Background in counts | `lss_core.pinhole:frame_counts` | – | N − kB on the pixels counted, variance N + k²σ_B²: B the Background frames' image made by the whole chain (Experiment._background_image), k = factor × M / (A(n) × gain) (normalise.counts_per_unit) |
 | 3 | Per-frame weights | `lss_core.pinhole:frame_weights` | – | W = M / scale × the footprint fraction at the column's 2θ × the polarisation P(2θ, β), per pixel: the only place the normalisation enters the map |
 | 4 | Pinhole map | `lss_core.gid:pinhole_patch` | – | each Qz level mapped, each column at its own 2θ with the response mode, frames merged into bins as a ratio of sums (Σ counts / Σ W); the levels joined at the set's calibrated S4–detector distance |
 | 5 | Cuts and rods | `lss_core.experiment:GIDResult.cut` | – | a band of the map summed along Qxy or Qz, with the join part shared by a level (gid.cut_map) |
 | 6 | Raw data view | `lss_core.experiment:Experiment.gid_view_image` | `absorbers`, `absfac`, `calibrated_foils` | one frame over its divisor with the absorbers out (A(n), no gain), on its pixels' 2θ and β |
 
-- **Frame scale.** Its own absorber lookup (absorbers.for_energy) takes the calibrated foils whatever calibrated_foils says: one of the lookups stage 2 makes one. PreReduction.gid_params turns the settings into GIDParams' normalise, gain and absfac.
+- **Frame scale.** Its absorber factor is the one lookup (absorbers.model_for, #934), the calibrated foils as the preference says (GIDParams.calibrated_foils). PreReduction.gid_params turns the settings into GIDParams' normalise, gain, absfac and calibrated_foils.
 - **Background in counts.** The legacy patch does the same in gid.net_frame.
 
 The gain is GIDParams.gain's (Experiment._scan_gain); the absorbers and per photon are the frame scale's.
@@ -307,11 +312,11 @@ Every field of `PreReduction`, its default and the steps that read it.
 | `gain_monp` | `True` | Pilatus frames: Gain; Vortex spectra: Gain; SPEC columns: Gain; EXAFS: μ at the point |
 | `absorbers` | `True` | Pilatus frames: Absorber factor; Vortex spectra: Absorber factor; SPEC columns: Absorbers out; Reflectivity: Absorbers out; GID: Frame scale, Raw data view; EXAFS: Absorbers at the point |
 | `absfac` | `None` | Pilatus frames: Absorber factor; Vortex spectra: Absorber factor; GID: Frame scale, Raw data view; EXAFS: Absorbers at the point |
-| `calibrated_foils` | `True` | Pilatus frames: Absorber factor; Vortex spectra: Absorber factor; SPEC columns: Absorbers out; Reflectivity: Absorbers out; GID: Raw data view; EXAFS: Absorbers at the point |
+| `calibrated_foils` | `True` | Pilatus frames: Absorber factor; Vortex spectra: Absorber factor; SPEC columns: Absorbers out; Reflectivity: Absorbers out; GID: Frame scale, Raw data view; EXAFS: Absorbers at the point |
 | `flat_field` | `None` | Pilatus frames: Read the frame, Pixel errors, Pixel quality |
 | `bad_pixel_iterations` | `0` | Pilatus frames: Bad-pixel pass |
 | `bad_pixel_factor` | `1` | Pilatus frames: Bad-pixel pass |
-| `dead_time` | `'real/live'` | Vortex spectra: Real/live and normalise; EXAFS: μ at the point |
+| `dead_time` | `'real/live'` | Vortex spectra: Real/live; EXAFS: μ at the point |
 
 ## How this page is made
 

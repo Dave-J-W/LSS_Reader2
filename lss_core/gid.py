@@ -100,6 +100,7 @@ class GIDParams:
     #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
     absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
     gain: bool = field(default=False, repr=False)   # #921: each frame x its monitor's gain factor, S_ref/S
+    calibrated_foils: bool = field(default=True, repr=False)   # #934: the calibrated foils where known (the preference)
     #                                   ('monitor' and 'absorbers'; 'photons' has it already); the Experiment layout
     #                                   sets it with the Monitors tab's gain. False: per monitor count as collected
     #                                   (the old window, and every recipe written before); shown by repr only when set
@@ -164,9 +165,10 @@ NORMALISE = ('monitor', 'absorbers', 'photons')
 NORMALISE_LABELS = {'monitor': 'per monitor', 'absorbers': 'absorbers out', 'photons': 'per incident photon'}
 
 
-def frame_scale(f, normalise='monitor', absfac=None):
+def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True):
     """(scale, note): what frame ``f`` (GIDFrame) per monitor is multiplied by for ``normalise``. Raises GIDError
-    when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons')."""
+    when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons').
+    ``calibrated_foils`` (#934): the preference, as every absorber factor takes it (``absorbers.model_for``)."""
     if normalise not in NORMALISE:
         raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
     g = float(getattr(f, 'gain', 1.0) or 1.0)       # #921: GIDParams.gain (1 as collected)
@@ -177,7 +179,7 @@ def frame_scale(f, normalise='monitor', absfac=None):
     e = absmod.energy_kev(float(f.wavelength)) if f.wavelength else None
     n = int(f.absorber or 0)
     if n:
-        model, how = (absfac, 'factor %s given' % (absfac,)) if absfac is not None else absmod.for_energy(e)
+        model, how = absmod.model_for(e, n, absfac, calibrated_foils)       # #934: the one lookup
         if model is None:
             raise GIDError('scan %s: absorber %d in, and its factor is not known (%s); give the absorber factor'
                            % (f.scan, n, how))
@@ -523,7 +525,7 @@ def legacy_patch(frames, params, det, log=None, warn=None):
     for f in frames:
         xc, yc = f.centre
         left, right = xc - (hslit - 1) / 2, xc + (hslit - 1) / 2
-        scale = frame_scale(f, gp.normalise, gp.absfac)[0]
+        scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils)[0]
         data, error = net_frame(f)                                   # #466: a background subtracted
         det.plotHint({0: data}, {0: error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
                      vroi=[gp.row_min, gp.row_max], ax_type='Angles', wavelength=[f.wavelength], s2d_dist=[f.s2d],
@@ -608,7 +610,7 @@ def pinhole_frames(frames, params):
                                       wavelength=float(f.wavelength))
             areainfo = (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], float(f.true_alpha),
                         float(f.s2d), dp)
-            scale = frame_scale(f, gp.normalise, gp.absfac)[0]       # 1 per monitor (the default)
+            scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils)[0]   # 1 per monitor (the default)
             level.append(pinhole.PinholeFrame(np.asarray(f.data, float), float(f.monitor), g, areainfo,
                                               (p['S5L'], p['S5R']), p.get('g_l2', 0.0) - p.get('g_l1', 0.0), int(f.scan),
                                               footprint=gp.footprint, scale=scale, background=f.background,

@@ -132,13 +132,13 @@ def test_a_reduction_given_pre_equals_it_given_the_keywords():
     ra = exp.reflectivity([6, 7], divide_by='Monp', absorbers_out=True)
     rb = exp.reflectivity([6, 7], pre=P(by='Monp'))
     assert np.array_equal(ra.ref, rb.ref, equal_nan=True)
-    ca = exp.curve(6, 'L', 'YAP', monitor='Monp', monitor_gain=True, absorbers_out=True)
-    cb = exp.curve(6, 'L', 'YAP', pre=P(by='Monp'))
-    assert np.array_equal(ca.y, cb.y) and ca.columns == cb.columns
+    ca = exp.curve(6, 'L', 'Pilatus', monitor='Monp', monitor_gain=True, absorbers_out=True)
+    cb = exp.curve(6, 'L', 'Pilatus', pre=P(by='Monp'))
+    assert np.array_equal(ca.y, cb.y) and ca.columns == cb.columns and np.all(ca.y > 0)   # a column with counts
     with pytest.raises(ValueError, match='not both'):
         exp.cut([6], 'Pix V', (90, 100), divide_by='time', pre=P())
     with pytest.raises(ValueError, match='pre= divides by'):
-        exp.curve(6, 'L', 'YAP', monitor='Monc', pre=P(by='Monp'))
+        exp.curve(6, 'L', 'Pilatus', monitor='Monc', pre=P(by='Monp'))
 
 
 @needs_nx
