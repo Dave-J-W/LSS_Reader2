@@ -28,3 +28,9 @@ or only its values?
 
 **What was measured, what was only read.** The table in #944 was measured on the NX file in this session. The
 optimiser's `x_scale` as the cause was read from the code and SciPy's documentation; it was not tested.
+
+**Fixed the same day (#944).** The exponential fits now work on y and σ divided by a power of two near the median of
+|y| (`trends._y_rescaled`), so the bounded refinement always sees amplitudes of order one. Scan 7 is the exponential
+and 2.08 s at every factor from 1e-3 to 1e9 (card s02, measured); a power of two changes nothing, bit for bit
+(`tests/test_trends_scale.py`). The optimiser's `x_scale` named above as the likely cause was not changed: dividing
+the data was enough, and it keeps data of order one fitted bit for bit as before.

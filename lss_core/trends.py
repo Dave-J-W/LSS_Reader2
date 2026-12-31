@@ -471,8 +471,30 @@ def _rescaled(fitter):
     return fit
 
 
-FITTERS = {'constant': _fit_constant, 'linear': _fit_linear, 'exponential': _rescaled(_fit_exponential),
-           'double exponential': _rescaled(_fit_double)}
+def _y_rescaled(fitter):
+    """An exponential fitter run on y and its σ divided by a power of two near the size of the data (the median of
+    |y|), its amplitudes and their covariance multiplied back (#944). The bounded refinement (``curve_fit``'s
+    trust region, ``x_scale`` 1) then sees amplitudes of order one whatever the unit, so the fit, the model chosen
+    and the change times do not depend on the scale of the intensities (invariant I58: before, NX scan 7's burn
+    divided by its absorbers' transmission, x1.46e5, chose another model). A power of two divides exactly, so data
+    of order one are fitted as before, bit for bit, and a rescaling by a power of two changes nothing at all."""
+    def fit(t, y, s, kmax=math.inf):
+        a = np.abs(np.asarray(y, float))
+        a = a[np.isfinite(a) & (a > 0)]
+        m = float(np.median(a)) if a.size else 0.0
+        c = 2.0 ** round(math.log2(m)) if m > 0 and np.isfinite(m) else 1.0
+        if c == 1.0 or not np.isfinite(c) or c == 0.0:
+            return fitter(t, y, s, kmax)
+        p, cov, chi2 = fitter(t, y / c, s / c, kmax)
+        d = np.ones(len(p))
+        d[0::2] = c                       # (amplitude, rate) pairs: an amplitude in units of c
+        return p * d, cov * np.outer(d, d), chi2
+    return fit
+
+
+FITTERS = {'constant': _fit_constant, 'linear': _fit_linear,
+           'exponential': _y_rescaled(_rescaled(_fit_exponential)),
+           'double exponential': _y_rescaled(_rescaled(_fit_double))}
 
 
 def _criterion(chi2, k, n, c_hat):
