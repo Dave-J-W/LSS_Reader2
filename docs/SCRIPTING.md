@@ -329,6 +329,46 @@ each reduction family's old keywords. A recipe made with `pre=` names the old ke
 all of it, and `pre=PreReduction(...)` where they cannot (a flat field, a bad-pixel pass, the
 calibrated foils off).
 
+## What a result was made with: `result.provenance` (2026-12-31, #938)
+
+Every reduction sets its result's `provenance` (`lss_core.prereduce.Provenance`; the owner: "Every
+result records the settings and the factors it was made with (per frame, spectrum or point)"): the
+`PreReduction` it was made with (the one given, or the one the old keywords make), the kind of data
+(`'pilatus'`, `'vortex'` or `'columns'`), and one row per frame, spectrum or point with the factors as
+the reduction applied them, worked out by the same functions it uses. The results that carry one:
+`reflectivity`, `cut`, `gioxs` and `gioxs_frame`, `gisaxs_frame` and `gisaxs`, `gid`, `curve`,
+`fluorescence`, `exafs` (merged too), `burn`, `burn_fluorescence` and `dynamics`.
+
+```python
+cut = exp.cut([6, 7], 'Pix H', (40, 60))
+p = cut.provenance
+p.describe()            # 'Experiment.cut: 46 Pilatus frames of scans 6–7; divided by Monc, with its gain ...'
+p.pre                   # PreReduction(): the settings
+r = p.rows[0]           # Factors(scan=6, point=0, divisor=223874.0, gain=1.0, photons=None, absorber=41,
+                        #         absorber_factor=6319149.4, real_live=None)
+r.n                     # divisor / (gain x photons x absorber_factor x real_live): the counts per unit
+counts = cut.cuts[0][:, 1] * r.n        # the frame's cut in counts again
+p.to_dict()             # for JSON (NaN as null); p.save('run') writes run.provenance.json
+```
+
+A row holds: `scan`, `point` (numbered from 0, as a frame's `index`); `divisor`, what it was divided by
+(its Monc, Monp, counting time or 1; None where nothing was, raw counts); `gain`, that divisor's S_ref/S;
+`photons`, per incident photon Monc's counts per incident photon M/N (it takes Monc's gain in, so `gain`
+is 1 there; None otherwise); `absorber`, the setting n, and `absorber_factor`, A(n) = 1/T(n) as applied
+(1 with the absorbers kept in); `real_live`, a Vortex spectrum's real over live time. A value times its
+row's `n` gives back the counts the reduction summed (invariant I59): frames summed (Sum All) are
+Σ N / Σ n, so their sum times the rows' Σ n. Fluorescence's rows follow the spectra it keeps
+(`FluorescenceResult.select`); EXAFS's follow its cut (`recut`), and a merged result keeps every point
+that went into it. A Reflectivity's rows have a gain of 1 and `gain_applied` False: its patch takes each
+scan's level out. A GID map's settings are those of its `params` (a script's default map is per monitor
+as collected, the absorbers in). A Dynamics run holds two `parts`, its GID frames' and its MCA spectra's;
+`Provenance.combined([...])` joins records (one kind: their rows in turn).
+
+The Experiment layout's File › Export… writes `<stem>.provenance.json` beside each run it writes (the
+settings, every row, the reader's version and the files it goes with); a result's own `save` writes no
+such file, so no file format changes. A recipe carries the settings (`pre=PreReduction(...)` where its
+keywords cannot say them); its remake works the factors out again.
+
 ## Lower-level pieces
 
 | Module | What |
@@ -338,7 +378,7 @@ calibrated foils off).
 | `lss_core.fitcore.fluorescence` | spectrum normalisation, window sum, Fit lines, `_flu.txt` |
 | `lss_core.fitcore` | **the fit code, vendored from xrf-fitbench** (#447): `peaks`, `fluorescence`, `xrf_conditions`, `xrf_lines`, `mca_checks`, `xrf_pymca`, `confidence`. The old names (`from lss_core import peaks`) still work and are the same modules, so older scripts and saved recipes run unchanged |
 | `lss_core.normalise` | monitor and absorber normalisation of a frame |
-| `lss_core.prereduce` | `PreReduction`, every reduction's normalisation in one object (`pre=`; #933) |
+| `lss_core.prereduce` | `PreReduction`, every reduction's normalisation in one object (`pre=`; #933); `Provenance`, what a result was made with (`result.provenance`; #938) |
 | `lss_core.stitching` | joining two curves (`join`), Fresnel reflectivity |
 | `lss_core.images` | `read_pilatus`: fast, cached, bit-identical image reading; `prefetch` / `read_many`: many frames read ahead on threads (#398) |
 | `lss_core.progress` | progress, Cancel and threads without Qt: `Progress`, `parallel_map`, `BackgroundTask`, `workers` (#398; next section) |

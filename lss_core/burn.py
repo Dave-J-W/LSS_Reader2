@@ -94,6 +94,8 @@ class BurnResult:
     companion: dict = None        # the other GID reading (COMPANION): estimator, values, trends, reference (#143)
     first_frame: dict = field(default_factory=dict)   # #188: {quantity: first_frame_check's dict} when flagged
     dynamics: object = None       # a fluorescence burn: its lss_core.dynamics.DynamicsResult (burn_fluorescence)
+    provenance: object = field(default=None, repr=False, compare=False)   # lss_core.prereduce.Provenance (#938): the
+    #                               settings and each frame's (or spectrum's) factors the burn's values were made with
 
     @property
     def x(self):

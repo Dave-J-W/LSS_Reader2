@@ -256,6 +256,7 @@ class MeanFrame:
     beam: tuple
     band: tuple
     frames: list
+    provenance: object = field(default=None, repr=False, compare=False)     # lss_core.prereduce.Provenance (#938)
 
     @property
     def shape(self):
@@ -286,6 +287,7 @@ class GIOXSResult:
     aveframe: object
     avepoint: int
     scans: list = field(default_factory=list)
+    provenance: object = field(default=None, repr=False, compare=False)     # lss_core.prereduce.Provenance (#938)
 
     def save(self, path_prefix):
         """Export the profiles as the window's dialog does (``save``); returns the paths written."""
