@@ -393,7 +393,7 @@ What every experiment divides each frame, spectrum or detector column by (the ow
 
 There is no exception (the owner, 2026-12-27: "there's really only three kinds of data: monitors, pilatus, vortex. These distinctions of 'dynamics and EXAFS' are artificial when it comes to monitor normalization"): the reductions, Dynamics (burns, runs, tracks), EXAFS (I0 is the divisor), the Raw data views, Alignment's curves and the sample-height fits of its beam height and of the timeline all follow it. Two things are not normalisations and keep their own: the dose, a count of photons from Monc's calibration, and the beam's width, fitted on the S1 slit scans' counts as recorded, since a monitor downstream of S1 would divide the profile out. The count time and nothing carry no error of their own, so the monitor's error model is left out; the legacy error model, which takes the monitor as Poisson counts, refuses them. Whatever is divided by, an MCA's real/live correction stays, and the monitor rule still judges Monc against Monp and EXAFS's beam checks still read Monc. Reflectivity still joins the scans in the patch and sets R to 1 below Qc, so a gain or per-photon factor changes nothing there. Fluorescence and EXAFS take Monp from their scan's Monp column, one spectrum to a point, since the MCA files record only Monc.
 
-**Per photon: subtract Monc's dark rate** (#936, on by default): per incident photon, Monc's dark rate (50 counts/s where the file records none) is taken off each reading's rate before the photon factor, so that a slow reading is not counted as photons it never saw: ×r/(r − 50) on the factor, 2.6 % at 2000 counts/s, 0.05 % at 10⁵. The cuts, GIXOS, GISAXS, the curves and Fluorescence always did; EXAFS does since #936. Untick it for the factor without the dark rate. It is live only with Monc Photons chosen. GID's per-photon frame scale takes no dark rate yet.
+**Per photon: subtract Monc's dark rate** (#936, on by default): per incident photon, Monc's dark rate (50 counts/s where the file records none) is taken off each reading's rate before the photon factor, so that a slow reading is not counted as photons it never saw: ×r/(r − 50) on the factor, 2.6 % at 2000 counts/s, 0.05 % at 10⁵. The cuts, GIXOS, GISAXS, the curves and Fluorescence always did; EXAFS does since #936. Untick it for the factor without the dark rate. It is live only with Monc Photons chosen. GID's per-photon frame scale takes it too, at its scan's Monc rate (×1.000158 on NX scans 11 and 12).
 
 <a id="exp.norm.gain"></a>
 ### Gain correction (Monc, Monp)
@@ -2217,6 +2217,19 @@ Each fitted peak (lss_core.gidpeaks): its centre ± the fit's and the S4–detec
 *Experiment layout › GID › Reduce & fit, the Map box (its group title)*
 
 The map is made by Experiment.gid with these settings and every other GID worksheet setting at its default (GIDParams.for_detector). Background frames, a typed direct beam, bad pixels and a subset of frames stay in the main window's GID tab. The box holds [Response](#gid.response) and [Distance](#gid.distance-mode).
+
+<a id="exp.gid.distance-options"></a>
+### Peak per monitor alone, Calibrate per Monc (GID Reduce & fit)
+<!-- key: exp.gid.distance-options; controls: gidReducePeakPerMonitorCheckBox, gidReduceCalibratePerMoncCheckBox -->
+*Experiment layout › GID › Reduce & fit, the Map box, under Distance (live with Distance calibrate)*
+
+Two options of the S4–detector distance's calibration (#937, stage 5 of the pre-reduction refactor), both off by default: the calibration as it was. The calibration is most of what a change of the norm badge or the absorbers badge costs on a GID map: about 15 of 17 s on NX 11, since it is made again for each setting it has not seen (measured, `docs/notes/2026-12-31-prereduce-stage-5-design.md`). Each option takes a setting out of what the calibration depends on, so a change of that setting reuses the distance and the map is made again in about 2 s.
+
+**Peak per monitor alone** finds the calibration's strongest peak (`pinhole.strongest_peak`) on the frames per monitor alone, leaving out their scale: the absorbers' factor, the gain and per photon. The light each column received (`level_light`) and the single frames' peak fits already leave the scale out. A change of the absorbers badge, the gain or per photon then reuses the distance. The distance moves only where a level mixes absorber settings or gains: on NX 11 it is the same to the bit.
+
+**Calibrate per Monc** calibrates the distance on each frame's Monc count whatever the map divides by (the distance is geometry); the map itself still divides by what the norm badge says. A change of divisor then reuses the distance. With Monp or the counting time chosen, the distance is Monc's: on NX 11 it moves by 3.4e-4 mm for Monp and 6.0e-4 mm for the counting time (2e-6 of it, 5e-4 of its error).
+
+Both are the owner's to set (the owner, 2026-12-31: "When you come upon some decisions ... make them options that can be toggled on and off"). A recipe names an option when it is on (`GIDParams(distance_peak_per_monitor=True)`, `distance_per_monc=True`).
 
 <a id="exp.gid.qxy-band"></a>
 ### Qxy band

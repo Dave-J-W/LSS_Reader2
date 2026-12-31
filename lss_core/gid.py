@@ -101,6 +101,13 @@ class GIDParams:
     absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
     gain: bool = field(default=False, repr=False)   # #921: each frame x its monitor's gain factor, S_ref/S
     calibrated_foils: bool = field(default=True, repr=False)   # #934: the calibrated foils where known (the preference)
+    photons_dark: bool = field(default=True, repr=False)       # #936: per photon, Monc's dark rate subtracted
+    # #937's two options (the GID page's Map box; off by default, the calibration as it was): the calibration's
+    # strongest peak found per monitor alone, the frames' scale left out (absorbers, gain, per photon); and the
+    # distance calibrated per Monc whatever is divided by. Each takes a setting out of the calibration's key, so a
+    # switch of it reuses the calibration (15 of a switch's 17 s on NX 11).
+    distance_peak_per_monitor: bool = field(default=False, repr=False)
+    distance_per_monc: bool = field(default=False, repr=False)
     #                                   ('monitor' and 'absorbers'; 'photons' has it already); the Experiment layout
     #                                   sets it with the Monitors tab's gain. False: per monitor count as collected
     #                                   (the old window, and every recipe written before); shown by repr only when set
@@ -111,6 +118,9 @@ class GIDParams:
         parts = ['%s=%r' % (f.name, getattr(self, f.name)) for f in fields(self) if f.repr]
         if self.gain:
             parts.append('gain=True')
+        for name in ('distance_peak_per_monitor', 'distance_per_monc'):   # #937: written only when on
+            if getattr(self, name):
+                parts.append('%s=True' % name)
         return '%s(%s)' % (type(self).__qualname__, ', '.join(parts))
 
     @classmethod
@@ -165,12 +175,14 @@ NORMALISE = ('monitor', 'absorbers', 'photons')
 NORMALISE_LABELS = {'monitor': 'per monitor', 'absorbers': 'absorbers out', 'photons': 'per incident photon'}
 
 
-def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True):
+def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True, dark=True):
     """(scale, note): what frame ``f`` (GIDFrame) per monitor is multiplied by for ``normalise``. Raises GIDError
     when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons').
-    ``calibrated_foils`` (#934): the preference, as every absorber factor takes it (``absorbers.model_for``). The
+    ``calibrated_foils`` (#934): the preference, as every absorber factor takes it (``absorbers.model_for``).
+    ``dark`` (#936, ``PreReduction.photons_dark``): per photon, Monc's dark rate is subtracted at the frame's scan rate
+    (``GIDFrame.rate``), as the cuts and the curves take it; False, or no rate known: not subtracted (before). The
     product of ``frame_parts``."""
-    g, a, pf, note = frame_parts(f, normalise, absfac, calibrated_foils)
+    g, a, pf, note = frame_parts(f, normalise, absfac, calibrated_foils, dark)
     if normalise == 'monitor':
         return g, note
     if normalise == 'absorbers':
@@ -178,11 +190,11 @@ def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True):
     return a * pf, note
 
 
-def frame_parts(f, normalise='monitor', absfac=None, calibrated_foils=True):
+def frame_parts(f, normalise='monitor', absfac=None, calibrated_foils=True, dark=True):
     """(gain, absorber factor, per-photon factor or None, note): the factors ``frame_scale`` multiplies frame ``f``
     (GIDFrame) per monitor by, which a map's provenance records (#938). 'monitor': the gain alone, the absorbers kept
     in (factor 1); 'absorbers': the gain and A(n); 'photons': A(n) and Monc's counts per incident photon, which take
-    Monc's gain in (the gain 1). Raises GIDError as ``frame_scale``."""
+    Monc's gain in (the gain 1), its dark rate subtracted as ``dark`` says. Raises GIDError as ``frame_scale``."""
     if normalise not in NORMALISE:
         raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
     g = float(getattr(f, 'gain', 1.0) or 1.0)       # #921: GIDParams.gain (1 as collected)
@@ -202,25 +214,27 @@ def frame_parts(f, normalise='monitor', absfac=None, calibrated_foils=True):
         a, how = 1.0, 'no absorber'
     if normalise == 'absorbers':
         return g, a, None, 'absorber %d: ×%.4g (%s)%s' % (n, a, how, gtext)
-    pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, None)
+    rate = getattr(f, 'rate', None) if dark else None
+    pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, rate)
     if pf is None:
         raise GIDError('scan %s: per incident photon is not possible: %s' % (f.scan, '; '.join(flags)))
-    return 1.0, a, pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, dark not subtracted)' % (
-        n, a, how, pf, e)
+    return 1.0, a, pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, %s)' % (
+        n, a, how, pf, e, 'dark subtracted at %.4g counts/s' % rate if rate else 'dark not subtracted')
 
 
 def pre_of(params, pre):
     """The PreReduction a map made with ``params`` (GIDParams) was normalised as (#938, its provenance), where the map's
     normalisation came from ``params`` rather than the object (a script's ``Experiment.gid`` without ``pre``):
-    ``pre``'s divisor, flat field and bad-pixel pass, with ``params``' normalise, gain, absfac and calibrated foils
-    (the inverse of PreReduction.gid_params)."""
+    ``pre``'s divisor, flat field and bad-pixel pass, with ``params``' normalise, gain, absfac, calibrated foils and
+    per photon's dark rate (the inverse of PreReduction.gid_params)."""
     import dataclasses
     from .prereduce import _is_one
     out = params.normalise != 'monitor' and not _is_one(params.absfac)
     by = 'photons' if params.normalise == 'photons' else ('Monc' if pre.by == 'photons' else pre.by)
     g = bool(params.gain)
     return dataclasses.replace(pre, by=by, gain=g, gain_monp=g, absorbers=out, absfac=params.absfac if out else None,
-                               calibrated_foils=bool(params.calibrated_foils))
+                               calibrated_foils=bool(params.calibrated_foils),
+                               photons_dark=bool(getattr(params, 'photons_dark', True)))
 
 
 def provenance(frames, params, pre):
@@ -230,7 +244,8 @@ def provenance(frames, params, pre):
     from .prereduce import Factors, Provenance, divided_by
     rows = []
     for f in frames:
-        g, a, pf, _note = frame_parts(f, params.normalise, params.absfac, params.calibrated_foils)
+        g, a, pf, _note = frame_parts(f, params.normalise, params.absfac, params.calibrated_foils,
+                                      getattr(params, 'photons_dark', True))
         rows.append(Factors(int(f.scan), None if f.point is None else int(f.point), float(f.monitor), g, pf,
                             int(f.absorber or 0), a))
     return Provenance(pre, 'pilatus', tuple(rows), 'Experiment.gid', divided_by(pre, 'pilatus'))
@@ -279,6 +294,8 @@ class GIDFrame:
     background_var: object = None
     background_scale: float = 0.0
     gain: float = 1.0                # #921: the frame's monitor gain factor (GIDParams.gain); 1 as collected
+    rate: float = None               # #936: its scan's Monc counts per second (monitor.scan_rate), per photon's dark
+    monc: float = None               # #937: its Monc count, for a distance calibrated per Monc (None: not known)
     point: int = None                # #938: the frame's point in its scan (Frame.index), for the map's provenance
 
 
@@ -567,7 +584,7 @@ def legacy_patch(frames, params, det, log=None, warn=None):
     for f in frames:
         xc, yc = f.centre
         left, right = xc - (hslit - 1) / 2, xc + (hslit - 1) / 2
-        scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils)[0]
+        scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils, getattr(gp, 'photons_dark', True))[0]
         data, error = net_frame(f)                                   # #466: a background subtracted
         det.plotHint({0: data}, {0: error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
                      vroi=[gp.row_min, gp.row_max], ax_type='Angles', wavelength=[f.wavelength], s2d_dist=[f.s2d],
@@ -652,7 +669,8 @@ def pinhole_frames(frames, params):
                                       wavelength=float(f.wavelength))
             areainfo = (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], float(f.true_alpha),
                         float(f.s2d), dp)
-            scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils)[0]   # 1 per monitor (the default)
+            scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils,   # 1 per monitor (the default)
+                                getattr(gp, 'photons_dark', True))[0]
             level.append(pinhole.PinholeFrame(np.asarray(f.data, float), float(f.monitor), g, areainfo,
                                               (p['S5L'], p['S5R']), p.get('g_l2', 0.0) - p.get('g_l1', 0.0), int(f.scan),
                                               footprint=gp.footprint, scale=scale, background=f.background,
@@ -750,18 +768,43 @@ def _distance_key(frames, params):
     window and by the scripting API has one key."""
     import hashlib
     h = hashlib.sha1()
-    for f in frames:
+    per_monitor = bool(getattr(params, 'distance_peak_per_monitor', False))
+    for f in calibration_frames(frames, params):
         for a in (f.data, f.background, f.background_var):
             if a is not None:
                 h.update(np.ascontiguousarray(a, dtype=float).tobytes())
-        scale = frame_scale(f, params.normalise, params.absfac, params.calibrated_foils)[0]
+        # the scale only where the strongest peak reads it (#937: not with the peak found per monitor alone)
+        scale, gain = (1.0, 1.0) if per_monitor else (
+            frame_scale(f, params.normalise, params.absfac, params.calibrated_foils,
+                        getattr(params, 'photons_dark', True))[0], f.gain)          # #936: per photon's dark too
         h.update(repr(_plain((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength,
-                              f.centre, f.s2d, f.pdist, f.background_scale, f.gain, scale))
+                              f.centre, f.s2d, f.pdist, f.background_scale, gain, scale))
                       + tuple(sorted((k, repr(_plain(v))) for k, v in f.params.items()))).encode())
     p = params
-    h.update(repr((p.qz_decimals, p.arm_correction, p.normalise, repr(p.absfac), p.footprint, p.row_min,
+    h.update(repr((p.qz_decimals, p.arm_correction, 'per monitor' if per_monitor else p.normalise,
+                   'per monitor' if per_monitor else repr(p.absfac), p.footprint, p.row_min,
                    p.row_max)).encode())                        # the rows the light is fitted on
     return h.hexdigest()
+
+
+def calibration_frames(frames, params):
+    """The frames the distance is calibrated on (#937, the GID page's two options, both off by default): with
+    ``distance_per_monc`` each frame's monitor is its Monc count (``GIDFrame.monc``, where known), whatever the map
+    divides by, since the distance is geometry; else the frames as they are."""
+    if not getattr(params, 'distance_per_monc', False):
+        return frames
+    import dataclasses
+    return [dataclasses.replace(f, monitor=float(f.monc)) if f.monc else f for f in frames]
+
+
+def calibration_levels(byqz, params):
+    """``pinhole_frames``' levels as the strongest peak reads them for the calibration (#937): with
+    ``distance_peak_per_monitor`` each frame's scale is 1, the peak found per monitor alone (``level_light`` and
+    the single frames' fits already leave the scale out); else the levels as they are."""
+    if not getattr(params, 'distance_peak_per_monitor', False):
+        return byqz
+    import dataclasses
+    return [[dataclasses.replace(f, scale=1.0) for f in level] for level in byqz]
 
 
 REFIT_LIGHT_MM = 0.5   # a calibration this far from the header fits the light again at the calibrated distance
@@ -885,7 +928,10 @@ def patch_distance(frames, params, byqz=None):
     with _DISTANCE_LOCK:
         got = _DISTANCE_CACHE.get(key)
     if got is None:
-        got = set_distance(byqz if byqz is not None else pinhole_frames(measured, gp), gp)
+        calibrated = calibration_frames(measured, gp)          # #937: per Monc, where the setting asks
+        if calibrated is not measured:
+            byqz = None
+        got = set_distance(calibration_levels(byqz if byqz is not None else pinhole_frames(calibrated, gp), gp), gp)
         with _DISTANCE_LOCK:
             if len(_DISTANCE_CACHE) >= _DISTANCE_CACHE_SIZE:
                 _DISTANCE_CACHE.pop(next(iter(_DISTANCE_CACHE)))

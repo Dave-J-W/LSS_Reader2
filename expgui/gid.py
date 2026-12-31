@@ -35,13 +35,14 @@ from views import addendumtip
 KINDS = ('gid',)                  # the series a map is made of (ruling 9: burns apart)
 BURN = 'burn-gid'                 # the routed GID burns, Dynamics' list (GIDModel.burns)
 DEFAULTS = dict(response='beam', distance='calibrate', relax=False, qz_range='', qxy_range='', fit_options=None,
-                log=True)
+                log=True, distance_peak_per_monitor=False, distance_per_monc=False)   # the last two: #937, off
+DISTANCE_OPTIONS = ('distance_peak_per_monitor', 'distance_per_monc')   # #937: GIDParams' calibration options
 DISPLAY_ONLY = ('log',)
 RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.response's choices
 STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
-MAP_KEYS = ('response', 'distance', 'relax', 'monitor_doubt', 'divide')   # the settings a map is made with (the
+MAP_KEYS = ('response', 'distance', 'relax', 'monitor_doubt', 'divide') + DISTANCE_OPTIONS   # a map's settings (the
                                                                  # monitor rule, #621; what it divides by, #921); the
                                                                  # bands and fits are not
 
@@ -141,9 +142,10 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     res = keep.get(key) if keep is not None else None
     if res is None:
         p = _divide.pre(st.get('divide'))                  # #921, #933: the global normalisation
-        nkw = (dict(params=dict(response=st['response'], distance=st['distance'], **p.gid_params()),
+        opts = {k: True for k in DISTANCE_OPTIONS if st.get(k)}   # #937: named only when on, so recipes read as before
+        nkw = (dict(params=dict(response=st['response'], distance=st['distance'], **opts, **p.gid_params()),
                     divide_by=p.divide_by) if p.keywords_say_all() else
-               dict(params=dict(response=st['response'], distance=st['distance']), pre=p))
+               dict(params=dict(response=st['response'], distance=st['distance'], **opts), pre=p))
         res = exp.gid(list(scans), axes='Q', relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'),
                       **nkw, **errors_kw(st))                                                       # #621
         if keep is not None:
@@ -722,6 +724,17 @@ class ReducePage(base.ExportsOnShow, QWidget):
         addendumtip.tip(self.distanceCombo, 'The S4–detector distance the map is made at: calibrated from single '
                                             'frames, or the header\'s.', 'gid.distance-mode')
         f.addRow('Distance', self.distanceCombo)
+        # #937: two options of the calibration, off by default (the owner, 2026-12-31: decisions become options)
+        self.peakPerMonitor = QCheckBox('Peak per monitor alone')
+        self.peakPerMonitor.setObjectName('gidReducePeakPerMonitorCheckBox')
+        addendumtip.tip(self.peakPerMonitor, 'The calibration finds its peak per monitor alone, so a change of the '
+                                             'absorbers or per photon reuses the distance.', 'exp.gid.distance-options')
+        f.addRow(self.peakPerMonitor)
+        self.perMonc = QCheckBox('Calibrate per Monc')
+        self.perMonc.setObjectName('gidReduceCalibratePerMoncCheckBox')
+        addendumtip.tip(self.perMonc, 'The distance is calibrated per Monc whatever is divided by, so a change of '
+                                      'divisor reuses it.', 'exp.gid.distance-options')
+        f.addRow(self.perMonc)
         self.relax = QCheckBox('Relax')
         self.relax.setObjectName('gidReduceRelaxCheckBox')
         self.relax.setToolTip('The relaxed Q grid (the window\'s "GID Patch Relax")')
@@ -826,6 +839,8 @@ class ReducePage(base.ExportsOnShow, QWidget):
         h.addWidget(right, 1)
         self.responseCombo.currentIndexChanged.connect(self.map_changed)
         self.distanceCombo.currentIndexChanged.connect(self.map_changed)
+        self.peakPerMonitor.toggled.connect(self.map_changed)
+        self.perMonc.toggled.connect(self.map_changed)
         self.relax.toggled.connect(self.map_changed)
         self.log.toggled.connect(self.log_changed)
         self.qzEdit.editingFinished.connect(self.bands_typed)
@@ -859,7 +874,12 @@ class ReducePage(base.ExportsOnShow, QWidget):
             wdg.setCurrentIndex(max(0, wdg.findData(val)))
             wdg.blockSignals(False)
         relog = self.log.isChecked() != bool(st.get('log', True))     # Log scale changed on another page: redraw
-        for wdg, val in ((self.relax, bool(st.get('relax'))), (self.log, bool(st.get('log', True)))):
+        calibrated = st.get('distance') == 'calibrate'                # #937: the options are the calibration's
+        self.peakPerMonitor.setEnabled(calibrated)
+        self.perMonc.setEnabled(calibrated)
+        for wdg, val in ((self.relax, bool(st.get('relax'))), (self.log, bool(st.get('log', True))),
+                         (self.peakPerMonitor, bool(st.get('distance_peak_per_monitor'))),
+                         (self.perMonc, bool(st.get('distance_per_monc')))):
             wdg.blockSignals(True)
             wdg.setChecked(val)
             wdg.blockSignals(False)
@@ -871,7 +891,8 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
     def map_changed(self, *_a):
         self.model.change(response=self.responseCombo.currentData(), distance=self.distanceCombo.currentData(),
-                          relax=self.relax.isChecked())
+                          relax=self.relax.isChecked(), distance_peak_per_monitor=self.peakPerMonitor.isChecked(),
+                          distance_per_monc=self.perMonc.isChecked())
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
