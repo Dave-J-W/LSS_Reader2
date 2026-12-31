@@ -467,13 +467,19 @@ class RawPage(QWidget):
             self.load()
 
     def sync(self):
-        """The controls follow the settings; a Log scale changed on another page redraws the frame."""
+        """The controls follow the settings; a Log scale changed on another page redraws the frame. A change of what
+        the frames are read with (the global normalisation, ``_key``) reads them again while the page is on show, as
+        GISAXS's Raw data does (#937: before, the frame read with the setting before stayed until the page was shown
+        again)."""
         on = bool(self.model.settings.get('log', True))
         if self.log.isChecked() != on:
             self.log.blockSignals(True)
             self.log.setChecked(on)
             self.log.blockSignals(False)
             self.draw_frame()
+        key = self._key()
+        if self.isVisible() and key is not None and key != self.views_for:
+            QTimer.singleShot(0, self.load)
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
@@ -516,6 +522,9 @@ class RawPage(QWidget):
             self.views, self.views_error = None, out
         else:
             self.views, self.views_error = list(out), None
+        # the image on show was read with the views before (another setting, #937): show_frame reads it again, where
+        # it reused an image of the same index
+        self.image = None
         self.slider.blockSignals(True)
         self.slider.setRange(0, max(0, len(self.views or []) - 1))
         self.slider.setValue(0)

@@ -498,10 +498,10 @@ def _gid_image_fresh(m, page):
 
 
 @needs_nx
-@pytest.mark.xfail(strict=True, reason="the GID Raw page reads its frames again only when it is shown or its series "
-                                       "changes: a setting changed while it is on show (the norm badge's drop-down, "
-                                       "the absorbers badge, the Pilatus tab) leaves the frame on show as it was read")
 def test_the_gid_raw_page_follows_a_setting_changed_while_it_is_on_show(qapp, recorder, tmp_path, monkeypatch):
+    """A setting changed while the GID Raw page is on show (the norm badge's drop-down, the absorbers badge, the
+    Pilatus tab) reads its frames again (its ``sync``, as GISAXS's); until #937 the frame on show stayed as it was
+    read."""
     m, page = _gid_raw(qapp, tmp_path, monkeypatch)
     before = np.array(page.image[1][0])
     m.change(divide=_layout({'absorbers': False}))
@@ -515,10 +515,9 @@ def test_the_gid_raw_page_follows_a_setting_changed_while_it_is_on_show(qapp, re
 
 
 @needs_nx
-@pytest.mark.xfail(strict=True, reason="shown again after a setting changed, the GID Raw page reads its frames again "
-                                       "(its key holds the setting) but keeps the image of the frame on show, made "
-                                       "with the setting before (show_frame reuses an image of the same index)")
 def test_the_gid_raw_page_shown_again_after_a_switch_shows_the_new_setting(qapp, recorder, tmp_path, monkeypatch):
+    """Shown again after a setting changed, the GID Raw page reads its frames again (its key holds the setting) and
+    drops the image read with the views before; until #937 ``show_frame`` reused it, as an image of the same index."""
     m, page = _gid_raw(qapp, tmp_path, monkeypatch)
     before = np.array(page.image[1][0])
     page.hide()

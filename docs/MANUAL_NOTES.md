@@ -3777,3 +3777,5 @@ with the setting before until its series changed.
 - **GISAXS › Raw data:** its frame (the key it is kept by, `GISAXSModel.frame_key`, now holds the setting).
 - **GIXOS & diffuse › Raw data:** its mean frame, also while the page is on show (it was read again only when the
   page was shown next).
+- **GID › Raw data:** its frames, also while the page is on show, and the image on show with them (shown again, the
+  page read its frames but kept the image read with the setting before).
