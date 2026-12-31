@@ -169,28 +169,36 @@ class NormDialog(QDialog):
         g.addWidget(gw, 3, 1, 1, 2)
         self.set_monp_gain_known(False)
 
-        g.addWidget(_key('Error model', w), 4, 0)
+        g.addWidget(_key('Per photon', w), 4, 0)           # #936: an option, as every decision is (the owner, 12-31)
+        self.photonsDark = QCheckBox("Subtract Monc's dark rate (50 counts/s)", w)
+        self.photonsDark.setObjectName('normPhotonsDarkCheckBox')
+        addendumtip.tip(self.photonsDark, "Per incident photon, Monc's dark rate taken off each reading's rate first.",
+                        'exp.norm.divide-by')
+        self.photonsDark.toggled.connect(lambda on: self._changed(photons_dark=on))
+        g.addWidget(self.photonsDark, 4, 1, 1, 2)
+
+        g.addWidget(_key('Error model', w), 5, 0)
         self.errorLabel = QLabel('Gaussian, σ 0.04 % per reading, Monc or Monp', w)
         self.errorLabel.setObjectName('normErrorModelLabel')
         self.errorLabel.setWordWrap(True)
-        g.addWidget(self.errorLabel, 4, 1)
+        g.addWidget(self.errorLabel, 5, 1)
         eb = QPushButton('Errors pane…', w)
         eb.setObjectName('normErrorsPushButton')
         addendumtip.tip(eb, 'The Errors pane, where the monitor\'s error model is set.', 'exp.norm.errors')
         eb.clicked.connect(self.errorsRequested.emit)
-        g.addWidget(eb, 4, 2, Qt.AlignRight)
+        g.addWidget(eb, 5, 2, Qt.AlignRight)
 
-        g.addWidget(_key('Absorbers', w), 5, 0)
+        g.addWidget(_key('Absorbers', w), 6, 0)
         self.absorbersLabel = QLabel(w)
         self.absorbersLabel.setObjectName('normAbsorbersLabel')
         self.absorbersLabel.setWordWrap(True)
-        g.addWidget(self.absorbersLabel, 5, 1)
+        g.addWidget(self.absorbersLabel, 6, 1)
         abb = QPushButton('Absorbers…', w)
         abb.setObjectName('normAbsorbersPushButton')
         addendumtip.tip(abb, 'The Absorbers dialog: the switch, what it divides and the foils.', 'exp.norm.absorbers')
         abb.clicked.connect(self.absorbersRequested.emit)
-        g.addWidget(abb, 5, 2, Qt.AlignRight)
-        g.setRowStretch(6, 1)
+        g.addWidget(abb, 6, 2, Qt.AlignRight)
+        g.setRowStretch(7, 1)
         g.setColumnStretch(1, 1)                       # the labels' column as narrow as its words
         return w
 
@@ -308,7 +316,22 @@ class NormDialog(QDialog):
                            'Xspress3 corrects its own dead time, so its two times are equal and the factor is 1. '
                            'The one model so far.', dw))
         g.addWidget(dw, 1, 1)
-        g.setRowStretch(2, 1)
+
+        g.addWidget(_key('Slow points', w), 2, 0)          # #936: EXAFS's treatment, each an option (the owner)
+        self.slowPoints = QCheckBox('Leave out the points whose Monc counted below 2000 counts/s', w)
+        self.slowPoints.setObjectName('normSlowPointsCheckBox')
+        addendumtip.tip(self.slowPoints, 'A point with the beam off or slow is left out and said, as EXAFS does.',
+                        'exp.norm.vortex')
+        self.slowPoints.toggled.connect(lambda on: self._changed(slow_points_out=on))
+        g.addWidget(self.slowPoints, 2, 1)
+        g.addWidget(_key('Empty window', w), 3, 0)
+        self.emptyWindow = QCheckBox("Give a window with no count one count's error", w)
+        self.emptyWindow.setObjectName('normEmptyWindowCheckBox')
+        addendumtip.tip(self.emptyWindow, "An empty window's error is one count's, as EXAFS gives it, not 0.",
+                        'exp.norm.vortex')
+        self.emptyWindow.toggled.connect(lambda on: self._changed(empty_window_one_count=on))
+        g.addWidget(self.emptyWindow, 3, 1)
+        g.setRowStretch(4, 1)
         g.setColumnStretch(1, 1)
         return w
 
@@ -324,7 +347,8 @@ class NormDialog(QDialog):
         reads frames as stored)."""
         self._value = D.value_of(value)
         widgets = (list(self.byButtons.values()) + [self.gainMonc, self.gainMonp] + list(self.flatButtons.values())
-                   + [self.badIterationsSpin, self.badFactorSpin] + list(self.deadButtons.values()))
+                   + [self.badIterationsSpin, self.badFactorSpin] + list(self.deadButtons.values())
+                   + [self.photonsDark, self.slowPoints, self.emptyWindow])
         for wdg in widgets:
             wdg.blockSignals(True)
         self.byButtons[self._value['by']].setChecked(True)
@@ -334,6 +358,9 @@ class NormDialog(QDialog):
         self.badIterationsSpin.setValue(self._value['bad_pixel_iterations'])
         self.badFactorSpin.setValue(self._value['bad_pixel_factor'])
         self.deadButtons[self._value['dead_time']].setChecked(True)
+        self.photonsDark.setChecked(self._value['photons_dark'])
+        self.slowPoints.setChecked(self._value['slow_points_out'])
+        self.emptyWindow.setChecked(self._value['empty_window_one_count'])
         for wdg in widgets:
             wdg.blockSignals(False)
         self.absorbersLabel.setText(
@@ -370,6 +397,7 @@ class NormDialog(QDialog):
         where the default flat field follows it and that reads frames as stored."""
         by = self._value['by']
         self.gainMonc.setEnabled(by == 'Monc')
+        self.photonsDark.setEnabled(by == 'photons')       # #936: it matters per incident photon only
         self.badFactorSpin.blockSignals(True)
         self.badFactorSpin.setValue(self._value['bad_pixel_factor'])
         self.badFactorSpin.blockSignals(False)

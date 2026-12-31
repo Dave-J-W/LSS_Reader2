@@ -380,7 +380,7 @@ One dialog for what every experiment divides by and for each detector's correcti
 
 <a id="exp.norm.divide-by"></a>
 ### Divide by
-<!-- key: exp.norm.divide-by; controls: normByMoncRadioButton, normByPhotonsRadioButton, normByMonpRadioButton, normByTimeRadioButton, normByNoneRadioButton -->
+<!-- key: exp.norm.divide-by; controls: normByMoncRadioButton, normByPhotonsRadioButton, normByMonpRadioButton, normByTimeRadioButton, normByNoneRadioButton, normPhotonsDarkCheckBox -->
 *Experiment layout › Monitors and detectors › Monitors, or the norm badge's drop-down*
 
 What every experiment divides each frame, spectrum or detector column by (the owner: "everything follows monitors tab. But allow users to not use monc at all"):
@@ -392,6 +392,8 @@ What every experiment divides each frame, spectrum or detector column by (the ow
 - **Nothing**: counts per frame or spectrum.
 
 There is no exception (the owner, 2026-12-27: "there's really only three kinds of data: monitors, pilatus, vortex. These distinctions of 'dynamics and EXAFS' are artificial when it comes to monitor normalization"): the reductions, Dynamics (burns, runs, tracks), EXAFS (I0 is the divisor), the Raw data views, Alignment's curves and the sample-height fits of its beam height and of the timeline all follow it. Two things are not normalisations and keep their own: the dose, a count of photons from Monc's calibration, and the beam's width, fitted on the S1 slit scans' counts as recorded, since a monitor downstream of S1 would divide the profile out. The count time and nothing carry no error of their own, so the monitor's error model is left out; the legacy error model, which takes the monitor as Poisson counts, refuses them. Whatever is divided by, an MCA's real/live correction stays, and the monitor rule still judges Monc against Monp and EXAFS's beam checks still read Monc. Reflectivity still joins the scans in the patch and sets R to 1 below Qc, so a gain or per-photon factor changes nothing there. Fluorescence and EXAFS take Monp from their scan's Monp column, one spectrum to a point, since the MCA files record only Monc.
+
+**Per photon: subtract Monc's dark rate** (#936, on by default): per incident photon, Monc's dark rate (50 counts/s where the file records none) is taken off each reading's rate before the photon factor, so that a slow reading is not counted as photons it never saw: ×r/(r − 50) on the factor, 2.6 % at 2000 counts/s, 0.05 % at 10⁵. The cuts, GIXOS, GISAXS, the curves and Fluorescence always did; EXAFS does since #936. Untick it for the factor without the dark rate. It is live only with Monc Photons chosen. GID's per-photon frame scale takes no dark rate yet.
 
 <a id="exp.norm.gain"></a>
 ### Gain correction (Monc, Monp)
@@ -437,10 +439,12 @@ The whole-frame bad-pixel pass, run on every frame as it is read (`TwoDDetector.
 
 <a id="exp.norm.vortex"></a>
 ### SDD/Vortex (Monitors and detectors)
-<!-- key: exp.norm.vortex; controls: normVortexTab, normDeadTimeRealLiveRadioButton -->
+<!-- key: exp.norm.vortex; controls: normVortexTab, normDeadTimeRealLiveRadioButton, normSlowPointsCheckBox, normEmptyWindowCheckBox -->
 *Experiment layout › Monitors and detectors › SDD/Vortex*
 
 How every experiment corrects its Vortex spectra (#918, #933): Fluorescence, EXAFS and the burn tests. **Dead time: Real/live**, the one model the core has (`PreReduction.dead_time`): each spectrum is multiplied by its real time over its live time, both from the file's `#@CTIME` (`fluorescence.normalise_spectrum`). The seven-element Xspress3 corrects its own dead time (D48), so its two times are equal and the factor is 1. The pile-up beyond real/live is an option of the line fits (the old GUI's MCA Fit options, #421), not of this tab. More options for these spectra join this tab as the core gets them.
+
+**Slow points** (#936, on by default): a point whose Monc counted below 2000 counts per second of its real time (the beam off, or slow) is left out, and Messages says how many, as EXAFS always did; Fluorescence (and so the burn tests' fluorescence and Dynamics' spectra) did only when the monitor rule ran. Untick it to keep them. **Empty window** (#936, on by default): a window with no count gets one count's error, real/live × A(n) × gain / M, as EXAFS gives it, rather than 0, so that a fit or a merge never takes such a point as exact. Untick it for error 0. Both are EXAFS's treatment, the template for every Vortex reduction (the owner, 2026-12-27: "Work on exafs surpassed the rest of the fluorescence production chain and so it needs to be the template for other vortex stuff"), made options as every decision is (the owner, 2026-12-31).
 
 <a id="exp.norm.restore"></a>
 ### Restore defaults (Monitors and detectors)

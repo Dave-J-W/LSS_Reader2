@@ -289,3 +289,46 @@ def test_a_preference_kept_before_the_detector_keys_comes_back_with_them_at_thei
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+def test_the_vortex_options_and_per_photon_s_dark_rate_round_trip(qapp, recorder):
+    """#936: the SDD/Vortex tab's slow points and empty window and the Monitors tab's dark rate (live with Monc
+    Photons only), ticked by default; each round-trips, a default stays the default, the Fluorescence page's badge
+    names them away from their defaults, and Fluorescence takes the object (its recipe names it)."""
+    from expgui import divide as D
+    from expgui import fluo as F
+    from expgui.normdialog import NormDialog
+    from lss_core import fitlines
+    from lss_core.prereduce import PreReduction
+    d = NormDialog()
+    got = _emitted(d)
+    assert d.slowPoints.isChecked() and d.emptyWindow.isChecked() and d.photonsDark.isChecked()
+    assert not d.photonsDark.isEnabled()                                     # Monc: per photon not asked for
+    d.slowPoints.setChecked(False)
+    assert got[-1] == dict(D.DEFAULT, slow_points_out=False) and D.stored(got[-1]) is not None
+    d.emptyWindow.setChecked(False)
+    assert got[-1] == dict(D.DEFAULT, slow_points_out=False, empty_window_one_count=False)
+    d.byButtons['photons'].setChecked(True)
+    assert d.photonsDark.isEnabled()
+    d.photonsDark.setChecked(False)
+    assert got[-1]['photons_dark'] is False
+    v = got[-1]
+    assert D.pre(v) == PreReduction(by='photons', photons_dark=False, slow_points_out=False,
+                                    empty_window_one_count=False)
+    assert D.badge_text(v, 'fluorescence') == ('/ Monc photons · no dark rate · Vortex: slow points kept, empty '
+                                               'windows without error')
+    assert not D.page_default(dict(D.DEFAULT, slow_points_out=False), 'fluorescence')
+    assert D.page_default(dict(D.DEFAULT, slow_points_out=False), 'gid')           # a Vortex setting: not GID's
+    assert D.for_experiment(dict(D.DEFAULT, slow_points_out=False), 'gid') is None
+    d.restoreButton.click()
+    assert got[-1] == D.DEFAULT and d.slowPoints.isChecked() and d.emptyWindow.isChecked()
+    # the Fluorescence page: the object where a Vortex option is off, its recipe naming it; the keywords otherwise
+    off = dict(D.DEFAULT, slow_points_out=False)
+    kw = D.apply(dict(F.fluo_kwargs(dict(F.DEFAULTS)), monitor_gain=True), off)
+    assert kw['pre'] == PreReduction(slow_points_out=False) and 'monitor_gain' not in kw and 'absfac' not in kw
+    text = fitlines.fluorescence_recipe([1], kw)
+    assert 'pre=PreReduction(slow_points_out=False)' in text
+    assert 'pre=' not in fitlines.fluorescence_recipe([1], D.apply(F.fluo_kwargs(dict(F.DEFAULTS)), None))
+    assert 'pre' in F.exafs_kwargs(dict(F.DEFAULTS, divide=off))
+    d.deleteLater()
+    assert recorder.exceptions == []

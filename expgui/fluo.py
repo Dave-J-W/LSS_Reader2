@@ -183,9 +183,9 @@ def exafs_kwargs(st):
     for k in ('monc_level', 'drift_cut'):
         if st.get(k) is not None:
             ekw[k] = st[k]
-    ekw.update(_divide.pre(st.get('divide')).frame_kw())    # #921, #933: I0 is what every experiment divides by,
-    #                                                         and the absorbers (absfac 1: kept in)
-    return ekw
+    # #921, #933, #936: I0 is what every experiment divides by, and the absorbers (absfac 1: kept in); the object
+    # itself where the SDD/Vortex tab or per photon's dark rate is away from its default
+    return _divide.apply(ekw, st.get('divide'))
 
 
 # the layout writes the sum's rows under every main result (the review's S5 of #739 step 9: a fix; Combined as the
@@ -207,7 +207,7 @@ def fluo_job(exp, scans, st, progress=None):
     elements = bool(st.get('elements')) and mode == 'xfntr'
     if mode == 'exafs':
         kw.pop('monitor_doubt', None)            # EXAFS takes the rule in Experiment.exafs below (its own witness)
-    kw.update(_divide.pre(st.get('divide')).frame_kw())    # #921: the global normalisation, EXAFS no exception
+    kw = _divide.apply(kw, st.get('divide'))     # #921, #936: the global normalisation, EXAFS no exception
     flu = exp.fluorescence(scans, elements=elements, **kw)
     sp = exp.spectra(scans, st.get('channels'))
     rep = getattr(flu, 'doubt', None)            # #621: the spectra the monitor rule left out, out of the list too
@@ -1820,7 +1820,7 @@ class DynamicsPage(base.DynamicsBase):
                     channels=st.get('channels'), monitor=st.get('monitor'), errors=errors_model(st),
                     poisson=bool(st.get('poisson', True)), detector_width=lo_.get('detector_width'),
                     noise_kev=float(lo_.get('noise_kev', 0.12)), strip_escapes=lo_.get('strip_escape', True),
-                    **_divide.pre(st.get('divide')).frame_kw())   # #921: as Reduce & fit takes it
+                    **_divide.pre(st.get('divide')).call_kw('frame'))   # #921, #936: as Reduce & fit takes it
 
     def job(self):
         return dynamics_job
