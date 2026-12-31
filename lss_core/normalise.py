@@ -13,6 +13,17 @@ PHYSICS_ISSUES P2/P3.)
 In the budget error model (lss_core.errors) σ_R is the counting part only,
 σ_I·a/M, and the monitor part is returned separately as MonitorTerms, to
 be applied to whole sums (``frame_terms``).
+
+**The counts form** (#935, stage 3 of the pre-reduction refactor #929; the
+owner, 2026-12-27: bit-for-bit relaxed for this refactor to 1e-12 relative).
+In the budget model the line cuts, GIOXS and GISAXS divide once: a frame's
+counts (or the pixels a reduction sums, or Σ counts over frames summed) by
+its normalisation number n = M / (a · gain) (``counts_per_unit``), or by Σ n
+(``divide_counts``; ``lss_core.cuts.CountSum``), instead of normalising every
+pixel of every frame first. The monitor terms then hold the raw counts with
+the coefficient u_M / n (``frame_terms(..., scale=1/n)``), the same amplitudes.
+``normalise_frame`` stays for the legacy error model, whose per-pixel I²/M³
+term is not a rounding, for the legacy mean and for the old GUI.
 """
 import numpy as np
 
@@ -43,8 +54,19 @@ def _normalise_frame(counts, errors, monitor, absfac, absnum, model):
 
 
 def counts_per_unit(monitor, absfac=1.0, absnum=0, gain=1.0):
-    """Raw counts per unit of a frame normalised as ``normalise_frame`` does: M / (a · gain)."""
+    """Raw counts per unit of a frame normalised as ``normalise_frame`` does: M / (a · gain). The frame's normalisation
+    number n of the counts form (``divide_counts``), and its weight in Sum All (``cuts.frame_normaliser``)."""
     return float(monitor) / (float(attenuation(absfac, absnum)) * float(gain))
+
+
+def divide_counts(counts, errors, normaliser):
+    """(counts / n, errors / n): raw counts and their counting σ divided once by a normalisation number n (#935). For
+    one frame n = M / (a · gain) (``counts_per_unit``); for frames summed n = Σ n_i (``cuts.CountSum``). The budget
+    model's frame normalisation: R = I · a · gain / M and σ_R = σ_I · a · gain / M as ``normalise_frame`` gives them,
+    to rounding (the owner's 1e-12 relative for this refactor), applied to the pixels or sums a reduction uses rather
+    than to every pixel of the frame first. ``counts`` and ``errors`` may be whole frames, a region or a cut's sums."""
+    n = float(normaliser)
+    return np.true_divide(counts, n), np.true_divide(errors, n)
 
 
 def unnormalise_frame(value, error, monitor, absfac=1.0, absnum=0, model=None, gain=1.0):
@@ -62,7 +84,10 @@ def unnormalise_frame(value, error, monitor, absfac=1.0, absnum=0, model=None, g
 
 def frame_terms(key, normalised, monitor, model, scale=1.0):
     """MonitorTerms of one normalised frame (budget mode): every sum over
-    it carries the amplitude scale · Σ normalised · u_M(monitor)."""
+    it carries the amplitude scale · Σ normalised · u_M(monitor). In the
+    counts form (#935) ``normalised`` is the frame's raw counts and ``scale``
+    1/n (1/Σn for frames summed; 1 for a cut of raw counts divided afterwards):
+    the same amplitudes."""
     t = MonitorTerms()
     t.add(key, normalised, scale, float(as_model(model).monitor.relative(monitor)))
     return t

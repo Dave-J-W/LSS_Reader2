@@ -53,10 +53,12 @@ class Reduction:
 TITLES = {'pilatus': 'Pilatus frames', 'vortex': 'Vortex spectra', 'columns': 'SPEC columns'}
 
 ABOUT = {
-    'pilatus': "The 100K and the 1M. Each frame is read, its pixels checked and given errors, then divided by its "
-               "divisor, given its gain and its absorbers taken out (`Experiment._frame_normalised`), as the line "
-               "cuts, GIXOS, GISAXS and the Background frames take it. Reflectivity and GID leave earlier and do the "
-               "rest their own way.",
+    'pilatus': "The 100K and the 1M. Each frame is read, its pixels checked and given errors, and given one "
+               "normalisation number, its divisor over its gain and its absorbers' factor; the line cuts, GIXOS and "
+               "GISAXS divide the counts they use by it once (#935; `Experiment._cut_counts`, "
+               "`Experiment._normalised_counts`), and the legacy error model and the Background frames normalise "
+               "every pixel (`Experiment._frame_normalised`). Reflectivity and GID leave earlier and do the rest "
+               "their own way.",
     'vortex': "One element or seven. Fluorescence's path: each spectrum read, normalised channel by channel and "
               "summed over the window (`Experiment._normalised`). EXAFS leaves after the read and does the rest point "
               "by point in its own loop (`lss_core.exafs`), the template for the other Vortex work (the "
@@ -119,15 +121,20 @@ CHAINS = {
              "The one lookup every reduction and the dose take (#934), through Experiment._frame_absfac and "
              "absorber_model; prereduce.frame_factors gathers it with the gain and the divisor. A ValueError for "
              "absorbers in at an energy whose factor is not known."),
-        Step('Normalise the frame', 'lss_core.normalise:normalise_frame', (),
-             "R = I × A(n) × gain / M per pixel; σ_R its counting part, σ_I × A(n) × gain / M, in the budget "
-             "model, and with the monitor's Poisson term I²/M³ in the legacy one",
-             "Through Experiment._frame_normalised (the cut, GIXOS, GISAXS). The Background frames' image "
-             "(Experiment._background_image, TwoDDetector.sumFiles) does the same arithmetic."),
+        Step('Normalise the frame', 'lss_core.normalise:divide_counts', (),
+             "the frame's normalisation number n = M / (A(n) × gain) (normalise.counts_per_unit), and the counts a "
+             "reduction uses divided by it once: a cut's sums, the band GIXOS sums, a whole frame, or Σ N / Σ n for "
+             "frames summed (cuts.CountSum); σ = σ_I / n, the counting part, in the budget model (#935)",
+             "Through Experiment._cut_counts (the cut, and so the diffuse track and the burns' GID cuts) and "
+             "Experiment._normalised_counts (GIXOS, GISAXS). The legacy error model keeps R = I × A(n) × gain / M "
+             "per pixel with the monitor's Poisson term I²/M³ (normalise.normalise_frame, "
+             "Experiment._frame_normalised), as do the legacy mean, a background clipped by ignore negative and the "
+             "Background frames' image (Experiment._background_image, TwoDDetector.sumFiles)."),
         Step('Monitor term', 'lss_core.normalise:frame_terms', (),
-             "the frame's MonitorTerms (budget model): every sum over the frame carries Σ R × u_M, u_M the "
+             "the frame's MonitorTerms (budget model): every sum over the frame carries Σ N × u_M / n, u_M the "
              "divisor's relative error, added to whole sums rather than pixel by pixel",
-             "The cut (and so the diffuse track and the burns' GID cuts) and GIXOS carry them."),
+             "The cut (and so the diffuse track and the burns' GID cuts) and GIXOS carry them: on the raw counts at "
+             "u_M / n (u_M / Σn for frames summed), the same amplitudes as on the normalised frame at u_M."),
     ),
     'vortex': (
         Step('Read the spectra', 'lss_core.experiment:Experiment.spectra', (),
@@ -237,7 +244,7 @@ EXPERIMENTS = {
     'GIXOS and the diffuse track': Reduction(('pilatus',), '', (
         Step('Mean frame of each group', 'lss_core.gioxs:mean_frame', (),
              "the normalised frames in groups of aveframe (all in one by default), each group's mean (Σ / n, "
-             "√Σσ² / n)"),
+             "√Σσ² / n), over the band's columns only (#935: nothing else is summed)"),
         Step('Qz profile of the band', 'lss_core.gioxs:profile', (),
              "the mean frame summed over the band's columns (the direct beam's ± 4 by default) against Qz, every "
              "group at the first frame's geometry"),
@@ -251,9 +258,9 @@ EXPERIMENTS = {
     ), "GIXOS reduces the frames as Experiment._gioxs_frames normalises them (gioxs.reduce); the track goes through "
        "Experiment.cut."),
     'GISAXS': Reduction(('pilatus',), 'Normalise the frame', (
-        Step('Frames summed', 'lss_core.cuts:sum_frames', (),
-             "several frames as the window's Sum All: their counts and divisors summed and normalised once, "
-             "Σ N / Σ M"),
+        Step('Frames summed', 'lss_core.cuts:CountSum.result', (),
+             "several frames as the window's Sum All: their raw counts and counting variances summed and divided "
+             "once by Σ n, Σ N / Σ M (#935; cuts.sum_frames, the normalised frames weighted, in the legacy model)"),
         Step('q map', 'lss_core.gisaxs:qmap', (),
              "the frame regridded linearly onto a (Qxy, Qz) grid at the first frame's geometry, with the "
              "regridding's weights"),
@@ -262,15 +269,18 @@ EXPERIMENTS = {
         Step('Track', 'lss_core.experiment:Experiment.gisaxs_track', (),
              "a band's intensity and position frame by frame against time"),
     ), "The raw-counts mode (a preference) takes the frames as read, before the divisor, their mean when several. "
-       "The Background frames' image is taken from each normalised frame first (normalise.subtract_background)."),
+       "The Background frames' image is taken from the frames' sum (CountSum.result), or from each normalised frame "
+       "first where ignore negative clips it (normalise.subtract_background)."),
     'Line cuts': Reduction(('pilatus',), '', (
-        Step('Background subtracted', 'lss_core.normalise:subtract_background', (),
-             "each normalised frame − factor × B, B the Background frames' image made by the whole chain; variance "
-             "σ² + factor² σ_B², B's monitor terms added at −factor; negative pixels set to 0 with ignore negative"),
-        Step('Sum All', 'lss_core.cuts:sum_frames', (),
-             "the frames summed as a ratio of sums, Σ N / Σ M (the owner's F91, the default), or the old GUI's mean "
-             "of the normalised frames (cuts.mean_frame); with reject, the pixels Poisson cannot explain from the "
-             "other frames left out first (stack.find)"),
+        Step('Background subtracted', 'lss_core.experiment:Experiment._background_cut', (),
+             "factor × B taken off each frame, B the Background frames' image made by the whole chain: its cut off "
+             "each frame's cut, or B off the frames' sum (CountSum.result); variance σ² + factor² σ_B², B's monitor "
+             "terms added at −factor. With ignore negative, B off each normalised frame and its negative pixels set "
+             "to 0 first (normalise.subtract_background)"),
+        Step('Sum All', 'lss_core.cuts:CountSum.result', (),
+             "the frames summed as a ratio of sums, Σ N / Σ n, their raw counts summed and divided once (the "
+             "owner's F91, the default; #935), or the old GUI's mean of the normalised frames (cuts.mean_frame); "
+             "with reject, the pixels Poisson cannot explain from the other frames left out first (stack.find)"),
         Step('Cut', 'lss_core.cuts:frame_cut', (),
              "a direction ('Q H', 'Q V', 'Pix H', 'Pix V') and a range, on pixels, angles, Q or a diffuse axis"),
         Step('Peak fits', 'lss_core.experiment:CutResult.fit', (),
