@@ -303,8 +303,8 @@ the same files. It is also written to the log.
 ## One normalisation for every reduction: `pre=` (2026-12-31, #933)
 
 Every reduction takes its whole normalisation as one object, `pre=`
-(`lss_core.prereduce.PreReduction`), the one the Experiment layout builds from its norm badge and
-absorbers badge. The old keywords keep working and mean what they always did; give one or the other,
+(`lss_core.prereduce.PreReduction`), the one the Experiment layout builds from its norm badge, its
+absorbers badge and the Pilatus and SDD/Vortex tabs of "Monitors and detectors". The old keywords keep working and mean what they always did; give one or the other,
 not both (a ValueError says which clash).
 
 ```python

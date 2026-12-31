@@ -13,7 +13,8 @@ hooks are the old window's. Each row of the dialog is in one of three buckets in
   when a file opens; the foil prior, the low-background count and saturated points at the next reduction
   (``expgui.refl.ReflModel``); Save every reduction automatically at once (each model's ``auto_save``). At their
   defaults nothing changes: every recipe and number is as before;
-- greyed, in ``GREYED``: what the layout does not do yet, or what means something in the old GUI only. Such a row
+- greyed, in ``GREYED``: what the layout does not do yet, what means something in the old GUI only, or what the
+  layout sets with a control of its own (the PILATUS3 reading: Monitors and detectors › Pilatus, #918). Such a row
   still applies in the old GUI.
 """
 import logging
@@ -23,6 +24,7 @@ from lss_core import preferences as prefs_store
 log = logging.getLogger(__name__)
 NOT_YET = '; the layout does not follow this yet'
 OLD_ONLY = '; the old GUI only'
+PILATUS_TAB = '; in the layout, Monitors and detectors › Pilatus sets it'   # the layout's own control (#918)
 AT_OPEN = '; the layout takes it when a file opens'
 AT_REDUCE = '; the layout takes it at the next reduction'
 AT_ONCE = '; the layout takes it at once'
@@ -48,7 +50,9 @@ GREYED = {
     'plot_line_weight': NOT_YET,
     'sum_all_legacy_average': NOT_YET,     # the old frame list's Sum All (gap 'frames')
     'repeats_legacy_average': NOT_YET,     # the layout merges no repeated scans
-    'pilatus_ff_legacy': NOT_YET,
+    # the PILATUS3 reading: the layout's own setting is the Pilatus tab's flat field (expgui.divide, kept in
+    # exp_normalisation), whose default follows this row through images.FLAT_FIELD_EXACT; the row is the old GUI's
+    'pilatus_ff_legacy': PILATUS_TAB,
     'burn_legacy_tab': OLD_ONLY,           # the old burn dialog's Legacy tab
 }
 

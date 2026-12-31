@@ -375,16 +375,21 @@ def _plain_background(background):
 
 
 def script(spec, scans, background, band, aveframe, avepoint, errors, absfac=None, monitor_gain=True,
-           per_photon=False, db_pos=None, divide_by=None):
+           per_photon=False, db_pos=None, divide_by=None, pre=None):
     """The recipe of a GIOXS reduction, which lss_core.live remakes: ``gioxs = exp.gioxs(scans, background=...,
     band=..., aveframe=..., avepoint=..., errors=..., absfac=..., monitor_gain=..., per_photon=..., db_pos=...)`` and
     ``gioxs.save('<SPEC name>')``. Every keyword ``Experiment.gioxs`` reads is named, always, but ``points`` and
     ``progress`` (live carries a series that grows, and a remake is not stopped), ``background=None`` for none
     (nothing subtracted), so that a default changed later does not change a remake; ``errors`` as
     lss_core.errors.script_kw writes it (None: today's default model, named). ``divide_by`` (#921) is written only
-    when it is not Monc, so that every recipe written before reads as it did."""
+    when it is not Monc, so that every recipe written before reads as it did. ``pre`` (#933, a PreReduction): its
+    keywords in their place, and ``pre=PreReduction(...)`` where they cannot say all of it (prereduce.recipe)."""
     from .errors import as_model, script_kw
-    from . import divisor
+    from . import divisor, prereduce
+    nkw, extra = prereduce.recipe(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon,
+                                  divide_by=divide_by)
+    absfac, monitor_gain, per_photon, divide_by = (nkw['absfac'], nkw['monitor_gain'], nkw['per_photon'],
+                                                   nkw['divide_by'])
     kw = ['background=%r' % (_plain_background(background),),
           'band=%r' % (None if band is None else (float(band[0]), float(band[1])),),
           'aveframe=%r' % (None if aveframe is None else int(aveframe),),
@@ -394,6 +399,8 @@ def script(spec, scans, background, band, aveframe, avepoint, errors, absfac=Non
           'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),)]
     if divisor.script_kw(divide_by):
         kw.append(divisor.script_kw(divide_by))
+    if extra:
+        kw.append(extra)
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'gioxs = exp.gioxs(%r, %s)\ngioxs.save(%r)' % (sorted(int(s) for s in scans), ', '.join(kw), name)
 

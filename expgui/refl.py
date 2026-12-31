@@ -109,8 +109,8 @@ def reflectivity_kwargs(st):
         kw['saturated'] = 'keep'
     if st.get('rf_smear'):                 # #864: 'R_F with resolution', with the sigma_Q fitted at the edge
         kw['rf_smear'] = dict(st['rf_smear'])
-    kw.update(_divide.pre(st.get('divide')).reflectivity_kw())   # #921, #933: the divisor (said when not Monc), and
-    return kw                                                     # each scan's rows over its transmission
+    kw.update(_divide.pre(st.get('divide')).call_kw('reflectivity'))   # #921, #933: the divisor (when not Monc),
+    return kw                                   # each scan's rows over its transmission; the object where needed
 
 
 def made_with(st, again):
@@ -159,7 +159,7 @@ def run_reduce(st):
     errors = errors_model(st)
     if errors is not None:
         kw['errors'] = errors
-    kw.update(_divide.pre(st.get('divide')).reflectivity_kw())   # #921, #933
+    kw.update(_divide.pre(st.get('divide')).call_kw('reflectivity'))   # #921, #933
     return kw
 
 
@@ -475,8 +475,7 @@ class ReflModel(ExperimentModel):
         self.busy.emit('Burn test of S# %d…' % scan)
         self.follow_monitor_doubt()                 # #621: the rule as the preference holds it now
         md = self.settings.get('monitor_doubt')
-        p = _divide.pre(st.get('divide'))          # #921, #933: the divisor's keywords, the absorbers out or in
-        nkw = dict(p.divisor_kw(), **({'absorbers_out': True} if p.absorbers else {}))
+        nkw = _divide.pre(st.get('divide')).call_kw('burn')   # #921, #933: the divisor's keywords, the absorbers
         w = Worker(lambda: exp.burn(int(scan), slit=slit, bg_offset=float(st['bg_offset']),
                                     direction=st['direction'], monitor_doubt=md, **nkw))
         w.done.connect(self._burned)
@@ -1739,18 +1738,22 @@ class RawPage(QWidget):
 
     def _frame_data(self, f):
         """(image, error) of frame ``f`` as floats, read from disk once per series and kept (``self._frames``).
-        Read again after the PILATUS3 reading preference changes ("as camserver stored", which is
-        ``images.FLAT_FIELD_EXACT``): the values, their errors and the pixels' tiers depend on it."""
+        Read again after the PILATUS3 reading changes (the Pilatus tab's flat field, or the old GUI's preference
+        "as camserver stored", ``images.FLAT_FIELD_EXACT``, which its default follows) or its bad-pixel pass (#933):
+        the values, their errors and the pixels' tiers depend on them, read as the reduction reads them."""
         from lss_core import images
-        key = (self.model.exp, tuple(self.model.scans), bool(images.FLAT_FIELD_EXACT))
+        p = _divide.pre(self.model.settings.get('divide'))
+        exact = bool(images.FLAT_FIELD_EXACT) if p.exact_flat_field is None else p.exact_flat_field
+        key = (self.model.exp, tuple(self.model.scans), exact, p.bad_pixel_iterations, p.bad_pixel_factor)
         if self._frames_for is None or self._frames_for[0] is not key[0] or self._frames_for[1:] != key[1:]:
             self._frames, self._frames_for = {}, key           # another series, SPEC file or reading: nothing kept
         if self.det is None:
             from TwoDDetector import TwoDDetector
             self.det = TwoDDetector('Pilatus')
+        self.det.exact_flat_field = p.exact_flat_field
         hit = self._frames.get(f.path)
         if hit is None:
-            if self.det.openFile(f.path) == -1:              # not read: nothing kept, said by draw_frame
+            if self.det.openFile(f.path, bad_pix=p.bad_pixel_iterations, bad_fac=p.bad_pixel_factor) == -1:
                 raise IOError('%s could not be opened' % os.path.basename(f.path))
             hit = (np.array(self.det.imageData, float), np.array(self.det.errorData, float),
                    getattr(self.det, 'pixelTiers', None))

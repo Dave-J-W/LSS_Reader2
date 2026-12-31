@@ -138,9 +138,11 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     res = keep.get(key) if keep is not None else None
     if res is None:
         p = _divide.pre(st.get('divide'))                  # #921, #933: the global normalisation
-        res = exp.gid(list(scans), params=dict(response=st['response'], distance=st['distance'], **p.gid_params()),
-                      axes='Q', relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'),     # #621
-                      divide_by=p.divide_by, **errors_kw(st))
+        nkw = (dict(params=dict(response=st['response'], distance=st['distance'], **p.gid_params()),
+                    divide_by=p.divide_by) if p.keywords_say_all() else
+               dict(params=dict(response=st['response'], distance=st['distance']), pre=p))
+        res = exp.gid(list(scans), axes='Q', relax=relax, progress=progress, monitor_doubt=st.get('monitor_doubt'),
+                      **nkw, **errors_kw(st))                                                       # #621
         if keep is not None:
             keep.put(key, res)
     prod = res.products('Q')
@@ -171,9 +173,11 @@ def gid_job(exp, scans, st, progress=None, keep=None):
         from lss_core import errors as errmod
         more.append(errmod.script_kw(errors_model(st)))
     from lss_core import divisor
-    dv = _divide.pre(st.get('divide')).divide_by
-    if divisor.script_kw(dv):                              # #921: what the frames were divided by, not Monc
-        more.append(divisor.script_kw(dv))
+    p = _divide.pre(st.get('divide'))
+    if not p.keywords_say_all():                           # #933: the object, the map's params as made from it
+        more.append('pre=%r' % (p,))
+    elif divisor.script_kw(p.divide_by):                   # #921: what the frames were divided by, not Monc
+        more.append(divisor.script_kw(p.divide_by))
     map_recipe = gidmod.script(sorted(int(n) for n in scans), 'Q', res.params, res.frame_shape, relax=relax,
                                more=more)
     notes = list(getattr(res, 'warnings', None) or [])
@@ -350,14 +354,19 @@ def provenance(model):
 def views_job(exp, scans, divide=None):
     """Experiment.gid_views of ``scans``, in the page's worker thread (only the arguments are read); ``divide`` the
     global normalisation (#921): each frame over what every experiment divides by."""
-    dv = _divide.pre(divide).divide_by
-    return exp.gid_views(list(scans), **({} if dv is None else {'divide_by': dv}))
+    p = _divide.pre(divide)
+    if not p.keywords_say_all():                           # #933: its flat field and bad-pixel pass too
+        return exp.gid_views(list(scans), pre=p)
+    return exp.gid_views(list(scans), **({} if p.divide_by is None else {'divide_by': p.divide_by}))
 
 
 def image_job(exp, view, divide=None):
     """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read); with the absorbers
     out (#921) where the global normalisation takes them out."""
-    return exp.gid_view_image(view, absorbers_out=_divide.pre(divide).absorbers)
+    p = _divide.pre(divide)
+    if not p.keywords_say_all():                           # #933
+        return exp.gid_view_image(view, pre=p)
+    return exp.gid_view_image(view, absorbers_out=p.absorbers)
 
 
 class RawPage(QWidget):
@@ -1231,7 +1240,7 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
                     errors=errors_model(self.model.settings) or errmod.DEFAULT,
                     burn=dict(estimator=burn.DEFAULT_ESTIMATOR,
                               monitor_doubt=preferences.monitor_doubt()),    # #621: the burn test takes the rule
-                    norm=_divide.pre(self.model.settings.get('divide')).frame_kw())   # #921, #933
+                    norm=_divide.pre(self.model.settings.get('divide')).call_kw('frame'))   # #921, #933
 
     def job(self):
         return dynamics_job

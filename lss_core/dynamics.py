@@ -667,7 +667,7 @@ def workbook_items(res, shape):
 
 
 def recipe(scans, fit=None, mca_options=None, dose=None, errors=None, rows='mean', divide_by=None, absfac=None,
-           monitor_gain=None, per_photon=None):
+           monitor_gain=None, per_photon=None, pre=None):
     """A run's recipe, ``run = exp.dynamics(scans, ...)`` (Experiment.dynamics, which lss_core.live remakes), with the
     keywords given: ``rows`` only where it is not 'mean' (run's default), and ``errors``, the error model the run was
     made with (None, 'legacy', 'budget', a dict or an ErrorModel; lss_core.errors.as_model), as
@@ -687,5 +687,7 @@ def recipe(scans, fit=None, mca_options=None, dose=None, errors=None, rows='mean
     for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain), ('per_photon', per_photon)):
         if v is not None:
             text += ', %s=%r' % (k, v)
+    if pre is not None:                            # #933: the object, where the keywords above could not say it
+        text += ', pre=%r' % (pre,)
     head = 'from lss_core.fitcore.peaks import FitOptions\n' if fit is not None or mca_options is not None else ''
     return head + 'run = exp.dynamics(%r%s)' % (sorted(int(s) for s in scans), text)
