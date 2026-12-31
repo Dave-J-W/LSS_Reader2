@@ -31,9 +31,19 @@ badge and the Pilatus and SDD/Vortex tabs of "Monitors and detectors"), so its v
 ``PreReduction(**expgui.divide.value_of(value))``. Reductions keep their old keywords
 (``absfac``, ``monitor_gain``, ``per_photon``, ``divide_by``, ``absorbers_out``, ...) as aliases: ``of`` makes the
 object from them where no ``pre`` is given, at each reduction's own defaults, so no recipe, script or test changes.
+
+**Provenance** (#938, stage 6 item 4; the owner: "Every result records the settings and the factors it was made with
+(per frame, spectrum or point)"): every reduction sets its result's ``provenance``, a ``Provenance``: the resolved
+object, the kind of data, and a ``Factors`` row per frame, spectrum or point (its divisor, gain, per-photon factor,
+absorber setting and factor, and a Vortex spectrum's real/live), worked out by the functions the reduction uses
+(``frame_factors`` for a frame). ``describe()``, ``to_dict()`` and ``save(name)`` (``<name>.provenance.json``, a
+sidecar: no data file changes).
 """
 import dataclasses
+import os
 from dataclasses import dataclass
+
+import numpy as np
 
 from . import divisor
 
@@ -226,13 +236,18 @@ class PreReduction:
 
     def describe(self):
         """One sentence: what is divided by, the absorbers, and the detectors' settings away from their defaults."""
+        first, rest = self.phrases()
+        return '; '.join([first] + rest) + '.'
+
+    def phrases(self):
+        """(what is divided by, [the absorbers, then each other setting away from its default]): the parts of
+        ``describe``, which a result's ``Provenance.describe`` words its own way where it divided by something else."""
         words = {'Monc': 'Monc', 'photons': 'Monc per incident photon', 'Monp': 'Monp',
                  'time': 'the counting time (counts per second)', 'none': 'nothing (counts)'}[self.by]
         gain = ''
         if self.by in ('Monc', 'Monp'):
             gain = ', with its gain correction' if self.monitor_gain else ', without the gain correction'
-        parts = ['divided by %s%s' % (words, gain),
-                 'the absorbers out (over T(n))' if self.absorbers else 'the absorbers kept in']
+        parts = ['the absorbers out (over T(n))' if self.absorbers else 'the absorbers kept in']
         if self.absfac is not None:
             parts.append('absorber factor %r' % (self.absfac,))
         if not self.calibrated_foils:
@@ -247,7 +262,7 @@ class PreReduction:
             parts.append('Vortex points of a slow Monc kept')
         if not self.empty_window_one_count:
             parts.append('an empty window with error 0')
-        return '; '.join(parts) + '.'
+        return 'divided by %s%s' % (words, gain), parts
 
     @classmethod
     def from_keywords(cls, absfac=None, monitor_gain=True, per_photon=False, divide_by=None, absorbers_out=None,
@@ -294,6 +309,259 @@ def frame_factors(exp, frame, pre):
     one place a Pilatus frame's factors are worked out (``Experiment._scan_gain``, ``Experiment._frame_absfac``)."""
     return FrameFactors(frame.monitor, exp._scan_gain(frame.scan, pre), exp._frame_absfac(frame.scan, pre),
                         frame.absorber)
+
+
+# ---- provenance: what a result was made with (#938, stage 6 item 4)
+#
+# The owner, 2026-12-31: "Every result records the settings and the factors it was made with (per frame, spectrum or
+# point). Exports and recipes carry them, as Mantid's NormaliseToMonitor can return its normalisation factors."
+
+KINDS = ('pilatus', 'vortex', 'columns')          # the kinds of data (lss_core.chains.CHAINS)
+KIND_WORDS = {'pilatus': ('Pilatus frame', 'Pilatus frames'), 'vortex': ('Vortex spectrum', 'Vortex spectra'),
+              'columns': ('SPEC point', 'SPEC points')}
+DIVIDED_BY = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Seconds', 'none': 'nothing'}
+PROVENANCE_FORMAT = 'lss_reader-provenance'
+PROVENANCE_VERSION = 1
+PROVENANCE_ENDING = '.provenance.json'
+
+
+def divided_by(pre, kind='pilatus'):
+    """What each frame, spectrum or point of ``kind`` is divided by under ``pre``: 'Monc' (per incident photon too),
+    'Monp', the counting time ('Seconds' for a frame or a SPEC point, 'real time' for a Vortex spectrum) or
+    'nothing'."""
+    return 'real time' if pre.by == 'time' and kind == 'vortex' else DIVIDED_BY[pre.by]
+
+
+def _plain(v):
+    """``v`` as a Python number (an int or a float, numpy's as Python's), None and a bool as they are."""
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, (int, np.integer)):
+        return int(v)
+    return float(v)
+
+
+def _num(v):
+    """``v`` as JSON takes it: None, a bool, an int or a float (``_plain``); NaN and infinities as None."""
+    v = _plain(v)
+    return None if isinstance(v, float) and not np.isfinite(v) else v
+
+
+def _json(v):
+    """A setting's value as JSON takes it: a number (``_num``), a name, or the text a script rebuilds it from (an
+    ``absorbers.Foils``: 'absorbers.calibrated(10.0)')."""
+    if v is None or isinstance(v, (bool, int, float, np.integer, np.floating)):
+        return _num(v)
+    return v if isinstance(v, str) else repr(v)
+
+
+@dataclass(frozen=True)
+class Factors:
+    """One frame's, spectrum's or point's factors, as its reduction applied them (#938): its value is the counts over
+    ``divisor``, times ``gain``, ``photons`` (where used), ``absorber_factor`` and ``real_live`` (where applied), so the
+    counts are the value times ``n``.
+
+    - ``scan``, ``point``: where it is (the point numbered from 0 in its scan, as ``Frame.index``; None where not
+      known);
+    - ``divisor``: what it was divided by (its Monc, Monp, counting time or 1), None where nothing was (raw counts);
+    - ``gain``: that divisor's gain factor S_ref/S (Monc's, or Monp's where its header records it), 1 where none
+      applies or it is not known;
+    - ``photons``: per incident photon, Monc's counts per incident photon M/N (lss_core.flux.photon_factor), which
+      takes Monc's gain in, so ``gain`` is 1 there; None where per photon is not used;
+    - ``absorber``: the absorber setting n (None where not known); ``absorber_factor``: A(n) = 1/T(n) as applied, 1
+      with the absorbers kept in;
+    - ``real_live``: a Vortex spectrum's real over live time as applied (``fitcore.fluorescence.real_live``), None
+      where none is."""
+    scan: int
+    point: int
+    divisor: object = None
+    gain: float = 1.0
+    photons: object = None
+    absorber: object = None
+    absorber_factor: float = 1.0
+    real_live: object = None
+
+    @classmethod
+    def of(cls, scan, point, divisor, gain=1.0, absorber=None, absorber_factor=1.0, real_live=None, photons=False):
+        """A row from what a reduction worked out: ``gain`` the factor it multiplied by for the divisor, which with
+        ``photons`` True is Monc's counts per incident photon (its gain included), so it goes in ``photons`` and the
+        gain is 1."""
+        g, n = _plain(gain), _num(absorber)
+        return cls(int(scan), None if point is None else int(point), _plain(divisor), 1.0 if photons else g,
+                   g if photons else None, None if n is None else int(round(n)), _plain(absorber_factor),
+                   _plain(real_live))
+
+    @property
+    def scale(self):
+        """What a count over the divisor was multiplied by: A(n) × gain (× photons) (× real/live)."""
+        g = self.gain if self.photons is None else self.gain * self.photons
+        s = self.absorber_factor * g
+        return s if self.real_live is None else s * self.real_live
+
+    @property
+    def n(self):
+        """The normalisation number: the counts per unit of the value, divisor / ``scale`` (1 / ``scale`` where
+        nothing was divided), what Mantid's NormaliseToMonitor calls a normalisation factor; NaN for a scale of 0."""
+        s = self.scale
+        return (1.0 if self.divisor is None else self.divisor) / s if s else float('nan')
+
+    def to_dict(self):
+        """The row as JSON takes it, with its ``n`` (a value that is not a finite number as None)."""
+        d = {f.name: _num(getattr(self, f.name)) for f in dataclasses.fields(self)}
+        d['n'] = _num(self.n)
+        return d
+
+
+def _scans_text(scans):
+    if not scans:
+        return 'no scan'
+    if len(scans) == 1:
+        return 'scan %d' % scans[0]
+    if scans == list(range(scans[0], scans[-1] + 1)):
+        return 'scans %d–%d' % (scans[0], scans[-1])
+    return 'scans %s' % ', '.join(str(s) for s in scans)
+
+
+@dataclass(frozen=True, repr=False)
+class Provenance:
+    """What a result was made with (#938): the settings and, per frame, spectrum or point, the factors.
+
+    - ``pre``: the resolved PreReduction (the one given, or the one the old keywords make);
+    - ``kind``: 'pilatus', 'vortex' or 'columns' (``KINDS``), '' for a record of ``parts``;
+    - ``rows``: a ``Factors`` per frame, spectrum or point, in the result's order;
+    - ``reduction``: what made it ('Experiment.cut'); ``divided_by``: what each row's divisor is ('Monc', 'Monp',
+      'Seconds', 'real time', 'nothing', or the monitor a Fluorescence call was given); ``notes``: what else a reader
+      needs (why a factor is not applied);
+    - ``gain_applied``: False where the reduction applies no gain and no per-photon factor whatever ``pre`` says
+      (Reflectivity: its patch takes each scan's level out), so that every row's gain is 1;
+    - ``parts``: a result that gathers several kinds of data (a Dynamics run: its frames and its spectra) holds one
+      record of each here.
+
+    ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON, ``save(name)`` writes
+    ``<name>.provenance.json``; a result's own ``save`` writes none, so no file changes. A recipe carries the settings
+    (``pre=PreReduction(...)`` where its keywords cannot say them), and a remake works the factors out again."""
+    pre: PreReduction
+    kind: str
+    rows: tuple = ()
+    reduction: str = ''
+    divided_by: str = ''
+    notes: tuple = ()
+    parts: tuple = ()
+    gain_applied: bool = True
+
+    def __repr__(self):
+        return '<Provenance: %s>' % self.describe()
+
+    def scans(self):
+        """The scans of its rows (its parts' too), sorted."""
+        return sorted({r.scan for r in self.rows} | {s for p in self.parts for s in p.scans()})
+
+    def _what(self):
+        one, many = KIND_WORDS.get(self.kind, ('row', 'rows'))
+        n = len(self.rows)
+        if not n:
+            return 'no %s' % many
+        return '%d %s of %s' % (n, one if n == 1 else many, _scans_text(sorted({r.scan for r in self.rows})))
+
+    def describe(self):
+        """One sentence: what made it, how many frames, spectra or points of which scans, and what they were divided
+        by and multiplied by."""
+        what = ' and '.join(p._what() for p in self.parts) if self.parts else self._what()
+        first, rest = self.pre.phrases()
+        if self.rows and all(r.divisor is None for r in self.rows):
+            first, rest = 'raw counts, nothing divided or multiplied', []
+        elif not self.gain_applied:
+            first = 'divided by %s, without a gain or per-photon factor' % (
+                self.divided_by or divided_by(self.pre, self.kind or 'pilatus'))
+        elif self.divided_by and self.kind in KINDS and self.divided_by != divided_by(self.pre, self.kind):
+            first = 'divided by %s' % self.divided_by
+        return '%s: %s; %s.' % (self.reduction or 'a result', what, '; '.join([first] + rest))
+
+    def to_dict(self):
+        """The record as JSON takes it (numbers, names and lists; NaN as null): its format and version, what made
+        it, the sentence, the settings (the script a recipe writes, the sentence, every field), what was divided by,
+        the notes, the rows (each with its ``n``) and the parts."""
+        d = {'format': PROVENANCE_FORMAT, 'version': PROVENANCE_VERSION, 'reduction': self.reduction,
+             'kind': self.kind, 'describe': self.describe(),
+             'pre': {'script': self.pre.script(), 'describe': self.pre.describe(),
+                     'fields': {f.name: _json(getattr(self.pre, f.name)) for f in dataclasses.fields(self.pre)}},
+             'divided_by': self.divided_by, 'gain_applied': self.gain_applied, 'notes': list(self.notes),
+             'rows': [r.to_dict() for r in self.rows]}
+        if self.parts:
+            d['parts'] = [p.to_dict() for p in self.parts]
+        return d
+
+    def save(self, name, files=()):
+        """Write ``<name>.provenance.json``: ``to_dict()``, with the reader that made it and the names of the data
+        ``files`` it goes with. Returns the path. It is a sidecar: no data file changes (AGENTS.md rule 3)."""
+        import json
+        from . import buildinfo
+        d = self.to_dict()
+        out = {k: d.pop(k) for k in ('format', 'version')}
+        out['producer'] = {'name': 'LSS_Reader', 'version': buildinfo.describe() or 'unknown'}
+        if files:
+            out['files'] = [os.path.basename(str(p)) for p in files]
+        out.update(d)
+        path = str(name) + PROVENANCE_ENDING
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(out, f, indent=1, ensure_ascii=False, allow_nan=False)
+            f.write('\n')
+        return path
+
+    def select(self, idx):
+        """The record of the rows ``idx`` (indices, in that order): a result that keeps only some of its spectra."""
+        return dataclasses.replace(self, rows=tuple(self.rows[int(k)] for k in idx))
+
+    def with_rows(self, rows):
+        return dataclasses.replace(self, rows=tuple(rows))
+
+    @classmethod
+    def combined(cls, records, reduction=''):
+        """One record of several (None left out; None for none): of one kind, PreReduction and divisor, their rows in
+        turn (a curve per scan, a cut per scan); else a record of parts, one per such group. ``reduction``: what made
+        the whole (default the first record's)."""
+        flat = [p for r in records if r is not None for p in (r.parts or (r,))]
+        if not flat:
+            return None
+        groups = []                                # [(key, [records])], by equality (a setting need not hash)
+        for p in flat:
+            key = (p.kind, p.pre, p.divided_by, p.gain_applied)
+            for k, members in groups:
+                if k == key:
+                    members.append(p)
+                    break
+            else:
+                groups.append((key, [p]))
+        first = flat[0]
+        if len(groups) == 1:
+            notes = tuple(dict.fromkeys(n for p in flat for n in p.notes))
+            return dataclasses.replace(first, rows=tuple(row for p in flat for row in p.rows),
+                                       reduction=reduction or first.reduction, notes=notes)
+        parts = tuple(cls.combined(members) for _key, members in groups)
+        return cls(first.pre, '', (), reduction or first.reduction, '', (), parts,
+                   all(p.gain_applied for p in parts))
+
+
+def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=None, notes=()):
+    """The ``Provenance`` of Pilatus ``frames`` (Frames of ``exp.frames``, listed with ``pre``'s divisor) reduced under
+    ``pre`` by ``reduction``: each row from ``frame_factors``, the one place a frame's factors are worked out.
+    ``raw``: the frames taken as read, nothing divided or multiplied (GISAXS's raw counts). ``absorber_factors``:
+    {scan: A(n)} a reduction applied itself with no gain or per-photon factor (Reflectivity, whose patch takes each
+    scan's level out: ``gain_applied`` False; a scan not in it kept its absorbers in)."""
+    from .absorbers import attenuation
+    rows = []
+    for f in frames:
+        if raw:
+            rows.append(Factors.of(f.scan, f.index, None, absorber=f.absorber))
+        elif absorber_factors is not None:
+            rows.append(Factors.of(f.scan, f.index, f.monitor, absorber=f.absorber,
+                                   absorber_factor=absorber_factors.get(f.scan, 1.0)))
+        else:
+            ff = frame_factors(exp, f, pre)
+            rows.append(Factors.of(f.scan, f.index, ff.divisor, ff.gain, ff.absorber,
+                                   float(attenuation(ff.absfac, ff.absorber)), photons=pre.per_photon))
+    return Provenance(pre, 'pilatus', tuple(rows), reduction, 'nothing' if raw else divided_by(pre, 'pilatus'),
+                      tuple(notes), gain_applied=absorber_factors is None)
 
 
 def recipe(pre, **given):

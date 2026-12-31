@@ -85,6 +85,7 @@ import numpy as np
 
 from . import absorbers as absmod
 from . import monitordoubt as md
+from . import prereduce
 from .fitcore import fluorescence as fluo
 from .fitcore.target import BOOKLET_L3 as _MORE_L3
 from .errors import as_model
@@ -136,6 +137,8 @@ class ExafsResult:
     settings: object = None   # the ``monitordoubt.Settings`` the rows were cut with (None: the defaults)
     glitches: list = None     # the glitch energies (keV) of the set (``monitordoubt.mark_glitches``)
     i0: str = I0_DEFAULT      # what I0 is, as the saved file says it (#936: before, always the monitor's words)
+    provenance: object = field(default=None, repr=False, compare=False)   # lss_core.prereduce.Provenance (#938): the
+    #                           settings and each row's factors (a merged result: every point that went into it)
 
     def recut(self, level=None, drift_cut=None, sigma=None, settings=None):
         """The same scans cut again at another monc ``level`` or ``drift_cut`` (``MonitorDoubt.out``) without
@@ -149,7 +152,7 @@ class ExafsResult:
         s = settings or md.SETTINGS
         sigma = s.witness_sigma if sigma is None else sigma
         level = self.level if level is None else level
-        rows, owners, factors = [], [], []
+        rows, owners, factors, made = [], [], [], []
         notes = list(self.notes_base or [])
         if self.glitches:
             notes.append('glitches: the beam changed at %s keV in several of these scans'
@@ -161,13 +164,16 @@ class ExafsResult:
                     rows.append(d.rows[k])
                     owners.append(scan)
                     factors.append(d.absorber[k])
+                    if getattr(d, 'factors', None) is not None:     # #938: each point's factors, as applied
+                        made.append(d.factors[k])
             kept = int(np.sum(d.kept_by_detector(s) & ~out)) if level in (1, 2) else 0
             if out.any() or kept:
                 notes.append(_doubt_note(scan, why, self.monitor, level, drift_cut, sigma, s, kept))
         return ExafsResult(np.array(rows, float).reshape(-1, 5), owners, np.array(factors, float), self.window,
                            self.command, notes, fits=self.fits, doubt=self.doubt, level=level, drift_cut=drift_cut,
                            notes_base=self.notes_base, monitor=self.monitor, settings=settings,
-                           glitches=self.glitches, i0=self.i0)
+                           glitches=self.glitches, i0=self.i0,
+                           provenance=None if self.provenance is None else self.provenance.with_rows(made))
 
     def merge(self, tol_ev=MERGE_TOL_EV):
         """One row per energy: rows of different scans within ``tol_ev`` added as ΣIF / ΣI0 (the counts
@@ -202,7 +208,7 @@ class ExafsResult:
             out.append([np.average(g[:, 0], weights=g[:, 1]), i0, ifl, mu, err])
         return ExafsResult(np.array(out).reshape(-1, 5), sorted(set(self.scans)), np.full(len(out), np.nan),
                            self.window, self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, notes,
-                           merged=True, i0=self.i0)
+                           merged=True, i0=self.i0, provenance=self.provenance)     # #938: every point merged
 
     def save(self, path):
         """A column file Athena and Larch read (``larch.io.read_ascii``: the last '#' line names the columns).
@@ -508,10 +514,11 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                 if note not in notes:
                     notes.append(note)
         i0_witness = m / g                          # the monitor on the reference gain's scale (the rule's witness)
-        if per_photon and monitor == 'Monc' and (dv is None or dv == 'Monc'):
+        photon = per_photon and monitor == 'Monc' and (dv is None or dv == 'Monc')
+        if photon:
             g = _photon_g(exp, scan, e_kev, notes, _rate(m, par) if obj.photons_dark else None)   # #921, #936
         i0 = m / g
-        dm = m
+        dm, gi = m, g                               # #938: the divisor and the gain it was divided by
         if dv is not None and dv != 'Monc':         # #921: I0 is what every experiment divides by
             if dv == 'Monp':
                 col = exp.scans[scan].columns.get('Monp')
@@ -521,10 +528,10 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                                      % (scan, 'no' if col is None else len(col), count[scan]))
                 dm = float(col[int(num) - 1])
                 gp, known = divisor.gain(exp.scans[scan].parameters, 'Monp', monitor_gain)
-                i0 = dm / gp
+                i0, gi = dm / gp, gp
             else:
                 dm = float(par['Time'][1]) if dv == 'time' else 1.0
-                i0 = dm
+                i0, gi = dm, 1.0
         ifl = n_counts * tc * a
         mu = ifl / i0
         if model.budget:
@@ -536,7 +543,9 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
         err = np.sqrt((max(n_counts, 1.0) if obj.empty_window_one_count else n_counts) * (tc * a) ** 2
                       + (ifl * u) ** 2) / i0        # #936: one count's error at least, the option (on by default)
         w, r = _witness(s, e_kev, tc, a, i0_witness), _rate(m, par)     # the rule's witness: over the monitor
-        cand.append((scan, [e_kev * 1000.0, i0, ifl, mu, err], a, e_kev, r, w, int(num) - 1, _empty(s, w, r)))
+        cand.append((scan, [e_kev * 1000.0, i0, ifl, mu, err], a, e_kev, r, w, int(num) - 1, _empty(s, w, r),
+                     prereduce.Factors.of(scan, int(num) - 1, dm, gi, exp.scans[scan].parameters.get('Absorber'), a,
+                                          tc, photons=photon)))
     by = {}
     for c in cand:
         by.setdefault(c[0], []).append(c)
@@ -549,6 +558,7 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                           [c[7] for c in cc], s_)
         d.rows = np.array([c[1] for c in cc], float).reshape(-1, 5)
         d.absorber = np.array([c[2] for c in cc], float)
+        d.factors = [c[8] for c in cc]              # #938: each point's factors, which ``recut`` keeps with its row
         doubt[scan] = d
     glitches = md.mark_glitches(doubt, GLITCH_TOL_KEV, s_) if len(doubt) > 1 else []
     for scan, k in sorted(mismatch.items()):
@@ -565,7 +575,17 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                   ', I0=%s' % short if short else ''))
     return ExafsResult(np.zeros((0, 5)), [], np.zeros(0), tuple(window), command, [], doubt=doubt,
                        level=monc_level, notes_base=notes, monitor=monitor, settings=settings,
-                       glitches=glitches, i0=words).recut(monc_level, drift_cut, witness_sigma)
+                       glitches=glitches, i0=words, provenance=_provenance(obj, 'Experiment.exafs', monitor, dv)
+                       ).recut(monc_level, drift_cut, witness_sigma)
+
+
+def _provenance(pre, reduction, monitor, divide_by):
+    """The Provenance ``exafs`` and ``fitted`` start from (#938): the settings, what each point is divided by (the
+    monitor given, Monp, the spectrum's real time or nothing); ``recut`` adds the rows of the points it keeps."""
+    from . import prereduce
+    d = 'Monc' if divide_by is None else divide_by
+    return prereduce.Provenance(pre, 'vortex', (), reduction,
+                                str(monitor) if d == 'Monc' else prereduce.divided_by(pre, 'vortex'))
 
 
 # _MORE_L3 (imported above): lanthanide L3 edges with their La1 (keV; X-ray data booklet, tables 1-1 and 1-2), the
@@ -634,20 +654,21 @@ def _empty_in_box(spectrum, window):
     return not np.any(s[w, 1])
 
 
-def _divisor_i0(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain):
-    """#921: a point's I0, what its line is divided by: the file's monitor over its gain (``g``), else Monp from the
-    scan's own column (point ``k``), the spectrum's real time, or 1 for nothing (lss_core.divisor)."""
+def _divisor(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain):
+    """#921: (divisor, its gain) of a point, whose I0, what its line is divided by, is the one over the other: the
+    file's monitor and its gain ``g``, else Monp from the scan's own column (point ``k``) and its gain, the spectrum's
+    real time, or 1 for nothing (lss_core.divisor), with a gain of 1. Apart since #938, for the point's provenance."""
     from . import divisor
     d = divisor.check(divide_by)
     if d == 'Monc':
-        return float(data[monitor]) / g
+        return float(data[monitor]), g
     if d == 'Monp':
         col = exp.scans[scan].columns.get('Monp')
         if col is None or not 0 <= int(k) < len(col):
             raise ValueError('scan %d: its spectra cannot be divided by Monp: the MCA files record only Monc, and the '
                              'scan has no Monp reading for point %d' % (scan, int(k)))
-        return float(col[int(k)]) / divisor.gain(exp.scans[scan].parameters, 'Monp', monitor_gain)[0]
-    return float(par['Time'][1]) if d == 'time' else 1.0
+        return float(col[int(k)]), divisor.gain(exp.scans[scan].parameters, 'Monp', monitor_gain)[0]
+    return (float(par['Time'][1]) if d == 'time' else 1.0), 1.0
 
 
 def _photon_g(exp, scan, e_kev, notes, rate_hz=None):
@@ -774,16 +795,20 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
             notes.append('scan %d: fallback: %s' % (scan, both['fallback']))
         fitted_rows = dict(zip(keep, flu.rows)) if both is not None else {}
         nan = 0
-        rows, factors = [], []
+        rows, factors, made = [], [], []
         for k in judged:                # every judged point's row; nan where the fit gave none (left out)
-            _, _, data, par = pts[k]
+            _, num, data, par = pts[k]
             e_kev = float(par['Energy'])
             a = _absorber(exp, scan, e_kev, absorbers, calibrated_foils, absfac)
-            i0 = _divisor_i0(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain)    # #921
+            dm, gi = _divisor(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain)    # #921
+            i0 = dm / gi
             ph = 1.0                    # #921: per photon, the line's area x f(E) / g at this point's energy
-            if per_photon and monitor == 'Monc' and divisor.check(divide_by) == 'Monc':
+            photon = per_photon and monitor == 'Monc' and divisor.check(divide_by) == 'Monc'
+            if photon:
                 f = _photon_g(exp, scan, e_kev, notes, _rate(float(data[monitor]), par) if obj.photons_dark else None)
-                ph, i0 = f / g, float(data[monitor]) / f
+                ph, i0, gi = f / g, float(data[monitor]) / f, f
+            made.append(prereduce.Factors.of(scan, int(num) - 1, dm, gi, p.get('Absorber'), a, fluo.real_live(par),
+                                             photons=photon))      # #938: each point's factors, as applied
             if k in fitted_rows:
                 area, err = float(fitted_rows[k][3]), float(fitted_rows[k][4])
                 if not np.isfinite(area):
@@ -800,6 +825,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
                           None if mp_ratio is None else mp_ratio[judged], emp, s_)
         d.rows = np.array(rows, float).reshape(-1, 5)
         d.absorber = np.array(factors, float)
+        d.factors = made
         doubt[scan] = d
         if nan:
             notes.append('scan %d: %d point%s the fit gave no number left out' % (scan, nan, '' if nan == 1 else 's'))
@@ -811,5 +837,6 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
                   ', I0=%s' % short if short else ''))
     glitches = md.mark_glitches(doubt, GLITCH_TOL_KEV, s_) if len(doubt) > 1 else []
     return ExafsResult(np.zeros((0, 5)), [], np.zeros(0), window, command, [], fits=fits, doubt=doubt,
-                       level=monc_level, notes_base=notes, monitor=monitor, settings=settings,
-                       glitches=glitches, i0=words).recut(monc_level, drift_cut, witness_sigma)
+                       level=monc_level, notes_base=notes, monitor=monitor, settings=settings, glitches=glitches,
+                       i0=words, provenance=_provenance(obj, 'Experiment.exafs, fitted', monitor, divide_by)
+                       ).recut(monc_level, drift_cut, witness_sigma)

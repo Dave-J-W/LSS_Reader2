@@ -1,0 +1,233 @@
+"""Provenance (#938, stage 6 item 4 of the pre-reduction refactor #929). The owner, 2026-12-31: "Every result records
+the settings and the factors it was made with (per frame, spectrum or point). Exports and recipes carry them, as
+Mantid's NormaliseToMonitor can return its normalisation factors."
+
+Every reduction sets ``result.provenance``, a ``lss_core.prereduce.Provenance``: the PreReduction it was made with and
+one ``Factors`` row per frame, spectrum or point. The invariant (``docs/physics_notes.md``, I59): a value times its
+row's normalisation number n = divisor / (gain x photons x A(n) x real/live) gives back the counts its reduction
+summed. Held here at 1e-12 relative on the public NX file (scans 6-9, their absorbers in, Monc's gain recorded as
+2 uA/V on a copy of the header so that the gain is 2.5 and its place is tried; the counts are the same reduction
+divided by nothing with the absorbers kept in) and on the synthetic energy scan of ``test_exafs.py`` (the raw counts
+in each spectrum's window).
+"""
+import json
+import os
+import types
+
+import numpy as np
+import pytest
+
+from lss_core import gid, prereduce
+from lss_core.experiment import Experiment
+from lss_core.fitcore import fluorescence as fluo
+from lss_core.prereduce import Factors, PreReduction as P, Provenance
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
+needs_nx = pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+RTOL = 1e-12
+COUNTS = P(by='none', absorbers=False)          # the same reduction's counts: divided by nothing, the absorbers in
+
+
+def _close(got, want):
+    np.testing.assert_allclose(np.asarray(got, float), np.asarray(want, float), rtol=RTOL, atol=0)
+
+
+@pytest.fixture(scope='module')
+def nx():
+    return Experiment(NX)
+
+
+@pytest.fixture(scope='module')
+def nx_gain():
+    """NX with Monc's gain recorded as 2 uA/V on scans 6-9: a gain factor of 2.5 (NX records the reference gain)."""
+    exp = Experiment(NX)
+    for s in (6, 7, 8, 9):
+        exp.scans[s].parameters['MoncGain'] = 2e-6
+    return exp
+
+
+def _by_point(prov):
+    return {(r.scan, r.point): r for r in prov.rows}
+
+
+# ---- the rows give back the counts
+
+@needs_nx
+@pytest.mark.parametrize('summed', [False, True])
+def test_a_cuts_rows_give_back_its_counts(nx_gain, summed):
+    """Each frame's cut times its n is the cut of its counts; frames summed are sum N / sum n (Sum All), so the sum
+    times sum n is the counts' sum (the counts' own n being 1 a frame). Scan 6's absorbers are in (A(n) = 6.3e6) and
+    the gain is 2.5."""
+    pre = P()
+    c = nx_gain.cut([6, 7], 'Pix H', (40, 60), axes='Pixels', summed=summed, pre=pre)
+    raw = nx_gain.cut([6, 7], 'Pix H', (40, 60), axes='Pixels', summed=summed, pre=COUNTS)
+    prov = c.provenance
+    assert prov.pre is pre and prov.kind == 'pilatus' and prov.reduction == 'Experiment.cut'
+    frames = nx_gain.frames([6, 7])
+    assert [(r.scan, r.point) for r in prov.rows] == [(f.scan, f.index) for f in frames]
+    assert {r.gain for r in prov.rows} == {2.5} and {r.photons for r in prov.rows} == {None}
+    assert all(r.absorber_factor > 1e6 for r in prov.rows if r.scan == 6)
+    assert [r.divisor for r in prov.rows] == [f.monitor for f in frames]
+    if summed:
+        assert {r.n for r in raw.provenance.rows} == {1.0}
+        _close(c.cuts[0][:, 1] * sum(r.n for r in prov.rows), raw.cuts[0][:, 1] * len(raw.provenance.rows))
+    else:
+        for cut, counts, r in zip(c.cuts, raw.cuts, prov.rows):
+            _close(cut[:, 1] * r.n, counts[:, 1])
+    assert raw.provenance.describe().startswith('Experiment.cut: 46 Pilatus frames of scans 6–7; divided by nothing')
+
+
+@needs_nx
+def test_a_reflectivitys_rows_give_back_its_counts(nx_gain):
+    """Each frame's net signal (its row's R before the patch) times its n is the box's net counts. Reflectivity
+    applies no gain whatever the settings (the patch takes each scan's level out): its rows say 1, and it says so."""
+    r = nx_gain.reflectivity([6, 7, 8, 9], absorbers_out=True)
+    raw = nx_gain.reflectivity([6, 7, 8, 9], pre=COUNTS)
+    rows = _by_point(r.provenance)
+    assert len(rows) == len(r.provenance.rows) == len(nx_gain.frames([6, 7, 8, 9]))
+    assert {x.gain for x in r.provenance.rows} == {1.0} and not r.provenance.gain_applied
+    assert 'without a gain or per-photon factor' in r.provenance.describe()
+    for scan in r.per_scan:
+        assert r.points[scan] == raw.points[scan]
+        n = [rows[(scan, p)].n for p in r.points[scan]]
+        _close(r.per_scan[scan][:, 1] * n, raw.per_scan[scan][:, 1])
+        assert {rows[(scan, p)].absorber_factor for p in r.points[scan]} == {
+            float(nx_gain._absorber_factors([scan])[scan])}
+
+
+def _line(tmp_path, last_empty=False):
+    from test_exafs import _write_line
+    return Experiment(_write_line(str(tmp_path), last_empty=last_empty))
+
+
+def _window_counts(exp, scan, window):
+    return [float(fluo.window_sum(fluo.normalise_spectrum(d['Vortex'], par, None, par['Calib']), *window)[0])
+            for _s, _n, d, par in exp.spectra([scan])]
+
+
+def test_fluorescences_rows_give_back_each_windows_counts(tmp_path):
+    """The synthetic energy scan (one absorber unit in, live 0.95 of real, its gain 2.5): each spectrum's window sum
+    times its n is the raw counts in its window; EXAFS's mu times its point's n too."""
+    from test_exafs import BOX
+    exp = _line(tmp_path)
+    counts = _window_counts(exp, 1, BOX)
+    flu = exp.fluorescence([1], window=BOX)
+    prov = flu.provenance
+    assert prov.kind == 'vortex' and prov.divided_by == 'Monc' and len(prov.rows) == len(flu.rows) == len(counts)
+    assert {r.gain for r in prov.rows} == {2.5} and all(r.absorber_factor > 3 for r in prov.rows)
+    _close([r.real_live for r in prov.rows], [1 / 0.95] * len(counts))
+    _close([row[3] * r.n for row, r in zip(flu.rows, prov.rows)], counts)
+    ex = exp.exafs([1], window=BOX)
+    assert [(r.scan, r.point) for r in ex.provenance.rows] == [(r.scan, r.point) for r in prov.rows]
+    _close([row[3] * r.n for row, r in zip(ex.rows, ex.provenance.rows)], counts)
+    assert ex.merge().provenance == ex.provenance                     # every point that went into the merged rows
+
+
+def test_the_rows_follow_the_spectra_a_reduction_keeps(tmp_path):
+    """An aborted point (its monitor at 10 counts) is left out as slow, and its factors with it; kept, it has its
+    row. EXAFS's rows follow its own cut."""
+    from test_exafs import BOX
+    exp = _line(tmp_path, last_empty=True)
+    left = exp.fluorescence([1], window=BOX)
+    kept = exp.fluorescence([1], window=BOX, pre=P(slow_points_out=False))
+    assert len(left.rows) == len(left.provenance.rows) == len(kept.rows) - 1 == len(kept.provenance.rows) - 1
+    assert kept.provenance.rows[-1].divisor == 10
+    ex = exp.exafs([1], window=BOX, pre=P(slow_points_out=False))
+    assert len(ex.rows) == len(ex.provenance.rows)
+
+
+# ---- the provenance follows the PreReduction
+
+@needs_nx
+def test_the_provenance_follows_the_prereduction(nx):
+    f = nx.frames([6])
+    plain = nx.cut([6], 'Pix H', (40, 60), pre=P()).provenance
+    monp = nx.cut([6], 'Pix H', (40, 60), pre=P(by='Monp')).provenance
+    kept_in = nx.cut([6], 'Pix H', (40, 60), pre=P(absorbers=False)).provenance
+    photons = nx.cut([6], 'Pix H', (40, 60), pre=P(by='photons')).provenance
+    assert [r.divisor for r in plain.rows] == [x.monitor for x in f]
+    assert [r.divisor for r in monp.rows] == list(nx.scans[6].columns['Monp'][[x.index for x in f]])
+    assert monp.divided_by == 'Monp' and monp.pre == P(by='Monp') and 'divided by Monp' in monp.describe()
+    assert {r.absorber_factor for r in kept_in.rows} == {1.0} and {r.absorber_factor for r in plain.rows} != {1.0}
+    assert 'the absorbers kept in' in kept_in.describe()
+    assert {r.gain for r in photons.rows} == {1.0} and all(0 < r.photons < 1e-6 for r in photons.rows)
+    for p, q in zip(plain.rows, photons.rows):          # the same frame, its n M / (A x M/N) against M / (A x gain)
+        assert q.n == pytest.approx(p.n * p.gain / q.photons, rel=1e-12)
+    assert 'per incident photon' in photons.describe()
+
+
+@needs_nx
+def test_curves_gisaxs_and_gioxs_carry_theirs(nx):
+    c = nx.curve(6, 'L', 'Pilatus', monitor='Monc', absorbers_out=True)
+    assert c.provenance.kind == 'columns' and len(c.provenance.rows) == len(c.y)
+    raw = nx.curve(6, 'L', 'Pilatus')                                   # divided by nothing, the absorbers in
+    _close(c.y * [r.n for r in c.provenance.rows], raw.y)
+    assert raw.provenance.describe() == 'Experiment.curve: 19 SPEC points of scan 6; raw counts, nothing divided ' \
+                                        'or multiplied.'
+    m = nx.gisaxs([12])
+    assert m.provenance.reduction == 'Experiment.gisaxs' and len(m.provenance.rows) == len(m.labels)
+    assert all(r.divisor is None for r in nx.gisaxs([12], raw_counts=True).provenance.rows)
+    g = nx.gioxs([12])
+    assert g.provenance.reduction == 'Experiment.gioxs' and len(g.provenance.rows) == len(nx.frames([12]))
+
+
+def test_gids_rows_are_what_its_frame_scale_multiplies():
+    """GID's maps divide each frame by its monitor and multiply it by ``frame_scale``: the rows hold its parts
+    (``gid.frame_parts``), and the map's PreReduction is its own normalisation (a script's default map is per
+    monitor as collected, the absorbers in, whatever the background's keywords say)."""
+    frames = [types.SimpleNamespace(gain=g, wavelength=12.398419843320026 / 10.0, absorber=n, scan=1, point=k,
+                                    params={'MoncGain': 5e-6}, monitor=1e5 + k)
+              for k, (g, n) in enumerate([(1.0, 0), (2.5, 3), (1.0, 5)])]
+    for norm in gid.NORMALISE:
+        gp = gid.GIDParams(normalise=norm, gain=norm != 'photons')
+        prov = gid.provenance(frames, gp, gid.pre_of(gp, P()))
+        _close([r.scale for r in prov.rows], [gid.frame_scale(f, norm)[0] for f in frames])
+        assert [r.point for r in prov.rows] == [0, 1, 2]
+        assert prov.pre.absorbers == (norm != 'monitor') and prov.pre.per_photon == (norm == 'photons')
+    assert gid.pre_of(gid.GIDParams(), P()) == P(gain=False, gain_monp=False, absorbers=False)
+
+
+def test_a_dynamics_run_holds_its_frames_and_its_spectra(tmp_path):
+    from synthetic import dynamics as sd
+    from lss_core import dynamics
+    spec, _truth = sd.make_run(tmp_path)
+    exp = Experiment(spec)
+    res = dynamics.run(exp, list(exp.scans))
+    prov = res.provenance
+    assert prov.reduction == 'Experiment.dynamics' and [p.kind for p in prov.parts] == ['pilatus', 'vortex']
+    assert sorted((r.scan, r.point) for r in prov.parts[0].rows) == sorted(res.frames)
+    assert sorted((r.scan, r.point + 1) for r in prov.parts[1].rows) == sorted(res.spectra)
+    assert prov.describe().startswith('Experiment.dynamics: %d Pilatus frames of scans 1, 3, 5, 7, 9, 11 and %d '
+                                      'Vortex spectra' % (len(res.frames), len(res.spectra)))
+
+
+# ---- for JSON, and the file
+
+def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
+    rows = (Factors.of(6, 0, 2.2e5, 2.5, 41, 6.3e6), Factors.of(6, 1, 1e5, 1.0, None, 1.0, 1.05, photons=True),
+            Factors(7, 2, float('nan'), 1.0, None, 0, 1.0))
+    a = Provenance(P(flat_field='stored'), 'pilatus', rows[:2], 'Experiment.cut', 'Monc')
+    b = Provenance(P(), 'vortex', rows[2:], 'Experiment.fluorescence', 'Monc')
+    both = Provenance.combined([a, None, b], 'a run')
+    for prov in (a, both):
+        d = json.loads(json.dumps(prov.to_dict(), allow_nan=False))
+        assert d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == 1 and d['describe'] == prov.describe()
+    d = a.to_dict()
+    assert d['pre']['script'] == "PreReduction(flat_field='stored')" and d['pre']['fields']['flat_field'] == 'stored'
+    assert d['rows'][1]['photons'] == 1.0 and d['rows'][1]['gain'] == 1.0 and d['rows'][0]['n'] == 2.2e5 / 6.3e6 / 2.5
+    assert both.to_dict()['parts'][1]['rows'][0]['divisor'] is None                     # NaN: null
+    path = a.save(str(tmp_path / 'run'), files=[str(tmp_path / 'run_ref.txt')])
+    assert path == str(tmp_path / 'run.provenance.json')
+    with open(path, encoding='utf-8') as f:
+        saved = json.load(f)
+    assert list(saved)[:4] == ['format', 'version', 'producer', 'files'] and saved['files'] == ['run_ref.txt']
+    assert saved['rows'] == d['rows'] and saved['producer']['name'] == 'LSS_Reader'
+    assert Provenance.combined([None]) is None and Provenance.combined([a, a]).rows == rows[:2] * 2
+
+
+def test_a_foils_model_is_written_as_its_script():
+    from lss_core import absorbers
+    d = Provenance(P(absfac=absorbers.calibrated(10.0)), 'pilatus').to_dict()
+    assert d['pre']['fields']['absfac'] == 'absorbers.calibrated(10.0)'
+    json.dumps(d, allow_nan=False)
