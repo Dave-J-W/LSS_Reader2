@@ -5,6 +5,8 @@
 s01a: the nine NX school scans the burn test takes in reflectivity geometry, each burnt with its absorbers kept in
       (the GID page before) and divided by T(n) (the absorbers badge's default): s01a1 the ratio of the two runs'
       intensities, its smallest and largest over the frames; s01a2 the 5 % change time of each run.
+s02a: NX scan 7's burn with its intensities and errors times factors from 1e-3 to 1e9, its 5 % change time with the
+      trend fitters before #944 and after (``python docs/trails/929-gid-burn-absorbers/make_figs.py s02``).
 """
 import os
 import sys
@@ -92,9 +94,77 @@ def s01a(rows):
     plt.close(fig)
 
 
+
+
+# ---- s02a: the trend fit made scale-invariant (#944) ----------------------------------------------------------------
+
+def scale_sweep(factors):
+    """NX scan 7's burn (absorbers kept in) analysed as the burn test does (burn.analyse) with its intensities and
+    errors times each factor: the model chosen and the 5 % change time with the fitters before #944 (no rescaling of
+    y) and after (y and σ divided by a power of two near their median)."""
+    from lss_core import burn as burnmod, trends
+    exp = Experiment(NX)
+    res = exp.burn(7)
+    y, s = (np.asarray(a, float) for a in res.values['intensity'])
+    new = dict(trends.FITTERS)
+    old = dict(new, **{'exponential': trends._rescaled(trends._fit_exponential),
+                       'double exponential': trends._rescaled(trends._fit_double)})
+    rows = []
+    for c in factors:
+        row = [c]
+        for fitters in (old, new):
+            trends.FITTERS.clear()
+            trends.FITTERS.update(fitters)
+            t = burnmod.analyse(res.x, {'intensity': (y * c, s * c)}, errors='given')['intensity']
+            row += [t.best, float(t.change.best)]
+        rows.append(row)
+    trends.FITTERS.clear()
+    trends.FITTERS.update(new)
+    return rows
+
+
+def s02a(rows):
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=150)
+    _label(fig, 's02a')
+    c = np.array([r[0] for r in rows])
+    before = np.array([r[2] for r in rows])
+    after = np.array([r[4] for r in rows])
+    ax.plot(c, before, 'o-', ms=6, lw=1.5, color=MUTED, mec='white', mew=1.5, label='before #944')
+    ax.plot(c, after, 'o-', ms=6, lw=2, color=INK, mec='white', mew=1.5, label='after: y and σ / 2^k')
+    ax.axvline(146005.0, color=ACCENT, lw=1, ls='--')
+    ax.annotate('1/T(n) of scan 7', (146005.0, after.max()), textcoords='offset points', xytext=(4, 4), fontsize=8,
+                color=INK)
+    flipped = [r for r in rows if r[1] != rows[0][1]]
+    if flipped:                                       # one label, at the first factor where the model flips
+        ax.annotate('before: %s from x%.3g' % (flipped[0][1], flipped[0][0]), (flipped[0][0], flipped[0][2]),
+                    textcoords='offset points', xytext=(8, 8), fontsize=8, color=INK)
+    ax.set_xscale('log')
+    ax.set_xlabel("factor on scan 7's intensities and errors")
+    ax.set_ylabel('5 % change time (s)')
+    ax.set_title("s02a  the change time at every scale: before, the model flips at some; after, one value", loc='left',
+                 fontsize=10)
+    ax.legend(frameon=False, fontsize=8, loc='lower left')
+    ax.spines[['top', 'right']].set_visible(False)
+    ax.grid(True, which='major', color='#d0d7de', lw=0.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.savefig(os.path.join(HERE, 'figs', 's02a-trend-scale.png'))
+    plt.close(fig)
+
+
+def main_s02():
+    factors = [10.0 ** e for e in np.arange(-3, 9.5, 0.5)] + [146005.0]
+    rows = sorted(scale_sweep(factors))
+    for r in rows:
+        print('x%-10.4g before %-20s %.7g  after %-20s %.7g' % tuple(r))
+    s02a(rows)
+
+
 if __name__ == '__main__':
     warnings.simplefilter('ignore')
-    rows = measure()
-    for r in rows:
-        print('scan %2d  ratio %.6g..%.6g  change %.7g -> %.7g  %s -> %s' % r)
-    s01a(rows)
+    if 's02' in sys.argv[1:]:
+        main_s02()
+    else:
+        rows = measure()
+        for r in rows:
+            print('scan %2d  ratio %.6g..%.6g  change %.7g -> %.7g  %s -> %s' % r)
+        s01a(rows)

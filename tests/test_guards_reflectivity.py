@@ -175,6 +175,23 @@ def test_parameter_fields_without_selected_qz_are_silent(qapp, recorder, tmp_pat
         sweep.dispose(w, qapp, recorder)
 
 
+def _run_median_said(w, qapp, timeout=60.0):
+    """The run's median, which the patch starts on a thread (#864, reftab.refRunResStart), finished and said: its
+    message otherwise lands in whatever the test watches next, earlier or later as the machine is fast or loaded (it
+    landed after the export below on a loaded CI worker, 2026-12-31)."""
+    import time
+    end = time.monotonic() + timeout
+    while True:
+        task = getattr(w, 'refRunTask', None)
+        if task is None or task[1].done:
+            break
+        assert time.monotonic() < end, "the run's median did not finish"
+        qapp.processEvents()
+        time.sleep(0.01)
+    for _ in range(3):                           # its landing, queued as the thread ends, posts the message
+        qapp.processEvents()
+
+
 def test_export_cancelled_writes_nothing(loaded, qapp, recorder, dataset, tmp_path):
     sweep.state_pilatus_two_scans_all_frames(loaded, qapp, dataset)
     loaded.ui.pilRefPatchPushButton.click()
@@ -182,6 +199,7 @@ def test_export_cancelled_writes_nothing(loaded, qapp, recorder, dataset, tmp_pa
     loaded.uirefpatch.nextPushButton.click()
     qapp.processEvents()
     assert len(loaded.refData) > 0
+    _run_median_said(loaded, qapp)
     recorder.save_name = ''
     before = set(os.listdir(str(tmp_path)))
     recorder.messages.clear()

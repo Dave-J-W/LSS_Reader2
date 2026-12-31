@@ -1,8 +1,8 @@
 """The burn test follows the absorbers switch in both its geometries (the stage-1 note's finding 2, #929): the GID
 page's burn passed the frame keywords alone, so a scan the burn test takes in reflectivity geometry kept its absorbers
 in while the absorbers badge said out. Dividing by T(n) rescales a burn's intensities and errors by one constant per
-scan, and its change times should not move (an invariant, docs/physics_notes.md I58); on NX scan 7 they do, through
-the trend fit's own scale dependence (#944), pinned here as an expected failure."""
+scan, and its change times should not move (an invariant, docs/physics_notes.md I58). On NX scan 7 they did, through
+the trend fit's own scale dependence, until #944 made the fit scale-invariant."""
 import os
 
 import numpy as np
@@ -56,9 +56,10 @@ def test_a_burn_divided_by_its_absorbers_is_one_constant_per_scan(nx, scan):
     assert m0 == m1 and c1 == pytest.approx(c0, rel=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="#944: the double exponential's bounded fit depends on the data's scale, so "
-                                       "NX scan 7 x1.46e5 (its 1/T(n)) chooses another model")
 def test_a_burn_s_change_times_do_not_follow_the_scale(nx):
+    """NX scan 7 divided by its absorbers' transmission (x1.46e5) chose another model until #944, the double
+    exponential's bounded fit converging differently at that scale; the trend fitters now work on y / 2^k
+    (trends._y_rescaled), so the model and the change time are the same (I58)."""
     kept, out = nx.burn(7), nx.burn(7, absorbers_out=True)
     (m0, c0), (m1, c1) = _change(kept), _change(out)
     assert m0 == m1 and c1 == pytest.approx(c0, rel=1e-6)
