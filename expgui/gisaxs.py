@@ -261,7 +261,8 @@ class GISAXSModel(ExperimentModel):
         when any of them changes."""
         st = self.settings
         return (bool(st.get('raw_counts')), st.get('distance'), st.get('db_pos'), bool(st.get('pinhole', True)),
-                tuple(st.get('background') or ()), repr(st.get('divide')))
+                tuple(st.get('background') or ()), repr(st.get('divide')),
+                _divide.flat_field_exact(st.get('divide')))    # #947: the reading a flat field of None stands for
 
 
 def status_text(m):
