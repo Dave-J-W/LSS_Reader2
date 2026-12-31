@@ -20,6 +20,7 @@ from lss_core.errors import as_model
 from lss_core.experiment import Experiment
 from synthetic import gid_pinhole as gp
 from test_gioxs_core import BACKGROUND, POINTS, SAMPLE, gixos_set
+from lss_core.prereduce import PreReduction
 
 BG_ALL = {3: list(range(POINTS))}
 
@@ -111,14 +112,14 @@ def test_a_frames_sum_error_is_the_background_subtracted_frame_summed_directly(s
     fac = 0.8
     band = (43.0, 51.0)
     tr = exp.diffuse_track(list(SAMPLE), band, background=BG_ALL, errors='budget', background_factor=fac)
-    B, eB, bterms = exp._background_image(BG_ALL, 'budget', None, True, False, 0, 1)
+    B, eB, bterms = exp._background_image(BG_ALL, 'budget', PreReduction())
     region = np.s_[:, int(band[0]):int(band[1]) + 1]
     det = TwoDDetector('Pilatus')
     det.errors = model
     want_y, want_var = [], []
     for k, f in enumerate(exp.frames(list(SAMPLE))):
         det.openFile(f.path)
-        d, e, _af, _g = exp._frame_normalised(det, f, None, model, True, False)
+        d, e, _af, _g = exp._frame_normalised(det, f, PreReduction(), model)
         t = norm.frame_terms(('', k), d, f.monitor, model)
         t.extend(bterms, -fac)
         want_y.append(float(np.sum((d - fac * B)[region])))

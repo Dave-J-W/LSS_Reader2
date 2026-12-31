@@ -62,8 +62,7 @@ def map_kwargs(exp, st):
               db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
               background=background_points(exp, st.get('background')), **errors_kw(st))
     if not kw['raw_counts']:               # #921: the Monitors tab's choice (raw counts divide by nothing at all)
-        kw.update(_divide.core_kw(st.get('divide')))
-        kw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))
+        kw.update(_divide.pre(st.get('divide')).frame_kw())      # #933
     return kw
 
 

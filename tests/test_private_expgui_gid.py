@@ -63,6 +63,7 @@ import pytest
 
 import private_data
 import sweep
+from lss_core.prereduce import PreReduction
 
 pytestmark = [pytest.mark.private, pytest.mark.gui]
 
@@ -195,7 +196,7 @@ def _check_map(r, st, exp, k, fails, fi, remake):
     from lss_core import gidpeaks, live
     from expgui import divide as D
     res = exp.gid(r.scans, params=dict(response=st['response'], distance=st['distance'],
-                                       **D.gid_params(st.get('divide'))),         # #921: the absorbers and the gain
+                                       **D.pre(st.get('divide')).gid_params()),     # #921: the absorbers and the gain
                   axes='Q', relax=bool(st.get('relax')), monitor_doubt=st.get('monitor_doubt'),  # #621: the page's
                   divide_by=D.divide_by(st.get('divide')))
     if not _same(r.gid.data, res.data):
@@ -248,7 +249,7 @@ def _window_map(window, qapp, spec, out, r, st, exp=None):
         return None
     scale = 1.0
     if r.gid.params.gain and r.gid.params.normalise != 'photons':
-        gains = {round(float(exp._scan_gain(int(n), True, False)), 12) for n in r.scans} if exp is not None else set()
+        gains = {round(float(exp._scan_gain(int(n), PreReduction())), 12) for n in r.scans} if exp is not None else set()
         if len(gains) != 1:
             return None                                  # one gain per scan: the window applies none
         scale = gains.pop()

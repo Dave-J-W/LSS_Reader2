@@ -80,7 +80,7 @@ def test_script_gid_without_params_takes_the_frames_last_row(monkeypatch):
     for shape in (SHAPE_100K, LARGER):
         f = Frame()
         f.data = np.zeros(shape)
-        monkeypatch.setattr(experiment.Experiment, 'gid_frames', lambda self, *a, f=f: ([f], None))
+        monkeypatch.setattr(experiment.Experiment, 'gid_frames', lambda self, *a, f=f, **k: ([f], None))
         with pytest.raises(gm.GIDError):
             ex.gid([1])
     assert [gp.row_max for gp in seen] == [486, LARGER[0] - 1]

@@ -75,7 +75,9 @@ def _constructors():
     from .gid import GIDParams
     from .fitcore.peaks import FitOptions
     from .absorbers import Foils, calibrated      # absfac=absorbers.calibrated(10.0), as recipes write it (#145)
-    return {'GIDParams': GIDParams, 'FitOptions': FitOptions, 'Foils': Foils, 'calibrated': calibrated}
+    from .prereduce import PreReduction           # #933: pre=PreReduction(...) where the keywords cannot say it all
+    return {'GIDParams': GIDParams, 'FitOptions': FitOptions, 'Foils': Foils, 'calibrated': calibrated,
+            'PreReduction': PreReduction}
 
 
 def _value(node):

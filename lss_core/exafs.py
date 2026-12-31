@@ -385,6 +385,18 @@ def _scan_edge(exp, scan):
     return None if r is None else r[1]
 
 
+def _pre_keywords(pre, absfac, monitor_gain, per_photon, divide_by, calibrated_foils):
+    """#933: (absfac, monitor_gain, per_photon, divide_by, calibrated_foils) as ``exafs`` and ``fitted`` read them:
+    as given with no ``pre``, so that a call reads as it always did; with ``pre`` (lss_core.prereduce.PreReduction,
+    the keywords then at their defaults: ValueError otherwise), its own, as the Experiment layout passed them."""
+    from . import prereduce
+    obj = prereduce.of(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon, divide_by=divide_by,
+                       calibrated_foils=calibrated_foils)
+    if pre is None:
+        return absfac, monitor_gain, per_photon, divide_by, calibrated_foils
+    return obj.frame_absfac, obj.monitor_gain, obj.per_photon, obj.divide_by, obj.calibrated_foils
+
+
 def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
     p = exp.scans[scan].parameters
     n = p.get('Absorber')
@@ -404,7 +416,7 @@ def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
 def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='point',
           calibrated_foils=True, absfac=None, errors=None, min_monitor_cps=MIN_MONITOR_CPS,
           witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None, divide_by=None,
-          per_photon=False):
+          per_photon=False, pre=None):
     """The EXAFS curve of the energy scans ``scans`` of ``exp`` (an ``Experiment``): see the module
     docstring. ``window``: the line's (lo, hi) in keV; ``absorbers``: 'point' or 'scan'; ``absfac``: a fixed
     factor per unit (or ``absorbers.Foils``) for every point instead; ``errors``: as ``fluorescence`` (the
@@ -422,9 +434,13 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     owner: monitor normalisation has no EXAFS exception). The beam checks (a monitor at 0, below
     ``min_monitor_cps``) and the monitor rule's witness still read the file's monitor. ``per_photon`` (#921): Monc
     per incident photon at each point's own energy (lss_core.flux.photon_factor, the gain included), so that mu is
-    counts per photon across the edge, where Monc's photons per count change with the energy."""
+    counts per photon across the edge, where Monc's photons per count change with the energy. ``pre`` (#933,
+    lss_core.prereduce): the whole normalisation in one object, in place of ``absfac``, ``monitor_gain``,
+    ``per_photon``, ``divide_by`` and ``calibrated_foils``."""
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
+    absfac, monitor_gain, per_photon, divide_by, calibrated_foils = _pre_keywords(
+        pre, absfac, monitor_gain, per_photon, divide_by, calibrated_foils)
     s_ = settings = md.as_settings(monitor_doubt)
     monc_level = s_.level if monc_level is None else monc_level
     if monc_level not in MONC_LEVELS:
@@ -622,7 +638,7 @@ def _photon_g(exp, scan, e_kev, notes):
 def fitted(exp, scans, window, line_kev=None, background='quadratic', options=None, channels=None,
            monitor='Monc', monitor_gain=True, absorbers='point', calibrated_foils=True, absfac=None, errors=None,
            min_monitor_cps=MIN_MONITOR_CPS, witness_sigma=None, monc_level=None, drift_cut=None, monitor_doubt=None,
-           divide_by=None, per_photon=False, **fit):
+           divide_by=None, per_photon=False, pre=None, **fit):
     """The EXAFS curve of ``scans`` with each point's line fitted (the window's Fit lines) instead of summed over
     ``window`` (keV): see the module docstring. Each scan is fitted as one series. ``line_kev``: the line's energy
     (names the line, which turns on Fit lines' check of the sum's line and its fallback, #407; None: the range
@@ -641,6 +657,8 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     from .fitcore import peaks
     from .experiment import monitor_factor
     from . import divisor
+    absfac, monitor_gain, per_photon, divide_by, calibrated_foils = _pre_keywords(
+        pre, absfac, monitor_gain, per_photon, divide_by, calibrated_foils)
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
     s_ = settings = md.as_settings(monitor_doubt)

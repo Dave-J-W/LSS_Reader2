@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from synthetic import gid_pinhole as gp
+from lss_core.prereduce import PreReduction
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'gioxs_golden.npz')
 UPDATE = os.environ.get('LSS_UPDATE_GIOXS_GOLDEN', '') == '1'
@@ -500,7 +501,7 @@ def test_the_mean_frame_the_layout_shows_is_the_one_gioxs_sums(gixos):
     frames = exp.frames(list(SAMPLE))
     assert [(f.scan, f.point, f.qz, f.monitor, f.absorber) for f in fv.frames] == [
         (r.scan, r.index, r.qz, r.monitor, r.absorber) for r in frames]
-    chosen, data, errs, ncols = Experiment(spec)._gioxs_frames(list(SAMPLE), None, None, None, True, False, None)
+    chosen, data, errs, ncols = Experiment(spec)._gioxs_frames(list(SAMPLE), None, None, PreReduction(), None)
     assert ncols == fv.shape[1] and len(data) == len(frames)
     mean, err = gioxs.mean_frame(data, errs)
     assert np.array_equal(fv.image, mean) and np.array_equal(fv.error, err)

@@ -1329,7 +1329,7 @@ class ExperimentWindow(QMainWindow):
             if exp in D.TAKES and self.divide is not None:
                 model.settings['divide'] = dict(self.divide)
         if self.divide is not None and 'alignment' in self.models:
-            self.models['alignment'].settings.update(D.align_settings(self.divide))
+            self.models['alignment'].settings.update(D.pre(self.divide).curve_kw())
         self.normDialog = NormDialog(self, self.divide)
         self.normDialog.valueChanged.connect(self.divide_changed)
         self.normDialog.errorsRequested.connect(lambda: self.panes.show_pane('errors', True))
@@ -1437,7 +1437,7 @@ class ExperimentWindow(QMainWindow):
                 if exp in D.TAKES:
                     kw = {'divide': None if value is None else dict(value)}
                     if model is al:                 # its curves' monitor, gain, per photon and absorbers too
-                        kw.update(D.align_settings(value))
+                        kw.update(D.pre(value).curve_kw())
                     if exp == 'reflectivity' and flipped and model.settings.get('factors'):
                         from .refl import factors_for_absorbers     # typed join factors: the rows' units changed
                         kw['factors'], dropped = factors_for_absorbers(model, D.value_of(value)['absorbers'])

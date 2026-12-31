@@ -183,8 +183,8 @@ def exafs_kwargs(st):
     for k in ('monc_level', 'drift_cut'):
         if st.get(k) is not None:
             ekw[k] = st[k]
-    ekw.update(_divide.core_kw(st.get('divide')))           # #921: I0 is what every experiment divides by
-    ekw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))     # and the absorbers (absfac 1: kept in)
+    ekw.update(_divide.pre(st.get('divide')).frame_kw())    # #921, #933: I0 is what every experiment divides by,
+    #                                                         and the absorbers (absfac 1: kept in)
     return ekw
 
 
@@ -207,8 +207,7 @@ def fluo_job(exp, scans, st, progress=None):
     elements = bool(st.get('elements')) and mode == 'xfntr'
     if mode == 'exafs':
         kw.pop('monitor_doubt', None)            # EXAFS takes the rule in Experiment.exafs below (its own witness)
-    kw.update(_divide.core_kw(st.get('divide')))     # #921: the global normalisation, EXAFS no exception (the owner)
-    kw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))
+    kw.update(_divide.pre(st.get('divide')).frame_kw())    # #921: the global normalisation, EXAFS no exception
     flu = exp.fluorescence(scans, elements=elements, **kw)
     sp = exp.spectra(scans, st.get('channels'))
     rep = getattr(flu, 'doubt', None)            # #621: the spectra the monitor rule left out, out of the list too
@@ -1719,13 +1718,6 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
 
 # ---------------------------------------------------------------- Dynamics
-def _tool_kw(st):
-    """#921: the global normalisation's keywords for the burn test, only away from the core's defaults."""
-    kw = _divide.core_kw(st.get('divide'))
-    kw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))
-    return kw
-
-
 def dynamics_job(exp, scans, kw):
     """``Experiment.burn_fluorescence(scans, **kw)``, in the page's worker thread (only the arguments are read)."""
     return exp.burn_fluorescence(scans, **kw)
@@ -1828,7 +1820,7 @@ class DynamicsPage(base.DynamicsBase):
                     channels=st.get('channels'), monitor=st.get('monitor'), errors=errors_model(st),
                     poisson=bool(st.get('poisson', True)), detector_width=lo_.get('detector_width'),
                     noise_kev=float(lo_.get('noise_kev', 0.12)), strip_escapes=lo_.get('strip_escape', True),
-                    **_tool_kw(st))                 # #921: the global normalisation, as Reduce & fit takes it
+                    **_divide.pre(st.get('divide')).frame_kw())   # #921: as Reduce & fit takes it
 
     def job(self):
         return dynamics_job

@@ -441,7 +441,8 @@ def _borrowed(exp, scan, gid_scans):
 
 
 def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, monitor='Monc', errors=None,
-        dose=None, beam_mm=None, line_kw=None, divide_by=None, absfac=None, monitor_gain=None, per_photon=None):
+        dose=None, beam_mm=None, line_kw=None, divide_by=None, absfac=None, monitor_gain=None, per_photon=None,
+        pre=None):
     """The Dynamics tab's data for ``scans`` (module docstring): a
     ``DynamicsResult``. ``rows``: 'mean' (the run's signal rows,
     ``burn.signal_rows``; all rows when no peak stands out), None (all), or
@@ -455,7 +456,12 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
     reductions take them; the dose stays a count of photons from Monc."""
     from . import divisor
     _more = {} if divisor.is_default(divide_by) else {'divide_by': divide_by}
-    for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain), ('per_photon', per_photon)):
+    if pre is not None:                            # #933: the whole normalisation in one object, passed on as it is
+        from . import prereduce
+        prereduce.of(pre, divide_by=divide_by, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon)
+        _more = {'pre': pre}
+    for k, v in (() if pre is not None else (('absfac', absfac), ('monitor_gain', monitor_gain),
+                                              ('per_photon', per_photon))):
         if v is not None:
             _more[k] = v
     from . import burn as burnmod

@@ -59,7 +59,8 @@ FILL = 1e-10                                 # what the regridding gives outside
 MAP_DEFAULTS = (('raw_counts', False), ('distance', None), ('db_pos', None), ('pinhole', True), ('errors', None),
                 ('absfac', None), ('monitor_gain', True), ('per_photon', False), ('background', None),
                 ('background_factor', 1.0), ('ignore_negative', False),
-                ('divide_by', None))      # ``script``'s keywords, in its order; divide_by (#921) only when not Monc
+                ('divide_by', None),      # ``script``'s keywords, in its order; divide_by (#921) only when not Monc
+                ('pre', None))            # #933: a PreReduction in place of absfac ... divide_by (lss_core.prereduce)
 DIRECTIONS = ('H', 'V')                      # H: a qy cut (a band in Qz); V: a qz cut (a band in Qxy)
 
 
@@ -381,12 +382,20 @@ def _plain_background(background):
 
 
 def _map_kw(raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain, per_photon, background,
-            background_factor, ignore_negative, divide_by=None):
+            background_factor, ignore_negative, divide_by=None, pre=None):
     """The keywords of ``exp.gisaxs(...)`` as a recipe writes them, a list of 'name=value' texts. ``divide_by``
-    (#921) is written only when it is not Monc, so that every recipe written before reads as it did."""
+    (#921) is written only when it is not Monc, so that every recipe written before reads as it did. ``pre`` (#933,
+    a PreReduction): its keywords in place of ``absfac`` ... ``divide_by`` (lss_core.prereduce.recipe), and
+    ``pre=PreReduction(...)`` where they cannot say all of it."""
     from .errors import as_model, script_kw
-    from . import divisor
+    from . import divisor, prereduce
+    nkw, extra = prereduce.recipe(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon,
+                                  divide_by=divide_by)
+    absfac, monitor_gain, per_photon, divide_by = (nkw['absfac'], nkw['monitor_gain'], nkw['per_photon'],
+                                                   nkw['divide_by'])
     more = [divisor.script_kw(divide_by)] if divisor.script_kw(divide_by) else []
+    if extra:
+        more.append(extra)
     return ['raw_counts=%r' % bool(raw_counts),
             'distance=%r' % (None if distance is None else float(distance),),
             'db_pos=%r' % (None if db_pos is None else (float(db_pos[0]), float(db_pos[1])),),
@@ -398,7 +407,7 @@ def _map_kw(raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain,
 
 def script(spec, scans, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None, absfac=None,
            monitor_gain=True, per_photon=False, background=None, background_factor=1.0, ignore_negative=False,
-           divide_by=None):
+           divide_by=None, pre=None):
     """The recipe of a GISAXS map, which lss_core.live remakes: ``gisaxs = exp.gisaxs(scans, raw_counts=...,
     distance=..., db_pos=..., pinhole=..., errors=..., absfac=..., monitor_gain=..., per_photon=...,
     background=..., background_factor=..., ignore_negative=...)`` and ``gisaxs.save('<SPEC name>')``. Every keyword
@@ -406,7 +415,7 @@ def script(spec, scans, raw_counts=False, distance=None, db_pos=None, pinhole=Tr
     and a remake is not stopped), ``background=None`` for none, so that a default changed later does not change a
     remake; ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named)."""
     kw = _map_kw(raw_counts, distance, db_pos, pinhole, errors, absfac, monitor_gain, per_photon, background,
-                 background_factor, ignore_negative, divide_by)
+                 background_factor, ignore_negative, divide_by, pre)
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'gisaxs = exp.gisaxs(%r, %s)\ngisaxs.save(%r)' % (sorted(int(s) for s in scans), ', '.join(kw), name)
 
