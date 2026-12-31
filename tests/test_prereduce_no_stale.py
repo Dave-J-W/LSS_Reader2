@@ -75,7 +75,7 @@ REFL_MOVES = {'by-Monp', 'by-time', 'by-none', 'absorbers-in', 'absorbers-out', 
 # what the distance calibration is given (each frame's counts, monitor and scale): moved by these on NX 12
 DISTANCE_MOVES = {'by-Monp', 'by-time', 'by-none', 'by-photons', 'absorbers-in', 'absorbers-out', 'absfac',
                   'calibrated_foils', 'flat_field-stored', 'flat_field-exact', 'bad_pixel_iterations',
-                  'bad_pixel_factor'}
+                  'bad_pixel_factor', 'photons_dark'}   # photons_dark: per photon GID's scale takes the dark rate (#949)
 # the keys the layout's setting holds (expgui.divide.DEFAULT), switched as its controls switch them
 LAYOUT_SWITCHES = [s for s in SWITCHES if set(s[1]) | set(s[2]) <= {'by', 'gain', 'gain_monp', 'absorbers',
                                                                      'flat_field', 'bad_pixel_iterations',
@@ -321,6 +321,17 @@ def test_the_distance_cache_key_holds_each_frame_s_scale(monkeypatch):
     gained = [dataclasses.replace(f, gain=1.1) for f in frames]
     assert gidmod._distance_key(gained, params) != gidmod._distance_key(frames, params)
 
+
+
+@needs_nx
+def test_the_distance_cache_key_follows_per_photon_s_dark_rate():
+    """Per photon, each frame's scale takes Monc's dark rate off at its scan's rate (``PreReduction.photons_dark``,
+    #936's follow-up for GID), so the key that holds the scale holds that setting too: a calibration made with the
+    dark rate subtracted is never given for one without it."""
+    frames, params = _gid_inputs(Experiment(SPEC), P(by='photons'))
+    assert params.photons_dark is True and all(f.rate for f in frames)
+    off = dataclasses.replace(params, photons_dark=False)
+    assert gidmod._distance_key(frames, off) != gidmod._distance_key(frames, params)
 
 # ---------------------------------------------------------------- the run's median sigma_Q (qres_run's edges)
 

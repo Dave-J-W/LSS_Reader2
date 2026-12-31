@@ -718,7 +718,8 @@ def _distance_key(frames, params):
         for a in (f.data, f.background, f.background_var):
             if a is not None:
                 h.update(np.ascontiguousarray(a, dtype=float).tobytes())
-        scale = frame_scale(f, params.normalise, params.absfac, params.calibrated_foils)[0]
+        scale = frame_scale(f, params.normalise, params.absfac, params.calibrated_foils,
+                            getattr(params, 'photons_dark', True))[0]     # #936: per photon's dark too
         h.update(repr(_plain((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength,
                               f.centre, f.s2d, f.pdist, f.background_scale, f.gain, scale))
                       + tuple(sorted((k, repr(_plain(v))) for k, v in f.params.items()))).encode())
