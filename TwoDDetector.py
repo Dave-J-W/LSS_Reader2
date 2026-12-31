@@ -45,6 +45,14 @@ class TwoDDetector:
         self.roiParts=None
         self.pixelErrors=None   # pilatus3.PixelErrors of the last frame opened, when camserver's errors apply (#388)
         self.pixelTiers=None    # the last frame's pixel tiers (pilatus3.mask_tiers; negative pixels tier 0), #391
+        # #933: how this detector reads PILATUS3 frames, camserver's flat field exactly (True) or as stored (False),
+        # set from lss_core.prereduce's flat_field by the core; None follows images.FLAT_FIELD_EXACT (the old GUI's)
+        self.exact_flat_field=None
+
+    def _flatExact(self):
+        """Whether frames are read with camserver's flat field applied exactly (#390): ``exact_flat_field`` where
+        set (#933), else ``images.FLAT_FIELD_EXACT``."""
+        return _images.FLAT_FIELD_EXACT if self.exact_flat_field is None else bool(self.exact_flat_field)
 
     def _setTerms(self, terms):
         self.monitorTerms=terms if terms is not None else MonitorTerms()
@@ -61,7 +69,7 @@ class TwoDDetector:
             path=self.path+'/'+fname if self.path!=None else str(fname)
             try:
                 # fast, cached, bit-identical to the former PIL getdata() read
-                frame=read_pilatus(path)
+                frame=read_pilatus(path, exact_flat_field=self._flatExact())
             except (OSError,ValueError):
                 print  ('The File '+str(fname)+' or Path '+str(self.path)+' doesnot Exist!')
                 return -1
@@ -85,7 +93,7 @@ class TwoDDetector:
         pixels the bad-pixel pass replaced keep sqrt(value). Off with ``images.FLAT_FIELD_EXACT`` (the
         preference "PILATUS3 frames: as camserver stored (legacy)"), which also gives the stored values.
         Returns the ``PixelErrors`` (None when not used); the saturated pixels flag the points (#388)."""
-        if not _images.FLAT_FIELD_EXACT:
+        if not self._flatExact():
             return None
         from lss_core import pilatus3
         try:
@@ -113,7 +121,7 @@ class TwoDDetector:
         #463: a frame of a detector without a record (the Pilatus 1M, whose module gaps are -1 and its bad pixels
         negative too) gets tier 0 at its negative pixels and ``TIER_NONE`` elsewhere, so that no box sums a -1 or
         takes the NaN of its square root; None when it has none."""
-        if not _images.FLAT_FIELD_EXACT:
+        if not self._flatExact():
             return None
         from lss_core import pilatus3
         neg = np.asarray(frame) < 0

@@ -63,6 +63,7 @@ import pytest
 
 import private_data
 import sweep
+from lss_core.prereduce import PreReduction
 
 pytestmark = [pytest.mark.private, pytest.mark.gui]
 
@@ -248,7 +249,7 @@ def _window_map(window, qapp, spec, out, r, st, exp=None):
         return None
     scale = 1.0
     if r.gid.params.gain and r.gid.params.normalise != 'photons':
-        gains = {round(float(exp._scan_gain(int(n), True, False)), 12) for n in r.scans} if exp is not None else set()
+        gains = {round(float(exp._scan_gain(int(n), PreReduction())), 12) for n in r.scans} if exp is not None else set()
         if len(gains) != 1:
             return None                                  # one gain per scan: the window applies none
         scale = gains.pop()

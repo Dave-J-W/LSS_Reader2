@@ -22,6 +22,7 @@ from lss_core.experiment import Experiment
 from lss_core.gid import GIDParams
 from synthetic import gid_levels
 from synthetic import gid_pinhole as gp
+from lss_core.prereduce import PreReduction
 
 NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sample_data', 'NX_school',
                   '2026sep', '20260923')
@@ -129,7 +130,7 @@ def test_which_bins_a_level_keeps_does_not_depend_on_the_last_bits_of_the_backgr
     frames, _ = exp.gid_frames([11, 12], None, None, 0, 1, errors)
     B, eB = exp.gid_background({11: [0]}, errors, af, True, False)
     gpar = GIDParams.for_detector(np.shape(frames[0].data))
-    k = [normalise.counts_per_unit(f.monitor, af, f.absorber, exp._scan_gain(f.scan, True, False)) for f in frames]
+    k = [normalise.counts_per_unit(f.monitor, af, f.absorber, exp._scan_gain(f.scan, PreReduction())) for f in frames]
 
     def levels(eps):
         fr = [dataclasses.replace(f, background=B, background_var=eB ** 2, background_scale=kf * (1 + eps))

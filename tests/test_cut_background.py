@@ -14,6 +14,7 @@ import sweep
 from lss_core import live
 from lss_core.experiment import Experiment
 from test_gioxs_core import BACKGROUND, POINTS, SAMPLE, _window_gioxs, gixos_set
+from lss_core.prereduce import PreReduction
 
 DIRECTIONS = ('Q H', 'Q V', 'Pix H', 'Pix V')
 RANGES = {0: '0.005:0.02', 1: '-0.01:0.01', 2: '90:110', 3: '40:50'}
@@ -145,7 +146,7 @@ def test_reject_with_a_background_is_the_subtracted_frames_masked_sum(spec, monk
     data, errs, norms = [], [], []
     for f in exp.frames(list(SAMPLE)):
         det.openFile(f.path)
-        d, e, a, g = exp._frame_normalised(det, f, af, model, True, False)
+        d, e, a, g = exp._frame_normalised(det, f, PreReduction.from_keywords(absfac=af), model)
         data.append(d - fac * B)
         errs.append(np.sqrt(e ** 2 + fac ** 2 * eB ** 2))
         norms.append(cuts.frame_normaliser(f.monitor, a, f.absorber, g))
