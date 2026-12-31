@@ -389,13 +389,18 @@ class RawPage(QWidget):
     def sync(self):
         """The controls follow the settings: a Log scale changed on another page, or another band, redraws the frame
         once the event that changed it is done (QTimer, 0 ms: a band set by a drag is set inside the selector's own
-        release, which must not lose its axes)."""
+        release, which must not lose its axes). A change of what the frames are read with (the global normalisation,
+        ``_key``) reads them again while the page is on show, as GISAXS's Raw data does (#937: before, the mean frame
+        read with the setting before stayed until the page was shown again)."""
         on = bool(self.model.settings.get('log', True))
         if self.log.isChecked() != on:
             self.log.blockSignals(True)
             self.log.setChecked(on)
             self.log.blockSignals(False)
-        if self.frame is not None and self._drawn != (self.band_on_show(), on):
+        key = self._key()
+        if self.isVisible() and key is not None and key != self.frame_for:
+            QTimer.singleShot(0, self.load)
+        elif self.frame is not None and self._drawn != (self.band_on_show(), on):
             QTimer.singleShot(0, self.draw_frame)
 
     def log_changed(self, on):

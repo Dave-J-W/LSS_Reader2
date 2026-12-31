@@ -567,10 +567,9 @@ def test_the_gixos_raw_page_shown_again_after_a_switch_shows_the_new_setting(qap
 
 
 @needs_nx
-@pytest.mark.xfail(strict=True, reason="the GIXOS Raw page reads its frames again only when it is shown or its series "
-                                       "changes: a setting changed while it is on show leaves the mean frame as it "
-                                       "was read")
 def test_the_gixos_raw_page_follows_a_setting_changed_while_it_is_on_show(qapp, recorder, tmp_path, monkeypatch):
+    """A setting changed while the GIXOS Raw page is on show reads its frames again (its ``sync``, as GISAXS's); until
+    #937 the mean frame read with the setting before stayed until the page was shown again."""
     m, page = _gixos_raw(qapp, tmp_path, monkeypatch)
     before = page.frame
     m.change(divide=_layout({'absorbers': False}))

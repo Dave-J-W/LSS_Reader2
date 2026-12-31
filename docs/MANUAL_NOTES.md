@@ -3775,3 +3775,5 @@ A change of the norm badge, the absorbers badge or Monitors and detectors reads 
 show or when the page is shown next (`tests/test_prereduce_no_stale.py`). Before, a page could keep the frames read
 with the setting before until its series changed.
 - **GISAXS › Raw data:** its frame (the key it is kept by, `GISAXSModel.frame_key`, now holds the setting).
+- **GIXOS & diffuse › Raw data:** its mean frame, also while the page is on show (it was read again only when the
+  page was shown next).
