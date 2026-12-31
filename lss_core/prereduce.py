@@ -165,6 +165,8 @@ class PreReduction:
                 out['absfac'] = self.absfac
             if not self.calibrated_foils:
                 out['calibrated_foils'] = False
+            if not self.photons_dark:              # #936: GID's frame scale per photon follows it too
+                out['photons_dark'] = False
             return out
         out = {'normalise': 'absorbers' if self.absorbers else 'monitor', 'gain': bool(self.monitor_gain)}
         if self.absorbers and self.absfac is not None:

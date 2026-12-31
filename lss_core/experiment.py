@@ -62,13 +62,15 @@ def _ff_unit(ff):
 
 def _gid_params_of(params, pre):
     """GID's ``params`` (None, a dict or a GIDParams) with ``pre``'s normalisation (#933,
-    PreReduction.gid_params): ``normalise``, ``gain`` and ``absfac`` set from it. A dict that names any of them is
-    refused (ValueError), so that a setting is never dropped silently; a GIDParams has them replaced."""
+    PreReduction.gid_params): ``normalise``, ``gain``, ``absfac``, ``calibrated_foils`` and ``photons_dark`` set from
+    it. A dict that names any of them is refused (ValueError), so that a setting is never dropped silently; a GIDParams
+    has them replaced."""
     import dataclasses
     from . import gid as gidmod
     nkw = dict(pre.gid_params())
     nkw.setdefault('absfac', None)
     nkw.setdefault('calibrated_foils', True)
+    nkw.setdefault('photons_dark', True)          # #936: GID's per-photon frame scale, as every per-photon factor
     if isinstance(params, gidmod.GIDParams):
         return dataclasses.replace(params, **nkw)
     clash = sorted(k for k in nkw if k in (params or {}))
@@ -2574,15 +2576,18 @@ class Experiment:
         frames = [f for f in self.frames(sorted(scans), **_dkw(divide_by))
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         self._prefetch(frames, workers)
+        rates = {}                         # #936: each scan's Monc rate, for per photon's dark (gid.frame_scale)
         for f in frames:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             p = self.scans[f.scan].parameters
+            if f.scan not in rates:
+                rates[f.scan] = scan_rate(self.scans[f.scan].columns)
             wl, alpha, incidence, dth, centre = self._frame_angles(f, det.NCOLS, db_pos)
             out.append(gidmod.GIDFrame(np.array(det.imageData), np.array(det.errorData), f.monitor, f.absorber,
                                        f.scan, f.qz, alpha, incidence,
                                        dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
-                                       p))
+                                       p, rate=rates[f.scan]))
         if not out:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det

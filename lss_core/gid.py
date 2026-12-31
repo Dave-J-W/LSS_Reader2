@@ -101,6 +101,7 @@ class GIDParams:
     absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
     gain: bool = field(default=False, repr=False)   # #921: each frame x its monitor's gain factor, S_ref/S
     calibrated_foils: bool = field(default=True, repr=False)   # #934: the calibrated foils where known (the preference)
+    photons_dark: bool = field(default=True, repr=False)       # #936: per photon, Monc's dark rate subtracted
     #                                   ('monitor' and 'absorbers'; 'photons' has it already); the Experiment layout
     #                                   sets it with the Monitors tab's gain. False: per monitor count as collected
     #                                   (the old window, and every recipe written before); shown by repr only when set
@@ -165,10 +166,12 @@ NORMALISE = ('monitor', 'absorbers', 'photons')
 NORMALISE_LABELS = {'monitor': 'per monitor', 'absorbers': 'absorbers out', 'photons': 'per incident photon'}
 
 
-def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True):
+def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True, dark=True):
     """(scale, note): what frame ``f`` (GIDFrame) per monitor is multiplied by for ``normalise``. Raises GIDError
     when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons').
-    ``calibrated_foils`` (#934): the preference, as every absorber factor takes it (``absorbers.model_for``)."""
+    ``calibrated_foils`` (#934): the preference, as every absorber factor takes it (``absorbers.model_for``).
+    ``dark`` (#936, ``PreReduction.photons_dark``): per photon, Monc's dark rate is subtracted at the frame's scan rate
+    (``GIDFrame.rate``), as the cuts and the curves take it; False, or no rate known: not subtracted (before)."""
     if normalise not in NORMALISE:
         raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
     g = float(getattr(f, 'gain', 1.0) or 1.0)       # #921: GIDParams.gain (1 as collected)
@@ -188,11 +191,12 @@ def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True):
         a, how = 1.0, 'no absorber'
     if normalise == 'absorbers':
         return a * g, 'absorber %d: ×%.4g (%s)%s' % (n, a, how, gtext)
-    pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, None)
+    rate = getattr(f, 'rate', None) if dark else None
+    pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, rate)
     if pf is None:
         raise GIDError('scan %s: per incident photon is not possible: %s' % (f.scan, '; '.join(flags)))
-    return a * pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, dark not subtracted)' % (
-        n, a, how, pf, e)
+    return a * pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, %s)' % (
+        n, a, how, pf, e, 'dark subtracted at %.4g counts/s' % rate if rate else 'dark not subtracted')
 
 
 def absorber_note(frames, normalise='monitor'):
@@ -238,6 +242,7 @@ class GIDFrame:
     background_var: object = None
     background_scale: float = 0.0
     gain: float = 1.0                # #921: the frame's monitor gain factor (GIDParams.gain); 1 as collected
+    rate: float = None               # #936: its scan's Monc counts per second (monitor.scan_rate), per photon's dark
 
 
 @dataclass
@@ -525,7 +530,7 @@ def legacy_patch(frames, params, det, log=None, warn=None):
     for f in frames:
         xc, yc = f.centre
         left, right = xc - (hslit - 1) / 2, xc + (hslit - 1) / 2
-        scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils)[0]
+        scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils, getattr(gp, 'photons_dark', True))[0]
         data, error = net_frame(f)                                   # #466: a background subtracted
         det.plotHint({0: data}, {0: error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
                      vroi=[gp.row_min, gp.row_max], ax_type='Angles', wavelength=[f.wavelength], s2d_dist=[f.s2d],
@@ -610,7 +615,8 @@ def pinhole_frames(frames, params):
                                       wavelength=float(f.wavelength))
             areainfo = (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], float(f.true_alpha),
                         float(f.s2d), dp)
-            scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils)[0]   # 1 per monitor (the default)
+            scale = frame_scale(f, gp.normalise, gp.absfac, gp.calibrated_foils,   # 1 per monitor (the default)
+                                getattr(gp, 'photons_dark', True))[0]
             level.append(pinhole.PinholeFrame(np.asarray(f.data, float), float(f.monitor), g, areainfo,
                                               (p['S5L'], p['S5R']), p.get('g_l2', 0.0) - p.get('g_l1', 0.0), int(f.scan),
                                               footprint=gp.footprint, scale=scale, background=f.background,
@@ -712,7 +718,8 @@ def _distance_key(frames, params):
         for a in (f.data, f.background, f.background_var):
             if a is not None:
                 h.update(np.ascontiguousarray(a, dtype=float).tobytes())
-        scale = frame_scale(f, params.normalise, params.absfac, params.calibrated_foils)[0]
+        scale = frame_scale(f, params.normalise, params.absfac, params.calibrated_foils,
+                            getattr(params, 'photons_dark', True))[0]     # #936: per photon's dark too
         h.update(repr(_plain((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength,
                               f.centre, f.s2d, f.pdist, f.background_scale, f.gain, scale))
                       + tuple(sorted((k, repr(_plain(v))) for k, v in f.params.items()))).encode())
