@@ -86,7 +86,10 @@ CHAINS = {
         Step('Bad-pixel pass', 'TwoDDetector:TwoDDetector.removeBadPix', ('bad_pixel_iterations', 'bad_pixel_factor'),
              "hot pixels replaced by the mean of their four neighbours: those above (2 + 2i)/i × factor × that mean "
              "and above (√(frame mean) + 2)², i the iterations; none at 0 iterations, the default",
-             "TwoDDetector.openFile calls it. Reflectivity's own pass in its boxes (roi_bad_pixel_factor) is apart."),
+             "TwoDDetector.openFile calls it, on every Pilatus path that reads a frame (the cut, GIXOS, GISAXS, "
+             "Reflectivity, GID and its Raw view, the Background frames), and Experiment.mean_frame on the frames a "
+             "burn or Dynamics finds its rows in (#935). Reflectivity's own pass in its boxes (roi_bad_pixel_factor) "
+             "is apart."),
         Step('Pixel errors', 'TwoDDetector:TwoDDetector._camserverErrors', ('flat_field',),
              "each pixel's σ from camserver's arithmetic (pilatus3.pixel_uncertainty, conservative: g√n on the "
              "counts the counter saw, times the flat field, plus the roundings), √value where it cannot be used "

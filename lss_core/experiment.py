@@ -3213,12 +3213,20 @@ class Experiment:
 
     def mean_frame(self, frames, workers=None, pre=None):
         """The mean of ``frames``' images per monitor count (rows × columns, as
-        read; no bad-pixel removal), e.g. for burn.signal_rows. ``pre`` (#933): its flat field (None: the global)."""
+        read), e.g. for burn.signal_rows. ``pre`` (#933): its flat field (None: the global) and its bad-pixel pass
+        (#935: TwoDDetector.removeBadPix on each frame, as openFile does; none by default, the frames as read)."""
         from .images import read_pilatus
         self._prefetch(frames, workers)
         exact = None if pre is None else pre.exact_flat_field
-        return np.mean([np.asarray(read_pilatus(f.path, exact_flat_field=exact), float) / f.monitor for f in frames],
-                       axis=0)
+        passes = 0 if pre is None else int(pre.bad_pixel_iterations)
+        det = _pilatus(pre) if passes else None
+
+        def one(f):
+            image = np.asarray(read_pilatus(f.path, exact_flat_field=exact), float)
+            if passes:
+                image = det.removeBadPix(np.array(image), iteration=passes, factor=pre.bad_pixel_factor)[0]
+            return image / f.monitor
+        return np.mean([one(f) for f in frames], axis=0)
 
     def spectra(self, scans, channels=None):
         """(scan, spectrum number, Data, Par) for every MCA spectrum of the
