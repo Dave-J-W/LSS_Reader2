@@ -398,11 +398,11 @@ def test_a_kept_gid_map_is_keyed_on_every_key_of_the_layout_s_setting(sid, befor
 
 
 @needs_nx
-@pytest.mark.xfail(strict=True, reason="map_key holds the setting as the layout stores it, in which flat_field None "
-                                       "stands for images.FLAT_FIELD_EXACT: after the old GUI's preference changes "
-                                       "it, the GID page takes the map made with the other reading (a band change "
-                                       "or a switch back reduces with the kept map)")
 def test_a_kept_gid_map_is_not_taken_for_the_other_pilatus_reading(monkeypatch):
+    """The layout stores the flat field's default as None, which stands for ``images.FLAT_FIELD_EXACT``, the old
+    GUI's preference; ``map_key`` holds the reading it stands for, so after the preference changes the GID page makes
+    the map again rather than take the one read the other way (until #937 it took it, NX 12's map read exactly given
+    for the stored reading)."""
     from expgui import gid as G
     exp = Experiment(SPEC)
     st = dict(G.DEFAULTS, divide=None, monitor_doubt=None)

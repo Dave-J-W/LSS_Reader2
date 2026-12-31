@@ -51,9 +51,12 @@ file_part = base.file_part           # the open file's part of a map_key (base.f
 
 def map_key(exp, scans, st):
     """The key of the map that ``scans`` of the open file ``exp`` with the settings ``st`` make: the file
-    (file_part, so a map of one file, or of an earlier opening of it, is never found for another), the scans (sorted)
-    and MAP_KEYS."""
-    return (file_part(exp), tuple(sorted(int(n) for n in scans))) + tuple(str(st.get(k)) for k in MAP_KEYS)
+    (file_part, so a map of one file, or of an earlier opening of it, is never found for another), the scans (sorted),
+    MAP_KEYS, and the PILATUS3 reading the setting stands for (``divide.flat_field_exact``): at its default the flat
+    field follows the old GUI's preference (``images.FLAT_FIELD_EXACT``), which may change while the window is open,
+    so a map read the other way is never taken (#937)."""
+    return ((file_part(exp), tuple(sorted(int(n) for n in scans))) + tuple(str(st.get(k)) for k in MAP_KEYS)
+            + (_divide.flat_field_exact(st.get('divide')),))
 
 
 class MapKeep:
