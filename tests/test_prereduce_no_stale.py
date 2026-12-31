@@ -21,9 +21,9 @@ Not tested here, safe by construction: ``Experiment._beam_fits`` and ``fresnel``
 the arrays they are made from), ``pilatus3``'s calibration tables (no setting reaches them), and each model's own
 result, kept by its settings key, in which ``settings['divide']`` is.
 
-Where a cache does give a stale result the test is ``xfail(strict=True)`` and names it; nothing in the program is
-changed here (stage 5 decides each). Data: the public NX file, a few frames; the synthetic EXAFS line of
-``test_exafs`` for the Vortex fields."""
+When these tests were written, six caches gave a stale result, and seven of the tests were ``xfail(strict=True)``.
+Each cache was made fresh in a commit of its own after them (the note's step 1); each such test's docstring says what
+was stale. Data: the public NX file, a few frames; the synthetic EXAFS line of ``test_exafs`` for the Vortex fields."""
 import dataclasses
 import os
 import time
@@ -296,12 +296,11 @@ def _distance_after_switch(before, after):
 
 
 @needs_nx
-@pytest.mark.parametrize('sid, before, after', [s for s in SWITCHES if s[0] != 'calibrated_foils'],
-                         ids=[i for i in IDS if i != 'calibrated_foils'])
+@pytest.mark.parametrize('sid, before, after', SWITCHES, ids=IDS)
 def test_the_distance_cache_gives_a_switched_setting_its_own_calibration(monkeypatch, sid, before, after):
-    """``_DISTANCE_CACHE`` (16 sets) keys a calibration on each frame's counts, background, monitor, absorber and
-    angles, and the settings that make the levels (``_distance_key``): a switch that changes what the calibration is
-    given finds no calibration of the setting before."""
+    """``_DISTANCE_CACHE`` (16 sets) keys a calibration on each frame's counts, background, monitor, absorber, angles,
+    gain and scale, and the settings that make the levels (``_distance_key``): a switch that changes what the
+    calibration is given finds no calibration of the setting before."""
     _inputs_calibration(monkeypatch)
     old, warm, fresh = _distance_after_switch(before, after)
     assert warm == fresh
@@ -309,16 +308,18 @@ def test_the_distance_cache_gives_a_switched_setting_its_own_calibration(monkeyp
 
 
 @needs_nx
-@pytest.mark.xfail(strict=True, reason="_distance_key leaves out each frame's scale (GIDParams.calibrated_foils, and "
-                                       "a frame's gain): set_distance reads it (strongest_peak's profile), so a "
-                                       "calibration made with the calibrated foils is given for 50 um Al per unit. "
-                                       "On NX 11 the calibrated distance is the same to the bit either way (one scale "
-                                       "per level; measured, 2026-12-31 note), so no NX map is stale")
 def test_the_distance_cache_key_holds_each_frame_s_scale(monkeypatch):
+    """``_distance_key`` holds each frame's scale and gain, which ``set_distance`` reads (``strongest_peak``'s
+    profile). Until #937 it left them out, and a calibration made with the calibrated foils was given for 50 um Al per
+    unit (on NX 11 the calibrated distance is the same to the bit either way, one scale per level, so no NX map was
+    stale). NX's Monc gain is at the reference, a factor of 1, so a gain is put on NX 12's frames by hand."""
     _inputs_calibration(monkeypatch)
     old, warm, fresh = _distance_after_switch({}, {'calibrated_foils': False})
     assert fresh != old                                                   # the calibration is given other scales
     assert warm == fresh
+    frames, params = _gid_inputs(Experiment(SPEC), P())
+    gained = [dataclasses.replace(f, gain=1.1) for f in frames]
+    assert gidmod._distance_key(gained, params) != gidmod._distance_key(frames, params)
 
 
 # ---------------------------------------------------------------- the run's median sigma_Q (qres_run's edges)
