@@ -108,11 +108,9 @@ class PreReduction:
         """``images.read_pilatus``'s ``exact_flat_field``: True, False, or None (``images.FLAT_FIELD_EXACT``)."""
         return None if self.flat_field is None else self.flat_field == 'exact'
 
-    def frame_kw(self):
-        """The keywords of a reduction that takes the absorbers out by default (``cut``, ``gioxs``, ``gisaxs``, the
-        tracks, ``fluorescence``, ``exafs``, Dynamics' runs), only those away from its defaults (``divide_by`` None,
-        ``per_photon`` False, ``monitor_gain`` True, ``absfac`` None); the bad-pixel pass and the flat field are not
-        among them."""
+    def divisor_kw(self):
+        """The divisor's keywords away from the reductions' defaults (``divide_by`` None, ``per_photon`` False,
+        ``monitor_gain`` True): ``divide_by``, and ``per_photon`` or ``monitor_gain``."""
         kw = {}
         if self.divide_by is not None:
             kw['divide_by'] = self.divide_by
@@ -120,6 +118,13 @@ class PreReduction:
             kw['per_photon'] = True
         elif not self.monitor_gain:
             kw['monitor_gain'] = False
+        return kw
+
+    def frame_kw(self):
+        """The keywords of a reduction that takes the absorbers out by default (``cut``, ``gioxs``, ``gisaxs``, the
+        tracks, ``fluorescence``, ``exafs``, Dynamics' runs), only those away from its defaults: ``divisor_kw`` and
+        ``absfac`` (None by default); the bad-pixel pass and the flat field are not among them."""
+        kw = self.divisor_kw()
         if self.frame_absfac is not None:
             kw['absfac'] = self.frame_absfac
         return kw

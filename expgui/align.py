@@ -40,7 +40,7 @@ from views import addendumtip
 from views.plot import SCAN_COLOURS
 
 KINDS = ('alignment', 'direct_beam')
-# monitor, monitor_gain, per_photon and absorbers_out: the global normalisation's (expgui.divide.align_settings, pushed
+# monitor, monitor_gain, per_photon and absorbers_out: the global normalisation's (PreReduction.curve_kw, pushed
 # by the window; the owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions")
 DEFAULTS = dict(x=None, y=None, monitor='Monc', monitor_gain=True, per_photon=False, absorbers_out=True, log=False,
                 fit=True)

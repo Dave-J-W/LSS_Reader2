@@ -196,7 +196,7 @@ def _check_map(r, st, exp, k, fails, fi, remake):
     from lss_core import gidpeaks, live
     from expgui import divide as D
     res = exp.gid(r.scans, params=dict(response=st['response'], distance=st['distance'],
-                                       **D.gid_params(st.get('divide'))),         # #921: the absorbers and the gain
+                                       **D.pre(st.get('divide')).gid_params()),     # #921: the absorbers and the gain
                   axes='Q', relax=bool(st.get('relax')), monitor_doubt=st.get('monitor_doubt'),  # #621: the page's
                   divide_by=D.divide_by(st.get('divide')))
     if not _same(r.gid.data, res.data):

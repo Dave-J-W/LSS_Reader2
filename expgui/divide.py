@@ -22,10 +22,12 @@ The value (``settings['divide']``, pushed by the window into every experiment, a
   always did, and GID maps since #923). Never a monitor: Monc and Monp sit upstream of the absorbers.
 
 Every experiment and every tool on its pages follows it: the reductions, Dynamics (burns, runs, tracks), EXAFS, the
-Raw data views and the Session timeline's height fits. The dose stays a count of photons from Monc's calibration: it
+Raw data views and the Session timeline's height fits, each taking its keywords from one
+``lss_core.prereduce.PreReduction`` (``pre``, #933: the adapters each page once had are its methods now). The dose stays a count of photons from Monc's calibration: it
 divides nothing, so it is no normalisation.
 """
 from lss_core import divisor
+from lss_core.prereduce import PreReduction
 
 PREF = 'exp_normalisation'
 DEFAULT = {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True}
@@ -63,63 +65,20 @@ def is_default(value):
     return value_of(value) == DEFAULT
 
 
+def pre(value):
+    """The core's ``lss_core.prereduce.PreReduction`` for ``value`` (#933): every reduction and tool takes its keywords
+    from it (``frame_kw``, ``reflectivity_kw``, ``curve_kw``, ``gid_params``), or the object itself as ``pre=``."""
+    return PreReduction(**value_of(value))
+
+
 def divide_by(value):
     """The core's ``divide_by``: None for Monc (with or without photons), else 'Monp', 'time' or 'none'."""
-    by = value_of(value)['by']
-    return None if by in ('Monc', 'photons') else by
+    return pre(value).divide_by
 
 
 def monitor_gain(value):
     """The gain asked for, for what is divided by: Monc's tick, Monp's, none for the counting time and nothing."""
-    v = value_of(value)
-    if v['by'] in ('Monc', 'photons'):
-        return v['gain'] or v['by'] == 'photons'
-    if v['by'] == 'Monp':
-        return v['gain_monp']
-    return False
-
-
-def core_kw(value):
-    """The divisor's keywords of ``gioxs``, ``gisaxs``, ``cut``, ``fluorescence``, ``exafs``, the tracks and the
-    dynamics, only those away from the core's defaults (monitor_gain True, per_photon False, divide_by None)."""
-    v = value_of(value)
-    kw = {}
-    if divide_by(v) is not None:
-        kw['divide_by'] = divide_by(v)
-    if v['by'] == 'photons':
-        kw['per_photon'] = True
-    elif not monitor_gain(v):
-        kw['monitor_gain'] = False
-    return kw
-
-
-def absorbers_kw(value, kind='absfac'):
-    """The absorbers' keyword for a reduction of ``kind``: 'absfac' (those that take them out by default: GIXOS,
-    GISAXS, the cuts, Fluorescence, EXAFS, the tracks and runs: absfac=1 keeps them in) or 'out' (Reflectivity and
-    Alignment's curves, which keep them in by default: absorbers_out=True takes them out)."""
-    on = value_of(value)['absorbers']
-    if kind == 'absfac':
-        return {} if on else {'absfac': 1.0}
-    if kind == 'out':
-        return {'absorbers_out': True} if on else {}
-    raise ValueError("kind: 'absfac' or 'out', not %r" % (kind,))
-
-
-def gid_params(value):
-    """GIDParams settings for ``value``: per incident photon, else the absorbers out or in, with the divisor's
-    gain."""
-    v = value_of(value)
-    if v['by'] == 'photons':                       # per photon takes A(n) too: a factor of 1 keeps them in
-        return dict({'normalise': 'photons', 'gain': False}, **({} if v['absorbers'] else {'absfac': 1.0}))
-    return {'normalise': 'absorbers' if v['absorbers'] else 'monitor', 'gain': bool(monitor_gain(v))}
-
-
-def align_settings(value):
-    """Alignment's curves for ``value``: the monitor column, gain, per photon and the absorbers (detector columns)."""
-    v = value_of(value)
-    column = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': divisor.TIME_COLUMN, 'none': None}[v['by']]
-    return {'monitor': column, 'monitor_gain': bool(monitor_gain(v)) and v['by'] != 'photons',
-            'per_photon': v['by'] == 'photons', 'absorbers_out': v['absorbers']}
+    return pre(value).monitor_gain
 
 
 def monp_gain_known(exp):

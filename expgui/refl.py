@@ -109,11 +109,8 @@ def reflectivity_kwargs(st):
         kw['saturated'] = 'keep'
     if st.get('rf_smear'):                 # #864: 'R_F with resolution', with the sigma_Q fitted at the edge
         kw['rf_smear'] = dict(st['rf_smear'])
-    dv = _divide.divide_by(st.get('divide'))   # #921: the Monitors tab's choice, said only when it is not Monc
-    if dv is not None:
-        kw['divide_by'] = dv
-    kw.update(_divide.absorbers_kw(st.get('divide'), 'out'))   # #921: each scan's rows over its transmission
-    return kw
+    kw.update(_divide.pre(st.get('divide')).reflectivity_kw())   # #921, #933: the divisor (said when not Monc), and
+    return kw                                                     # each scan's rows over its transmission
 
 
 def made_with(st, again):
@@ -162,10 +159,7 @@ def run_reduce(st):
     errors = errors_model(st)
     if errors is not None:
         kw['errors'] = errors
-    dv = _divide.divide_by(st.get('divide'))   # #921
-    if dv is not None:
-        kw['divide_by'] = dv
-    kw.update(_divide.absorbers_kw(st.get('divide'), 'out'))
+    kw.update(_divide.pre(st.get('divide')).reflectivity_kw())   # #921, #933
     return kw
 
 
@@ -481,7 +475,8 @@ class ReflModel(ExperimentModel):
         self.busy.emit('Burn test of S# %d…' % scan)
         self.follow_monitor_doubt()                 # #621: the rule as the preference holds it now
         md = self.settings.get('monitor_doubt')
-        nkw = dict(_divide.core_kw(st.get('divide')), **_divide.absorbers_kw(st.get('divide'), 'out'))   # #921
+        p = _divide.pre(st.get('divide'))          # #921, #933: the divisor's keywords, the absorbers out or in
+        nkw = dict(p.divisor_kw(), **({'absorbers_out': True} if p.absorbers else {}))
         w = Worker(lambda: exp.burn(int(scan), slit=slit, bg_offset=float(st['bg_offset']),
                                     direction=st['direction'], monitor_doubt=md, **nkw))
         w.done.connect(self._burned)

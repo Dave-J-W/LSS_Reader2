@@ -270,7 +270,7 @@ def test_save_is_off_while_a_change_waits_and_a_save_meanwhile_keeps_its_recipe(
     m = _model(qapp, NX, str(tmp_path / 'out'), [5])
     page = A.ReducePage(m)
     assert page.saveButton.isEnabled()
-    m.settings.update(D.align_settings({'by': 'photons'}))          # a change waiting, as the old tick left one
+    m.settings.update(D.pre({'by': 'photons'}).curve_kw())          # a change waiting, as the old tick left one
     m.settingsChanged.emit()
     assert not m.current() and not page.saveButton.isEnabled()
     from views import addendumtip       # the stale words keep the pointer to the Save entry (tranche 4a)
@@ -323,7 +323,7 @@ def test_the_provenance_line_names_the_settings_the_result_was_made_with(qapp, r
     m = _model(qapp, dataset, str(tmp_path / 'out'), [4])
     page = A.ReducePage(m)
     assert '/ Monc × gain' in page.provenanceLabel.text()
-    m.settings.update(D.align_settings({'by': 'photons'}))          # #921: per photon, the global normalisation's
+    m.settings.update(D.pre({'by': 'photons'}).curve_kw())          # #921: per photon, the global normalisation's
     m.settingsChanged.emit()
     text = page.provenanceLabel.text()
     assert '/ Monc × gain' in text and 'per photon' not in text and 'settings changed since' in text

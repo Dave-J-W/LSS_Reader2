@@ -27,25 +27,27 @@ def test_the_value_and_what_each_page_passes():
     with pytest.raises(ValueError, match='by'):
         D.value_of({'by': 'Mond'})
     # the default changes no call but those that keep the absorbers in by default: GID maps, Reflectivity, Alignment
-    assert D.core_kw(None) == {} and D.divide_by(None) is None and D.absorbers_kw(None) == {}
-    assert D.absorbers_kw(None, 'out') == {'absorbers_out': True} and D.absorbers_kw({'absorbers': False}, 'out') == {}
-    assert D.absorbers_kw({'absorbers': False}) == {'absfac': 1.0}                 # absfac 1: the absorbers kept in
-    with pytest.raises(ValueError, match='kind'):
-        D.absorbers_kw(None, 'in')
-    assert D.gid_params(None) == {'normalise': 'absorbers', 'gain': True}
-    assert D.gid_params({'absorbers': False}) == {'normalise': 'monitor', 'gain': True}
-    assert D.gid_params({'by': 'photons'}) == {'normalise': 'photons', 'gain': False}
-    assert D.gid_params({'by': 'photons', 'absorbers': False}) == {'normalise': 'photons', 'gain': False, 'absfac': 1.0}
-    assert D.core_kw({'by': 'photons'}) == {'per_photon': True}
-    assert D.core_kw({'gain': False}) == {'monitor_gain': False}
-    assert D.core_kw({'by': 'Monp'}) == {'divide_by': 'Monp'}                     # Monp's gain where recorded
-    assert D.core_kw({'by': 'Monp', 'gain_monp': False}) == {'divide_by': 'Monp', 'monitor_gain': False}
-    assert D.core_kw({'by': 'time'}) == {'divide_by': 'time', 'monitor_gain': False}
-    assert D.align_settings({'by': 'time'}) == {'monitor': 'Seconds', 'monitor_gain': False, 'per_photon': False,
-                                                'absorbers_out': True}
-    assert D.align_settings({'by': 'none', 'absorbers': False})['monitor'] is None
-    assert D.align_settings(None) == {'monitor': 'Monc', 'monitor_gain': True, 'per_photon': False,
-                                      'absorbers_out': True}
+    # (#933: each reduction's keywords are the one PreReduction's, D.pre; the layout's adapters went into it)
+    P = D.pre
+    assert P(None).divisor_kw() == {} and D.divide_by(None) is None and P(None).frame_kw() == {}
+    assert P(None).reflectivity_kw() == {'absorbers_out': True}
+    assert P({'absorbers': False}).reflectivity_kw() == {}
+    assert P({'absorbers': False}).frame_kw() == {'absfac': 1.0}                  # absfac 1: the absorbers kept in
+    assert P(None).gid_params() == {'normalise': 'absorbers', 'gain': True}
+    assert P({'absorbers': False}).gid_params() == {'normalise': 'monitor', 'gain': True}
+    assert P({'by': 'photons'}).gid_params() == {'normalise': 'photons', 'gain': False}
+    assert P({'by': 'photons', 'absorbers': False}).gid_params() == {'normalise': 'photons', 'gain': False,
+                                                                     'absfac': 1.0}
+    assert P({'by': 'photons'}).divisor_kw() == {'per_photon': True}
+    assert P({'gain': False}).divisor_kw() == {'monitor_gain': False}
+    assert P({'by': 'Monp'}).divisor_kw() == {'divide_by': 'Monp'}               # Monp's gain where recorded
+    assert P({'by': 'Monp', 'gain_monp': False}).divisor_kw() == {'divide_by': 'Monp', 'monitor_gain': False}
+    assert P({'by': 'time'}).divisor_kw() == {'divide_by': 'time', 'monitor_gain': False}
+    assert P({'by': 'time'}).curve_kw() == {'monitor': 'Seconds', 'monitor_gain': False, 'per_photon': False,
+                                             'absorbers_out': True}
+    assert P({'by': 'none', 'absorbers': False}).curve_kw()['monitor'] is None
+    assert P(None).curve_kw() == {'monitor': 'Monc', 'monitor_gain': True, 'per_photon': False,
+                                  'absorbers_out': True}
     assert 'alignment' in D.TAKES                                                  # no exception (the owner)
 
 
@@ -267,6 +269,7 @@ class _Recorder:
 
 def test_each_page_and_tool_passes_both_and_names_them_in_its_recipe():
     from expgui import align as A
+    from expgui import divide as D
     from expgui import fluo as F
     from expgui import gid as G
     from expgui import gixos as X
@@ -281,9 +284,9 @@ def test_each_page_and_tool_passes_both_and_names_them_in_its_recipe():
     b = G.map_key(None, [1], dict(G.DEFAULTS, divide={'by': 'Monp'}))
     c = G.map_key(None, [1], dict(G.DEFAULTS, divide={'absorbers': False}))
     assert len({a, b, c}) == 3                                                     # either change: the map again
-    assert G.tool_kw({'divide': {'by': 'time', 'absorbers': False}}) == {'divide_by': 'time', 'monitor_gain': False,
-                                                                         'absfac': 1.0}
-    assert G.tool_kw({}) == {}
+    assert D.pre({'by': 'time', 'absorbers': False}).frame_kw() == {'divide_by': 'time', 'monitor_gain': False,
+                                                                   'absfac': 1.0}      # the GID page's tools'
+    assert D.pre(None).frame_kw() == {}
     ek = F.exafs_kwargs(dict(F.DEFAULTS, divide={'by': 'photons', 'absorbers': False}))
     assert ek['per_photon'] is True and ek['absfac'] == 1.0                        # EXAFS no exception
     assert 'divide_by' not in F.exafs_kwargs(dict(F.DEFAULTS)) and 'absfac' not in F.exafs_kwargs(dict(F.DEFAULTS))
@@ -313,6 +316,6 @@ def test_alignment_follows_the_global_choice_and_names_it(qapp, recorder):
     box = A.ColumnsBox(m)
     assert not hasattr(box, 'monCombo') and not hasattr(box, 'gainCheck') and not hasattr(box, 'photonCheck')
     assert box.divideLabel.text() == 'Monc × gain · absorbers out' and not box.divideLabel.isEnabled()
-    m.change(**D.align_settings({'by': 'photons', 'absorbers': False}))
+    m.change(**D.pre({'by': 'photons', 'absorbers': False}).curve_kw())
     assert box.divideLabel.text() == 'Monc per photon · absorbers in'
     assert recorder.exceptions == []

@@ -112,8 +112,8 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     if progress is not None:
         progress.check()
     bg = background_points(exp, st.get('background'))
-    dkw = _divide.core_kw(st.get('divide'))                # #921: the Monitors tab's choice (none: the default)
-    dkw.update(_divide.absorbers_kw(st.get('divide'), 'absfac'))     # and the absorbers (absfac 1: kept in)
+    dkw = _divide.pre(st.get('divide')).frame_kw()         # #921, #933: the Monitors tab's choice and the
+    #                                                        absorbers (absfac 1: kept in), none at the default
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
                     avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st), **dkw)
     if progress is not None:
@@ -299,9 +299,7 @@ def provenance(model):
 def frame_job(exp, scans, divide=None):
     """Experiment.gioxs_frame of ``scans``, in the page's worker thread (only the arguments are read), each frame
     under the global normalisation ``divide`` (#921)."""
-    kw = _divide.core_kw(divide)
-    kw.update(_divide.absorbers_kw(divide, 'absfac'))
-    return exp.gioxs_frame(list(scans), **kw)
+    return exp.gioxs_frame(list(scans), **_divide.pre(divide).frame_kw())
 
 
 class RawPage(QWidget):
@@ -890,8 +888,7 @@ def track_job(exp, scans, kw):
     axis the page read in the GUI thread), in the page's worker thread (only the arguments are read): the background
     scans become every frame of theirs on disk, as Reduce & fit's job takes them (``background_points``)."""
     bg = background_points(exp, kw.get('background'))
-    nkw = _divide.core_kw(kw.get('divide'))        # #921: the global normalisation, as the profiles take it
-    nkw.update(_divide.absorbers_kw(kw.get('divide'), 'absfac'))
+    nkw = _divide.pre(kw.get('divide')).frame_kw()   # #921, #933: the global normalisation, as the profiles take it
     return TrackOut(list(scans), dict(kw), exp.diffuse_track(list(scans), kw.get('band'), background=bg,
                                                              direction=kw['direction'], time=kw['time'], **nkw))
 

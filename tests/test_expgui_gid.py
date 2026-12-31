@@ -507,7 +507,7 @@ def test_nx_s_map_on_the_page_equals_the_core(qapp, recorder, tmp_path):
     r = m.result
     from expgui import divide as D                                  # #921: the page's normalisation (absorbers out,
     res = Experiment(spec).gid([11, 12], params=dict(response='beam', distance='calibrate',     # the gain applied)
-                                                     **D.gid_params(m.settings.get('divide'))), axes='Q')
+                                                     **D.pre(m.settings.get('divide')).gid_params()), axes='Q')
     assert np.array_equal(r.gid.data, res.data, equal_nan=True)
     assert np.array_equal(r.cut, res.cut('Q H', r.band), equal_nan=True)
     assert r.band[0] <= -0.04 and r.band[1] >= 1.2                 # the whole map (ruling 2), past the window's 0:1

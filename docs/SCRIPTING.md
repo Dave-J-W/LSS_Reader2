@@ -300,6 +300,32 @@ intensities add the equivalent Python
 there, with every setting, merge and drop the user made; running it writes
 the same files. It is also written to the log.
 
+## One normalisation for every reduction: `pre=` (2026-12-31, #933)
+
+Every reduction takes its whole normalisation as one object, `pre=`
+(`lss_core.prereduce.PreReduction`), the one the Experiment layout builds from its norm badge and
+absorbers badge. The old keywords keep working and mean what they always did; give one or the other,
+not both (a ValueError says which clash).
+
+```python
+from lss_core.prereduce import PreReduction
+pre = PreReduction(by='Monp', absorbers=False)       # by: 'Monc', 'photons', 'Monp', 'time' or 'none'
+cut = exp.cut([6], 'Pix V', (90, 100), summed=True, pre=pre)
+ref = exp.reflectivity([6, 7, 8, 9], pre=pre)          # the patch takes the gain and per photon out itself
+flu = exp.fluorescence([3, 4], window=(9.3, 9.9), pre=PreReduction(by='time'))
+gid = exp.gid([11, 12], params=dict(response='beam'), pre=pre)   # sets params' normalise, gain and absfac
+```
+
+Its fields, one section per kind of data: `by`, `gain` (Monc's), `gain_monp`; `absorbers` (every
+detector's data over 1/T(n)), `absfac` (a factor per unit or `Foils`; None: each scan's own at its
+energy), `calibrated_foils`; for Pilatus frames `flat_field` ('exact' or 'stored'; None follows
+`images.FLAT_FIELD_EXACT`, which the old GUI sets) and the bad-pixel pass (`bad_pixel_iterations`,
+`bad_pixel_factor`, offered now by GIXOS, GISAXS and the GID view image too); for Vortex spectra
+`dead_time` ('real/live'). `pre.frame_kw()`, `reflectivity_kw()`, `curve_kw()` and `gid_params()` give
+each reduction family's old keywords. A recipe made with `pre=` names the old keywords where they say
+all of it, and `pre=PreReduction(...)` where they cannot (a flat field, a bad-pixel pass, the
+calibrated foils off).
+
 ## Lower-level pieces
 
 | Module | What |
@@ -309,6 +335,7 @@ the same files. It is also written to the log.
 | `lss_core.fitcore.fluorescence` | spectrum normalisation, window sum, Fit lines, `_flu.txt` |
 | `lss_core.fitcore` | **the fit code, vendored from xrf-fitbench** (#447): `peaks`, `fluorescence`, `xrf_conditions`, `xrf_lines`, `mca_checks`, `xrf_pymca`, `confidence`. The old names (`from lss_core import peaks`) still work and are the same modules, so older scripts and saved recipes run unchanged |
 | `lss_core.normalise` | monitor and absorber normalisation of a frame |
+| `lss_core.prereduce` | `PreReduction`, every reduction's normalisation in one object (`pre=`; #933) |
 | `lss_core.stitching` | joining two curves (`join`), Fresnel reflectivity |
 | `lss_core.images` | `read_pilatus`: fast, cached, bit-identical image reading; `prefetch` / `read_many`: many frames read ahead on threads (#398) |
 | `lss_core.progress` | progress, Cancel and threads without Qt: `Progress`, `parallel_map`, `BackgroundTask`, `workers` (#398; next section) |
