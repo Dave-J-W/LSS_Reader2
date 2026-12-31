@@ -60,8 +60,8 @@ def read_mca(path, beamline='APS-15IDC', cache=True):
     def load(p):
         r = mcaread(p, beamline=beamline)
         return (r.Data, r.Par)
-    if not cache:
-        return load(path)
+    if not cache or beamline != 'APS-15IDC':     # #947: the cache is keyed on the file alone, so only the default
+        return load(path)                        # beamline's reading is kept
     data, par = CACHE.get_or_load(path, load, _nbytes)
     return _copy(data), _copy(par)
 

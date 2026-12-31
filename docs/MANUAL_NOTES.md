@@ -3784,3 +3784,6 @@ with the setting before until its series changed.
   live with Distance calibrate, both off by default: the calibration finds its peak per monitor alone (the absorbers,
   the gain and per photon left out), and the distance is calibrated per Monc whatever is divided by. Each lets a
   change of the badges reuse the calibrated distance (about 15 of a switch's 17 s on NX 11).
+- **Reflectivity › Raw data: the count chart names what its rows divide by (2026-12-31, #947).** "counts / Monp",
+  "counts / s" or "counts" with the norm badge on Monp, the counting time or nothing, where it always said
+  "counts / Monc". The frame above it is per Monc, as its label says.
