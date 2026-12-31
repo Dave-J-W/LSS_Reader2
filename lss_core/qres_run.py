@@ -184,12 +184,21 @@ def _scan_digest(exp, n):
     return h.hexdigest()
 
 
+def _reading(reduce):
+    """Whether the edges are read with camserver's flat field applied exactly: the flat field of the reduction's
+    ``pre`` where it names one, else ``images.FLAT_FIELD_EXACT`` (the old GUI's preference, which keywords and a
+    flat field of None follow, and which may change between calls)."""
+    from . import images
+    exact = getattr(reduce.get('pre'), 'exact_flat_field', None)
+    return bool(images.FLAT_FIELD_EXACT) if exact is None else bool(exact)
+
+
 def _key(exp, n, qc, subphase, reduce):
     """What an edge's EdgeWidth is made of: the file, the scan and its data, Qc, the subphase, the reduction's
-    settings and the fit's own constants."""
+    settings, the PILATUS3 reading they stand for (``_reading``, #937) and the fit's own constants."""
     return (str(getattr(exp, 'specfile', '')), int(n), _scan_digest(exp, n), float(qc), subphase.name,
-            repr(sorted(reduce.items())), fresnel.QOFF_BOUNDS, fresnel.SIGMA_Q_BOUNDS, tuple(fresnel.SIGMA_Q_STARTS),
-            fresnel.EDGE_Q_MIN, fresnel.EDGE_Q_MAX, FLOOR)
+            repr(sorted(reduce.items())), _reading(reduce), fresnel.QOFF_BOUNDS, fresnel.SIGMA_Q_BOUNDS,
+            tuple(fresnel.SIGMA_Q_STARTS), fresnel.EDGE_Q_MIN, fresnel.EDGE_Q_MAX, FLOOR)
 
 
 class _Kept:
