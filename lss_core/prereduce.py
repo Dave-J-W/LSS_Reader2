@@ -54,7 +54,7 @@ def _is_one(absfac):
     return isinstance(absfac, (int, float)) and not isinstance(absfac, bool) and absfac == 1
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class PreReduction:
     by: str = 'Monc'
     gain: bool = True
@@ -175,6 +175,20 @@ class PreReduction:
         if name in ('calibrated_foils', 'bad_pixel_iterations', 'bad_pixel_factor', 'flat_field'):
             return getattr(self, name)
         raise KeyError(name)
+
+    def __repr__(self):
+        return self.script()            # what a recipe writes with %r: the fields away from their defaults
+
+    def call_kw(self, kind='frame'):
+        """The keywords a page passes to a reduction of ``kind`` (#933): its old keywords where they say all of this
+        object (``keywords_say_all``), so that its recipe reads as before, else ``{'pre': self}``. ``kind``:
+        'frame' (``frame_kw``), 'divisor' (``divisor_kw``), 'reflectivity' (``reflectivity_kw``) or 'burn' (the
+        divisor's keywords and ``absorbers_out``, as the Reflectivity page's burn takes them)."""
+        if not self.keywords_say_all():
+            return {'pre': self}
+        if kind == 'burn':
+            return dict(self.divisor_kw(), **({'absorbers_out': True} if self.absorbers else {}))
+        return {'frame': self.frame_kw, 'divisor': self.divisor_kw, 'reflectivity': self.reflectivity_kw}[kind]()
 
     def keywords_say_all(self):
         """True where the old keywords say all of it: the calibrated foils, the flat field as the global has it, no

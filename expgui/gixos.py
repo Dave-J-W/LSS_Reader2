@@ -112,8 +112,8 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     if progress is not None:
         progress.check()
     bg = background_points(exp, st.get('background'))
-    dkw = _divide.pre(st.get('divide')).frame_kw()         # #921, #933: the Monitors tab's choice and the
-    #                                                        absorbers (absfac 1: kept in), none at the default
+    dkw = _divide.pre(st.get('divide')).call_kw('frame')   # #921, #933: the Monitors tab's choice and the
+    #                     absorbers (absfac 1: kept in), none at the default; the object where the Pilatus tab is set
     res = exp.gioxs(list(scans), background=bg, band=st.get('band'), aveframe=st.get('aveframe'),
                     avepoint=int(st.get('avepoint') or 1), progress=progress, **errors_kw(st), **dkw)
     if progress is not None:
@@ -133,10 +133,10 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     name = spec or getattr(exp, 'specfile', '')
     recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None, absfac=dkw.get('absfac'),
                              monitor_gain=dkw.get('monitor_gain', True), per_photon=dkw.get('per_photon', False),
-                             db_pos=None, divide_by=dkw.get('divide_by'))
+                             db_pos=None, divide_by=dkw.get('divide_by'), pre=dkw.get('pre'))
     cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, monitor_gain=dkw.get('monitor_gain', True),
                               per_photon=dkw.get('per_photon', False), divide_by=dkw.get('divide_by'),
-                              absfac=dkw.get('absfac'))
+                              absfac=dkw.get('absfac'), pre=dkw.get('pre'))
                   if cut is not None else '')
     return GIXOSOut(res, cut, sorted(int(n) for n in scans), bg, (direction, rng, axes), recipe, cut_error,
                     cut_recipe)
@@ -299,7 +299,7 @@ def provenance(model):
 def frame_job(exp, scans, divide=None):
     """Experiment.gioxs_frame of ``scans``, in the page's worker thread (only the arguments are read), each frame
     under the global normalisation ``divide`` (#921)."""
-    return exp.gioxs_frame(list(scans), **_divide.pre(divide).frame_kw())
+    return exp.gioxs_frame(list(scans), **_divide.pre(divide).call_kw('frame'))
 
 
 class RawPage(QWidget):
@@ -888,7 +888,7 @@ def track_job(exp, scans, kw):
     axis the page read in the GUI thread), in the page's worker thread (only the arguments are read): the background
     scans become every frame of theirs on disk, as Reduce & fit's job takes them (``background_points``)."""
     bg = background_points(exp, kw.get('background'))
-    nkw = _divide.pre(kw.get('divide')).frame_kw()   # #921, #933: the global normalisation, as the profiles take it
+    nkw = _divide.pre(kw.get('divide')).call_kw('frame')   # #921, #933: as the profiles take it
     return TrackOut(list(scans), dict(kw), exp.diffuse_track(list(scans), kw.get('band'), background=bg,
                                                              direction=kw['direction'], time=kw['time'], **nkw))
 
