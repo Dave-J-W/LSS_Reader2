@@ -1774,7 +1774,12 @@ class Experiment:
         "Sum"). Frames are divided by their monitor and multiplied by the
         absorber factor ``absfac`` (a number per unit, or
         lss_core.absorbers.Foils; None, the default since 2026-11-29: each scan's
-        own, from its energy as the window's "from E", ``absorber_model``) first. ``points``: {scan: [point numbers]}
+        own, from its energy as the window's "from E", ``absorber_model``). In the budget error model (the default) a
+        frame's raw counts are divided once by its normalisation number M / (A(n) × gain): a frame's cut is the cut of
+        its counts divided by it, frames summed are Σ N / Σ n (#935, ``_cut_counts``), equal to normalising every pixel
+        of every frame first to rounding (1e-12 relative, the owner's tolerance for this refactor); the legacy error
+        model, the legacy mean and a background clipped by ``ignore_negative`` keep that per-pixel arithmetic.
+        ``points``: {scan: [point numbers]}
         to use only some frames. Geometry from the SPEC header, unless
         ``distance`` (mm) and ``db_pos`` (column, row of the direct beam) are
         given, as when the window's "use SPEC values" box is unticked;
@@ -1812,11 +1817,18 @@ class Experiment:
             raise ValueError('no frames with images in scans %s' % list(scans))
         if reject and not (summed and sum_mode == 'monitors'):
             raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
+        if summed and sum_mode not in ('monitors', 'mean'):
+            raise ValueError("sum_mode must be 'monitors' or 'mean'")
         self._prefetch(frames, workers)
-        bg = None
+        bg = fac = None
         if background:
             fac = float(background_factor)
             bg = self._background_image(background, errors, pre, progress)
+        if model.budget and not (summed and sum_mode == 'mean') and not (bg is not None and ignore_negative):
+            return self._cut_counts(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, reject,
+                                    distance, db_pos, pinhole, progress, scans)
+        # the per-pixel arithmetic: the legacy error model (its I²/M³ term is per pixel), the legacy mean, and a
+        # background clipped by ignore_negative (the clip is per pixel and per frame)
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             if progress is not None:
@@ -1824,7 +1836,6 @@ class Experiment:
             det.openFile(f.path, bad_pix=pre.bad_pixel_iterations, bad_fac=pre.bad_pixel_factor)
             if reject:
                 counts.append(np.array(det.imageData, float))
-            p = self.scans[f.scan].parameters
             d, e, af, g = self._frame_normalised(det, f, pre, model)
             afs.append(af)
             norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
@@ -1834,16 +1845,9 @@ class Experiment:
             data.append(d)
             errs.append(e)
             terms.append(t_k)
-            wl, alpha, incidence, dth, (xc, yc) = self._frame_angles(f, det.NCOLS, db_pos)
-            dist = p['S2D_Dist'] if distance is None else float(distance)
-            if pinhole and axes in ('Angles', 'Q') + cutmod.DIFFUSE_AXES and np.degrees(dth) > 1.0:
-                dist = pinhole_distance(p)
-            geoms.append(cutmod.Geometry(wl, alpha, incidence, dth,
-                                         -p['g_l2'] * np.tan(alpha), dist, p['S2D_Dist'], xc, yc))
+            geoms.append(self._cut_geometry(f, det.NCOLS, distance, db_pos, pinhole, axes))
             labels.append('S# %d_F# %d' % (f.scan, f.index))
         if summed:
-            if sum_mode not in ('monitors', 'mean'):
-                raise ValueError("sum_mode must be 'monitors' or 'mean'")
             share = cutmod.sum_weights(norms, legacy=sum_mode == 'mean')
             t = None
             if model.budget:
@@ -1873,6 +1877,115 @@ class Experiment:
                          background=(self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model)
                                      if bg is not None else None))
 
+    def _cut_counts(self, det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, reject, distance, db_pos,
+                    pinhole, progress, scans):
+        """``cut`` in the counts form (#935, stage 3 of the pre-reduction refactor #929), for the budget error model
+        without the legacy mean or a clipped background: no pixel of a frame is normalised on its own. Each frame's
+        raw counts are divided once by its normalisation number n = M / (A(n) × gain) (``_frame_unit``).
+
+        - **A frame alone:** the cut of its raw counts, with its monitor terms on those counts, divided by n
+          (cuts.frame_cut is linear in the counts, their σ and the monitor amplitudes). With a background, the cut of
+          factor × B at the frame's geometry (``_background_cut``, CutResult.background's) is taken off it, its
+          variance added and B's monitor amplitudes added at −1: B is subtracted from each frame before it is cut,
+          as before, by linearity.
+        - **Frames summed:** Σ N / Σ n (cuts.CountSum; the owner's F91), the background taken from the sum
+          (``CountSum.result``), the frames' monitor terms on their raw counts at u_M / Σ n; with ``reject``, the
+          pixels stack.find leaves out are left out of both sums (``CountSum.of``).
+
+        The numbers are those of the per-pixel arithmetic to rounding (1e-12 relative, the owner's tolerance for this
+        refactor; docs/OUTPUT_DECISIONS.md); the results' structure and their monitor terms mean what they did."""
+        from .errors import MonitorTerms
+        labels, geoms, kept, out, mon = [], [], [], [], []
+        total = cutmod.CountSum() if summed and not reject else None
+        held = ([], [], []) if reject else None          # each frame's raw counts, variance and n, for stack.find
+        pixel_cut = cutmod._direction(direction) in (2, 3)     # B's pixels are the same at every frame's geometry
+        bgcut = None
+        for k, f in enumerate(frames):
+            if progress is not None:
+                progress.check()
+            det.openFile(f.path, bad_pix=pre.bad_pixel_iterations, bad_fac=pre.bad_pixel_factor)
+            counts, errs = det.imageData, det.errorData
+            n, af = self._frame_unit(f, pre)
+            g = self._cut_geometry(f, det.NCOLS, distance, db_pos, pinhole, axes)
+            geoms.append(g)
+            labels.append('S# %d_F# %d' % (f.scan, f.index))
+            if summed:
+                kept.append((('', k), counts, f.monitor, af))
+                if reject:
+                    held[0].append(np.array(counts, float))
+                    held[1].append(np.square(np.asarray(errs, dtype=float)))
+                    held[2].append(n)
+                else:
+                    total.add(counts, errs, n)
+                continue
+            c = np.array(cutmod.frame_cut(det, counts, errs, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber,
+                                          terms=norm.frame_terms(('', k), counts, f.monitor, model)), float)
+            c[:, 1], c[:, 2] = norm.divide_counts(c[:, 1], c[:, 2], n)
+            amps = {key: a / n for key, a in _cut_monitor(det, direction).items()}
+            if bg is not None:
+                if bgcut is None or not pixel_cut:
+                    bgcut = self._background_cut(det, bg, fac, direction, lo, hi, g, axes, model)
+                bc, bamps = bgcut
+                c[:, 1] = c[:, 1] - bc[:, 1]
+                c[:, 2] = np.sqrt(c[:, 2] ** 2 + bc[:, 2] ** 2)
+                amps.update((key, -a) for key, a in bamps.items())
+            out.append(c)
+            mon.append(amps)
+        if not summed:
+            shared = None
+            if bg is not None:
+                shared = (bgcut if pixel_cut else
+                          self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model))
+            return CutResult(out, labels, monitor=mon, background=shared)
+        rej = None
+        if reject:
+            from . import stack
+            rej = stack.find(held[0], held[2], p_false=stack.P_FALSE if reject is True else float(reject))
+            total = cutmod.CountSum.of(held[0], held[1], held[2], rej.mask)
+        total.check()
+        d, e = total.result() if bg is None else total.result(bg[0], bg[1], fac)
+        whole = 0.0                                      # Σ n over every frame: the monitor terms' share, as before
+        for n in total.weights:
+            whole += n
+        t = MonitorTerms()
+        for i, (key, counts, monitor, _af) in enumerate(kept):
+            t.extend(norm.frame_terms(key, counts, monitor, model, 1.0 / whole))
+            if i == 0 and bg is not None:
+                t.extend(bg[2], -fac)                    # B's monitor part, once, after the first frame's
+        out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=kept[0][3],
+                               absnum=frames[0].absorber, terms=t)
+        return CutResult([out], labels, 'S# %d' % min(scans), rej, [_cut_monitor(det, direction)],
+                         self._background_cut(det, bg, fac, direction, lo, hi, geoms[0], axes, model)
+                         if bg is not None else None)
+
+    def _cut_geometry(self, f, ncols, distance=None, db_pos=None, pinhole=True, axes='Pixels'):
+        """cuts.Geometry of frame ``f`` as ``cut`` takes it: ``_frame_angles`` (``ncols`` the detector's columns), the
+        sample-detector distance S2D_Dist or ``distance``, and with ``pinhole`` the S4-detector distance for the angle,
+        Q and diffuse axes of frames above Det_Th 1°."""
+        p = self.scans[f.scan].parameters
+        wl, alpha, incidence, dth, (xc, yc) = self._frame_angles(f, ncols, db_pos)
+        dist = p['S2D_Dist'] if distance is None else float(distance)
+        if pinhole and axes in ('Angles', 'Q') + cutmod.DIFFUSE_AXES and np.degrees(dth) > 1.0:
+            dist = pinhole_distance(p)
+        return cutmod.Geometry(wl, alpha, incidence, dth, -p['g_l2'] * np.tan(alpha), dist, p['S2D_Dist'], xc, yc)
+
+    def _frame_unit(self, f, pre):
+        """(n, absorber factor) of frame ``f`` (a Frame of ``frames``) under ``pre``: its normalisation number n = M /
+        (A(n) × gain) (normalise.counts_per_unit of prereduce.frame_factors), what its raw counts are divided by in
+        the counts form (#935) and its weight in Sum All, and the absorber factor model."""
+        ff = prereduce.frame_factors(self, f, pre)
+        return norm.counts_per_unit(*_ff_unit(ff)), ff.absfac
+
+    def _normalised_counts(self, counts, errors, f, pre, model):
+        """(R, σ_R) of the raw ``counts`` (σ ``errors``) of frame ``f``, a whole frame or the pixels a reduction uses:
+        in the budget model divided once by the frame's normalisation number (normalise.divide_counts, #935); in the
+        legacy model the per-pixel arithmetic of ``_frame_normalised`` (normalise.normalise_frame), which works pixel
+        by pixel, so a region of it is that region of the whole frame's, bit for bit."""
+        if model.budget:
+            return norm.divide_counts(counts, errors, self._frame_unit(f, pre)[0])
+        ff = prereduce.frame_factors(self, f, pre)
+        return norm.normalise_frame(counts, errors, ff.divisor, ff.absfac, ff.absorber, model=model, gain=ff.gain)
+
     @staticmethod
     def _background_cut(det, bg, fac, direction, lo, hi, g, axes, model):
         """(cut, {key: monitor amplitudes}) of ``fac`` × the background image ``bg`` (B, σ_B, B's monitor terms), cut
@@ -1890,7 +2003,10 @@ class Experiment:
         """(R, σ_R, absorber factor, gain) of the frame ``f`` just read into ``det``: divided by its monitor (what
         ``pre``, a PreReduction, divides by: ``frames`` put it in ``f.monitor``), times its absorber factor
         (``_frame_absfac``) and the gain of what it is divided by (``_scan_gain``), σ_R in the error model ``model``
-        (norm.normalise_frame; the window's sumFiles of one frame). How ``cut`` and ``gioxs`` normalise a frame."""
+        (norm.normalise_frame; the window's sumFiles of one frame). How ``cut``, ``gioxs`` and ``gisaxs_frame``
+        normalise a frame in the legacy error model, with the legacy mean and with a background clipped by
+        ``ignore_negative``; the budget model's paths divide the counts they use once (``_normalised_counts``,
+        ``_cut_counts``, #935)."""
         ff = prereduce.frame_factors(self, f, pre)          # #934: the frame's factors, worked out in one place
         d, e = norm.normalise_frame(det.imageData, det.errorData, ff.divisor, ff.absfac, ff.absorber, model=model,
                                     gain=ff.gain)
@@ -1932,28 +2048,41 @@ class Experiment:
                   else (float(db_pos[0]), float(db_pos[1])))
         return FrameAngles(wl, alpha, cutmod.true_incidence(cols, f.index, wl, p['In_Rot']), dth, centre)
 
-    def _gioxs_frames(self, scans, points, errors, pre, progress):
-        """([(place, Frame)], normalised frames, their σ, the detector's columns) of the frames of ``scans`` (only
-        ``points``, {scan: [points]}, where given), each read and normalised as ``cut`` normalises it; ``place`` is the
-        frame's row among all the frames of ``scans`` (the window's frame list). ``progress``: checked first, updated
-        as each frame is read and checked after the last. How ``gioxs`` and ``gioxs_frame`` read their frames.
-        ``pre``: the PreReduction (#933), its bad-pixel pass included (none by default, as before)."""
-        if progress is not None:
-            progress.check()
-        model = divisor.error_model(as_model(errors), pre.divide_by)     # #921
-        det = _pilatus(pre, model)
+    def _gioxs_chosen(self, scans, points, pre):
+        """[(place, Frame)] of the frames of ``scans`` (only ``points``, {scan: [points]}, where given), ``place`` the
+        frame's row among all the frames of ``scans`` (the window's frame list), listed with ``pre``'s divisor."""
         listed = self.frames(scans, **_dkw(pre.divide_by))
         chosen = [(k, f) for k, f in enumerate(listed)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not chosen:
             raise ValueError('no frames with images in scans %s' % list(scans))
+        return chosen
+
+    def _gioxs_frames(self, scans, points, errors, pre, progress, columns=None, chosen=None):
+        """([(place, Frame)], normalised frames, their σ, the detector's columns) of the frames of ``scans`` (only
+        ``points``, {scan: [points]}, where given; ``_gioxs_chosen``, or ``chosen`` as it lists them), each read and
+        normalised as ``cut`` normalises one frame (``_normalised_counts``: in the budget model its counts divided once
+        by its normalisation number, #935). ``columns``: a slice of the columns to keep, the band ``gioxs`` sums, so
+        that only those pixels are normalised and kept (#935); None, the whole frame (``gioxs_frame``). ``progress``:
+        checked first, updated as each frame is read and checked after the last. How ``gioxs`` and ``gioxs_frame``
+        read their frames. ``pre``: the PreReduction (#933), its bad-pixel pass included (none by default, as
+        before)."""
+        if progress is not None:
+            progress.check()
+        model = divisor.error_model(as_model(errors), pre.divide_by)     # #921
+        det = _pilatus(pre, model)
+        if chosen is None:
+            chosen = self._gioxs_chosen(scans, points, pre)
         self._prefetch([f for _k, f in chosen])
         data, errs = [], []
         for i, (_k, f) in enumerate(chosen):
             if progress is not None:
                 progress.update(i, len(chosen), 'GIOXS: frame %d of %d' % (i + 1, len(chosen)))
             det.openFile(f.path, bad_pix=pre.bad_pixel_iterations, bad_fac=pre.bad_pixel_factor)
-            d, e, _af, _g = self._frame_normalised(det, f, pre, model)
+            counts, sigma = det.imageData, det.errorData
+            if columns is not None:
+                counts, sigma = counts[:, columns], sigma[:, columns]
+            d, e = self._normalised_counts(counts, sigma, f, pre, model)
             data.append(d)
             errs.append(e)
         if progress is not None:
@@ -2001,11 +2130,23 @@ class Experiment:
         lss_core.prereduce): the whole normalisation in one object, in place of ``absfac``, ``monitor_gain``,
         ``per_photon`` and ``divide_by``, with its flat field and bad-pixel pass (none by default, as before)."""
         from . import gioxs as gioxsmod
+        from .errors import MonitorTerms
+        from .images import read_pilatus
         pre = prereduce.of(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon, divide_by=divide_by)
-        chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, pre, progress)
+        if progress is not None:
+            progress.check()
+        chosen = self._gioxs_chosen(scans, points, pre)
+        ncols = np.shape(read_pilatus(chosen[0][1].path, exact_flat_field=False))[1]     # the frame's size only
         geometry = self._gioxs_geometry(chosen[0][1], ncols, db_pos)
         if band is None:
             band = gioxsmod.default_band(geometry.cen)
+        # #935: only the band's columns are read on, normalised and averaged (a profile sums nothing else). The slice
+        # is the one gioxs.band_sum takes, so a region of the frame is the pixels it summed, and a crop's own columns
+        # are its band; the profiles' rows, and so their Qz, are the whole frame's
+        lo, hi = gioxsmod.band_columns(band)
+        cols = np.s_[lo:hi + 1]
+        chosen, data, errs, ncols = self._gioxs_frames(scans, points, errors, pre, progress, cols, chosen)
+        inner = (0, np.shape(data[0])[1] - 1)
         model = divisor.error_model(as_model(errors), pre.divide_by)
         # #607 (the owner's b2, 2026-12-20): in the budget model each frame's monitor part, as the window's sumFiles
         # of one frame keeps it (the cut's frame_terms), so that the profiles' errors carry the monitor term
@@ -2018,12 +2159,18 @@ class Experiment:
             else:
                 want = self.every_frame(background)
             bg, bg_error, bg_terms = self._background_image(want, errors, pre, progress)   # gid_background's
+            bg, bg_error = bg[:, cols], bg_error[:, cols]
             if not model.budget:
                 bg_terms = None
+            if bg_terms is not None:
+                crop = MonitorTerms()
+                crop.terms = [(key, c[:, cols], cu) for key, c, cu in bg_terms.terms]
+                bg_terms = crop
             if progress is not None:
                 progress.check()
-        res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, band, aveframe, avepoint,
+        res = gioxsmod.reduce(data, errs, geometry, bg, bg_error, inner, aveframe, avepoint,
                               labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
+        res.band = tuple(band)                          # the frame's columns, not the crop's
         res.scans = sorted(int(s) for s in scans)
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
@@ -2035,7 +2182,8 @@ class Experiment:
                      divide_by=None, pre=None):
         """The frame ``gisaxs`` regrids, made but not regridded (#399 part 5): the frames of ``scans`` read and
         normalised as ``gisaxs`` reads them (every argument as ``gisaxs`` takes it), several summed (ΣN/ΣM per Monc, the mean of raw
-        counts), the background subtracted, and the geometry of the first frame, without the q map (the Delaunay
+        counts; in the budget model the raw counts summed and divided once, cuts.CountSum, #935), the background
+        subtracted, and the geometry of the first frame, without the q map (the Delaunay
         triangulation and the regridding), which a page that only shows the frame does not need. Returns a
         lss_core.gisaxs.GISAXSFrame: ``data`` and ``error`` (rows × columns, what ``qmap`` is given), ``geometry``,
         the frames' ``labels``, the ``scans``, the ``settings`` and each frame's ``monitor`` and ``absorber``.
@@ -2065,11 +2213,19 @@ class Experiment:
             else:
                 bg = self._background_image(self._gisaxs_background_frames(background), errors, pre, progress)
         fac = float(background_factor)
+        # #935: in the budget model the frames' raw counts are summed and divided once, Σ N / Σ n (one frame: N / n),
+        # the background taken from that (cuts.CountSum); the legacy model and a background clipped by
+        # ignore_negative keep the per-pixel arithmetic
+        counts_form = not raw_counts and model.budget and not (bg is not None and ignore_negative)
+        total = cutmod.CountSum() if counts_form else None
         data, errs, norms = [], [], []
         for i, f in enumerate(chosen):
             if progress is not None:
                 progress.update(i, len(chosen), 'GISAXS: frame %d of %d' % (i + 1, len(chosen)))
             det.openFile(f.path, bad_pix=pre.bad_pixel_iterations, bad_fac=pre.bad_pixel_factor)
+            if counts_form:
+                total.add(det.imageData, det.errorData, self._frame_unit(f, pre)[0])
+                continue
             if raw_counts:
                 d, e = np.array(det.imageData, float), np.array(det.errorData, float)
             else:
@@ -2081,7 +2237,11 @@ class Experiment:
             errs.append(e)
         if progress is not None:
             progress.check()
-        if len(data) == 1:
+        if counts_form:
+            if len(chosen) > 1:
+                total.check()                              # sum_frames' rule; one frame is divided as it is
+            d, e = total.result() if bg is None else total.result(bg[0], bg[1], fac)
+        elif len(data) == 1:
             d, e = data[0], errs[0]
         elif raw_counts:
             d, e = cutmod.mean_frame(data, errs)
@@ -2111,7 +2271,8 @@ class Experiment:
         moved from MainWindow.showPilGISAXS; #399 part 5): each frame read and normalised as ``cut`` normalises it
         (per Monc, times the absorber factor ``absfac`` and the Monc gain ``monitor_gain`` / ``per_photon``, σ in the
         model ``errors``); several frames are summed as the window's Sum All, the frames' counts and monitors summed
-        and normalised once, ΣN/ΣM (cuts.sum_frames). ``raw_counts`` (the window's preference ``gisaxs_raw_counts``): the
+        and normalised once, ΣN/ΣM (cuts.CountSum in the budget model, #935; cuts.sum_frames in the legacy one).
+        ``raw_counts`` (the window's preference ``gisaxs_raw_counts``): the
         raw counts instead, their mean when several; no background then. The map is made at the first frame's geometry
         and regridded linearly onto a (Qxy, Qz) grid (``gisaxs.qmap``).
 
