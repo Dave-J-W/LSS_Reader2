@@ -21,6 +21,7 @@ from lss_core import absorbers as absmod
 from lss_core import exafs
 from lss_core.experiment import Experiment
 from synthetic import interleaved as il
+from lss_core.prereduce import PreReduction
 
 NAME = 'escan'
 E = np.round(np.linspace(6.06, 6.68, 32), 4)          # keV
@@ -325,7 +326,12 @@ def test_an_empty_aborted_point_is_left_out_and_said(tmp_path):
     from lss_core.fitcore import peaks
     path = _write_line(str(tmp_path), last_empty=True)
     exp = Experiment(path)
-    flu = exp.fluorescence([1], window=BOX, errors='legacy', monitor_gain=False)
+    # #936: Fluorescence leaves the slow point out by default, as EXAFS does, and says so; kept (the option off), its
+    # window's Fit lines shows 0 with one count's error (#626)
+    out = exp.fluorescence([1], window=BOX, errors='legacy', monitor_gain=False)
+    assert len(out.rows) == len(E)
+    assert out.doubt_notes == ['1 point whose Monc counted below 2000 counts/s (a beam off or slow) left out']
+    flu = exp.fluorescence([1], window=BOX, errors='legacy', pre=PreReduction(gain=False, slow_points_out=False))
     flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=BOX, centres=[LINE_KEV]))
     assert flu.rows[-1][3] == 0 and flu.rows[-1][4] > 0         # what the window's Fit lines now shows (#626)
     dflt = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)

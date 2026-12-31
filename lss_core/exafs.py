@@ -93,6 +93,28 @@ COLUMNS = ('energy_eV', 'I0', 'IF', 'mu', 'mu_err')
 # the owner, 2026-12-08: "if monc is below 2000 cps then don't bother with that data": a point whose monitor
 # counted below this rate (counts per second of the block's real time) is left out, and the notes say how many
 MIN_MONITOR_CPS = 2000.0
+I0_DEFAULT = 'the monitor (gain-corrected)'       # what I0 is with Monc and its gain (the saved file's words)
+
+
+def i0_words(monitor='Monc', monitor_gain=True, per_photon=False, divide_by=None, photons_dark=True):
+    """(words, short) for what a point's I0 is (#936: the saved file and the command line said the monitor's words
+    whatever it was divided by): the long words for the file's header, and the short name the command line adds
+    ('' for the default, Monc with its gain)."""
+    from . import divisor
+    d = 'Monc' if divide_by is None else divisor.check(divide_by)
+    if d == 'Monc' and per_photon:
+        return ("Monc per incident photon at each point's energy%s"
+                % (", its dark rate subtracted" if photons_dark else ''), 'Monc photons')
+    if d == 'Monc':
+        if monitor != 'Monc':
+            return 'the monitor %s' % monitor, str(monitor)
+        return (I0_DEFAULT, '') if monitor_gain else ('the monitor', 'Monc, no gain')
+    if d == 'Monp':
+        return ("Monp (the scan's own column)%s" % (', gain-corrected where its header records the gain'
+                                                    if monitor_gain else ''), 'Monp')
+    if d == 'time':
+        return "the spectrum's real time (counts per second)", 'real time'
+    return 'nothing (counts)', 'nothing'
 MERGE_TOL_EV = 0.1           # points of different scans closer than this in energy are merged
 
 
@@ -113,6 +135,7 @@ class ExafsResult:
     monitor: str = 'Monc'
     settings: object = None   # the ``monitordoubt.Settings`` the rows were cut with (None: the defaults)
     glitches: list = None     # the glitch energies (keV) of the set (``monitordoubt.mark_glitches``)
+    i0: str = I0_DEFAULT      # what I0 is, as the saved file says it (#936: before, always the monitor's words)
 
     def recut(self, level=None, drift_cut=None, sigma=None, settings=None):
         """The same scans cut again at another monc ``level`` or ``drift_cut`` (``MonitorDoubt.out``) without
@@ -144,7 +167,7 @@ class ExafsResult:
         return ExafsResult(np.array(rows, float).reshape(-1, 5), owners, np.array(factors, float), self.window,
                            self.command, notes, fits=self.fits, doubt=self.doubt, level=level, drift_cut=drift_cut,
                            notes_base=self.notes_base, monitor=self.monitor, settings=settings,
-                           glitches=self.glitches)
+                           glitches=self.glitches, i0=self.i0)
 
     def merge(self, tol_ev=MERGE_TOL_EV):
         """One row per energy: rows of different scans within ``tol_ev`` added as ΣIF / ΣI0 (the counts
@@ -179,7 +202,7 @@ class ExafsResult:
             out.append([np.average(g[:, 0], weights=g[:, 1]), i0, ifl, mu, err])
         return ExafsResult(np.array(out).reshape(-1, 5), sorted(set(self.scans)), np.full(len(out), np.nan),
                            self.window, self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, notes,
-                           merged=True)
+                           merged=True, i0=self.i0)
 
     def save(self, path):
         """A column file Athena and Larch read (``larch.io.read_ascii``: the last '#' line names the columns).
@@ -191,8 +214,8 @@ class ExafsResult:
         with open(path, 'w', newline='\n', encoding='utf-8') as f:
             f.write('# LSS_Reader EXAFS output (lss_core.exafs)\n')
             f.write('# %s\n' % self.command)
-            f.write('# line window: %g-%g keV; I0: the monitor (gain-corrected); IF: the line counts, '
-                    'x real/live time, x the absorber factor\n' % tuple(self.window))
+            f.write('# line window: %g-%g keV; I0: %s; IF: the line counts, '
+                    'x real/live time, x the absorber factor\n' % (tuple(self.window) + (self.i0,)))
             for n in self.notes:
                 f.write('# %s\n' % n)
             f.write('# ' + '  '.join(COLUMNS) + '\n')
@@ -393,8 +416,8 @@ def _pre_keywords(pre, absfac, monitor_gain, per_photon, divide_by, calibrated_f
     obj = prereduce.of(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon, divide_by=divide_by,
                        calibrated_foils=calibrated_foils)
     if pre is None:
-        return absfac, monitor_gain, per_photon, divide_by, calibrated_foils
-    return obj.frame_absfac, obj.monitor_gain, obj.per_photon, obj.divide_by, obj.calibrated_foils
+        return absfac, monitor_gain, per_photon, divide_by, calibrated_foils, obj
+    return obj.frame_absfac, obj.monitor_gain, obj.per_photon, obj.divide_by, obj.calibrated_foils, obj
 
 
 def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
@@ -439,8 +462,10 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     ``per_photon``, ``divide_by`` and ``calibrated_foils``."""
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
-    absfac, monitor_gain, per_photon, divide_by, calibrated_foils = _pre_keywords(
+    absfac, monitor_gain, per_photon, divide_by, calibrated_foils, obj = _pre_keywords(
         pre, absfac, monitor_gain, per_photon, divide_by, calibrated_foils)
+    if not obj.slow_points_out:                     # #936: the option off keeps the points of a slow Monc
+        min_monitor_cps = 0
     s_ = settings = md.as_settings(monitor_doubt)
     monc_level = s_.level if monc_level is None else monc_level
     if monc_level not in MONC_LEVELS:
@@ -484,7 +509,7 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                     notes.append(note)
         i0_witness = m / g                          # the monitor on the reference gain's scale (the rule's witness)
         if per_photon and monitor == 'Monc' and (dv is None or dv == 'Monc'):
-            g = _photon_g(exp, scan, e_kev, notes)  # #921: per incident photon at this point's energy
+            g = _photon_g(exp, scan, e_kev, notes, _rate(m, par) if obj.photons_dark else None)   # #921, #936
         i0 = m / g
         dm = m
         if dv is not None and dv != 'Monc':         # #921: I0 is what every experiment divides by
@@ -508,7 +533,8 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
             u = 1.0 / np.sqrt(dm)
         # the counting error from the counts themselves (at least one), not as mu x a relative error, which
         # is 0 at a point with no counts (review of #363); the monitor's term as before
-        err = np.sqrt(max(n_counts, 1.0) * (tc * a) ** 2 + (ifl * u) ** 2) / i0
+        err = np.sqrt((max(n_counts, 1.0) if obj.empty_window_one_count else n_counts) * (tc * a) ** 2
+                      + (ifl * u) ** 2) / i0        # #936: one count's error at least, the option (on by default)
         w, r = _witness(s, e_kev, tc, a, i0_witness), _rate(m, par)     # the rule's witness: over the monitor
         cand.append((scan, [e_kev * 1000.0, i0, ifl, mu, err], a, e_kev, r, w, int(num) - 1, _empty(s, w, r)))
     by = {}
@@ -532,12 +558,14 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
         notes.append('scan %d: %d point%s with no %s left out' % (scan, k, '' if k == 1 else 's', monitor))
     for scan, k in sorted(slow.items()):
         notes.append(_slow_note(scan, k, monitor, min_monitor_cps))
-    command = ('EXAFS, scans=[%s], window=[%g:%g] keV, absorbers=%s, channels=%s'
+    words, short = i0_words(monitor, monitor_gain, per_photon, divide_by, obj.photons_dark)
+    command = ('EXAFS, scans=[%s], window=[%g:%g] keV, absorbers=%s, channels=%s%s'
                % (', '.join(str(n) for n in sorted(scans)), window[0], window[1],
-                  'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels)))
+                  'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels),
+                  ', I0=%s' % short if short else ''))
     return ExafsResult(np.zeros((0, 5)), [], np.zeros(0), tuple(window), command, [], doubt=doubt,
                        level=monc_level, notes_base=notes, monitor=monitor, settings=settings,
-                       glitches=glitches).recut(monc_level, drift_cut, witness_sigma)
+                       glitches=glitches, i0=words).recut(monc_level, drift_cut, witness_sigma)
 
 
 # _MORE_L3 (imported above): lanthanide L3 edges with their La1 (keV; X-ray data booklet, tables 1-1 and 1-2), the
@@ -622,11 +650,15 @@ def _divisor_i0(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain):
     return float(par['Time'][1]) if d == 'time' else 1.0
 
 
-def _photon_g(exp, scan, e_kev, notes):
+def _photon_g(exp, scan, e_kev, notes, rate_hz=None):
     """#921: Monc counts per incident photon at energy ``e_kev`` (lss_core.flux.photon_factor, the scan's Monc gain
-    included); 1, said once in ``notes``, where the gain or the energy is unknown or outside the table."""
+    included); 1, said once in ``notes``, where the gain or the energy is unknown or outside the table. ``rate_hz``
+    (#936): the point's Monc counts per second of real time, whose dark rate is then subtracted, as Fluorescence and
+    the cuts do (``PreReduction.photons_dark``, on by default); None: not subtracted (before #936)."""
     from .flux import photon_factor
-    f, _ = photon_factor(exp.scans[scan].parameters.get('MoncGain'), e_kev, None)
+    if rate_hz is not None and not np.isfinite(rate_hz):     # the real time not known: no dark rate to subtract
+        rate_hz = None
+    f, _ = photon_factor(exp.scans[scan].parameters.get('MoncGain'), e_kev, rate_hz)
     if f is None:
         note = 'scan %d: per incident photon unknown (Monc gain or energy), Monc counts kept' % scan
         if note not in notes:
@@ -657,8 +689,10 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     from .fitcore import peaks
     from .experiment import monitor_factor
     from . import divisor
-    absfac, monitor_gain, per_photon, divide_by, calibrated_foils = _pre_keywords(
+    absfac, monitor_gain, per_photon, divide_by, calibrated_foils, obj = _pre_keywords(
         pre, absfac, monitor_gain, per_photon, divide_by, calibrated_foils)
+    if not obj.slow_points_out:                     # #936
+        min_monitor_cps = 0
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
     s_ = settings = md.as_settings(monitor_doubt)
@@ -674,9 +708,11 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     notes, fits, doubt = [], {}, {}
     for scan in scans:
         pts = exp.spectra([scan], channels)
-        flu = exp.fluorescence([scan], window=window, monitor=monitor, errors=errors, absfac=absfac,
-                               monitor_gain=monitor_gain, channels=channels,
-                               **({} if divide_by is None else {'divide_by': divide_by}))   # #921
+        # #936: the inner reduction keeps every point (this one leaves out its own slow points, below, paired with
+        # these spectra by place) and is not per photon (applied below at each point's energy)
+        inner = dataclasses.replace(obj, by='Monc' if obj.by == 'photons' else obj.by, slow_points_out=False)
+        flu = exp.fluorescence([scan], window=window, monitor=monitor, errors=errors, channels=channels,
+                               pre=inner)                                                 # #921, #933
         p = exp.scans[scan].parameters
         g = 1.0
         if monitor_gain and monitor == 'Monc':
@@ -746,7 +782,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
             i0 = _divisor_i0(exp, scan, k, data, par, monitor, g, divide_by, monitor_gain)    # #921
             ph = 1.0                    # #921: per photon, the line's area x f(E) / g at this point's energy
             if per_photon and monitor == 'Monc' and divisor.check(divide_by) == 'Monc':
-                f = _photon_g(exp, scan, e_kev, notes)
+                f = _photon_g(exp, scan, e_kev, notes, _rate(float(data[monitor]), par) if obj.photons_dark else None)
                 ph, i0 = f / g, float(data[monitor]) / f
             if k in fitted_rows:
                 area, err = float(fitted_rows[k][3]), float(fitted_rows[k][4])
@@ -767,11 +803,13 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
         doubt[scan] = d
         if nan:
             notes.append('scan %d: %d point%s the fit gave no number left out' % (scan, nan, '' if nan == 1 else 's'))
-    command = ('EXAFS Fit lines, scans=[%s], window=[%g:%g] keV, line=%s, background=%s, absorbers=%s, channels=%s'
+    words, short = i0_words(monitor, monitor_gain, per_photon, divide_by, obj.photons_dark)
+    command = ('EXAFS Fit lines, scans=[%s], window=[%g:%g] keV, line=%s, background=%s, absorbers=%s, channels=%s%s'
                % (', '.join(str(n) for n in sorted(scans)), window[0], window[1],
                   'the range only' if not o.centres else '%g keV' % o.centres[0], o.background,
-                  'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels)))
+                  'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels),
+                  ', I0=%s' % short if short else ''))
     glitches = md.mark_glitches(doubt, GLITCH_TOL_KEV, s_) if len(doubt) > 1 else []
     return ExafsResult(np.zeros((0, 5)), [], np.zeros(0), window, command, [], fits=fits, doubt=doubt,
                        level=monc_level, notes_base=notes, monitor=monitor, settings=settings,
-                       glitches=glitches).recut(monc_level, drift_cut, witness_sigma)
+                       glitches=glitches, i0=words).recut(monc_level, drift_cut, witness_sigma)

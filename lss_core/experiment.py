@@ -2529,7 +2529,7 @@ class Experiment:
         if not divisor.is_default(pre.divide_by):
             return divisor.gain(self.scans[scan].parameters, pre.divide_by, pre.monitor_gain, pre.per_photon)[0]
         return monitor_factor(self.scans[scan].parameters, pre.monitor_gain, pre.per_photon,
-                              scan_rate(cols) if pre.per_photon else None)[0]
+                              scan_rate(cols) if pre.per_photon and pre.photons_dark else None)[0]
 
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
             bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
@@ -2710,7 +2710,7 @@ class Experiment:
         (``PreReduction.curve_kw``: the monitor column, its gain, per photon, the absorbers), in place of
         ``monitor_gain``, ``per_photon`` and ``absorbers_out``; ``monitor``, if given, must be its column."""
         from .fitcore import peaks
-        cal, given_af = True, None
+        cal, given_af, dark = True, None, True
         if pre is not None:
             prereduce.of(pre, monitor_gain=monitor_gain, per_photon=per_photon, absorbers_out=absorbers_out)
             given_af = pre.absfac                  # #934: a factor the object gives, as every other reduction takes it
@@ -2719,6 +2719,7 @@ class Experiment:
                 raise ValueError('monitor %r: pre= divides by %r; give one or the other' % (monitor, ckw['monitor']))
             monitor, monitor_gain = ckw['monitor'], ckw['monitor_gain']
             per_photon, absorbers_out, cal = ckw['per_photon'], ckw['absorbers_out'], pre.calibrated_foils
+            dark = pre.photons_dark                # #936: per photon's dark rate as the object says
         s = self.scans[int(scan)]
         if x not in s.columns or y not in s.columns or (monitor and monitor not in s.columns):
             missing = [c for c in (x, y, monitor) if c and c not in s.columns]
@@ -2733,7 +2734,7 @@ class Experiment:
             g = 1.0
             if (monitor_gain or per_photon) and str(monitor).lower() == 'monc':
                 g, _ = monitor_factor(s.parameters, monitor_gain=monitor_gain or per_photon, per_photon=per_photon,
-                                      rate_hz=scan_rate(s.columns) if per_photon else None)
+                                      rate_hz=scan_rate(s.columns) if per_photon and dark else None)
             elif monitor_gain and monitor == 'Monp':            # #921: Monp's gain, where its header records it
                 g = divisor.gain(s.parameters, 'Monp', True)[0]
             if monitor == divisor.TIME_COLUMN:                  # #921: a counting time carries no error of its own
@@ -3187,7 +3188,7 @@ class Experiment:
             monitor = 'Monc'                 # divide_by='Monc' given: Monc, whatever ``monitor`` says (as before)
         dv = divide_by if given is None else pre.divide_by
         model = divisor.error_model(as_model(errors), pre.divide_by)
-        spectra, rows, unknown, pars, raws, ini, fin = self._normalised(
+        spectra, rows, unknown, pars, raws, ini, fin, slow = self._normalised(
             scans, window, monitor, calibration, model, pre, channels)
         command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
@@ -3208,8 +3209,13 @@ class Experiment:
             dt, why = self._dt_factors(scans, nums, len(spectra))
             result.elements = dict(numbers=nums, spectra=per, calib_mismatch=any(p.get('CalibMismatch') for p in pars),
                                    dt_factors=dt, dt_source=why)
+        ruled = False
         if monitor_doubt is not None:
+            from . import monitordoubt as mdmod
+            ruled = mdmod.as_settings(monitor_doubt).level >= 1      # the rule leaves beam-off points out itself
             self._fluorescence_doubt(result, scans, pars, monitor_doubt)
+        if pre.slow_points_out and not ruled:          # #936: as EXAFS, the option (on by default)
+            self._slow_out(result, slow)
         if result.elements is not None:
             beams = self._element_beams(scans, channels, result.doubt)
             result.elements['beams'] = beams if len(beams) == len(result.spectra) else None
@@ -3318,13 +3324,27 @@ class Experiment:
             return None, "the #@DCT factors do not match the spectra's points (an element absent at a point?)"
         return f.T, ('#@DCT, f %.5g to %.5g' % (f.min(), f.max())) if np.any(f != 1.0) else 'none in the files (f = 1)'
 
+    def _slow_out(self, result, slow):
+        """#936: leave out the points whose Monc counted below ``prereduce.SLOW_CPS`` per second of real time (a beam
+        off or slow; ``slow``, one bool per spectrum), as EXAFS does, and say how many in ``result.doubt_notes``."""
+        keep = [k for k, s in enumerate(slow) if not s]
+        if len(keep) == len(slow):
+            return
+        result.select(keep)
+        n = len(slow) - len(keep)
+        note = ('%d point%s whose Monc counted below %g counts/s (a beam off or slow) left out'
+                % (n, '' if n == 1 else 's', prereduce.SLOW_CPS))
+        result.doubt_notes = list(result.doubt_notes or []) + [note]
+
     def _normalised(self, scans, window, monitor, calibration, model, pre, channels):
         """``fluorescence``'s spectra and rows, the elements in ``channels`` summed: (spectra, rows, scans of
-        unknown gain, Par, raw counts, the window's first and last channel energies). ``pre`` (#933, a
-        PreReduction): what every spectrum is divided by, in place of ``monitor`` where it is not Monc (#921), with
-        its gain, per photon and the absorbers."""
+        unknown gain, Par, raw counts, the window's first and last channel energies, slow: one bool per spectrum,
+        its Monc below ``prereduce.SLOW_CPS`` counts per second of real time). ``pre`` (#933, a PreReduction): what
+        every spectrum is divided by, in place of ``monitor`` where it is not Monc (#921), with its gain, per photon
+        (its dark rate as ``photons_dark`` says) and the absorbers; an empty window's error is one count's where
+        ``empty_window_one_count`` (#936)."""
         divide_by, monitor_gain, per_photon = pre.divide_by, pre.monitor_gain, pre.per_photon
-        spectra, rows, unknown, pars, raws = [], [], [], [], []
+        spectra, rows, unknown, pars, raws, slow = [], [], [], [], [], []
         ini = fin = None
         listed = self.spectra(scans, channels)
         if divide_by is not None:
@@ -3358,7 +3378,7 @@ class Experiment:
                     unknown.append(scan)
             if (monitor_gain or per_photon) and monitor == 'Monc':
                 rate = None
-                if per_photon:
+                if per_photon and pre.photons_dark:
                     try:
                         rate = float(mon) / float(par['Time'][1])
                     except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):
@@ -3369,11 +3389,20 @@ class Experiment:
             s = fluo.normalise_spectrum(data['Vortex'], par, mon, cal, model, a, g)
             u = float(model.monitor.relative(mon)) if (model.budget and mon is not None) else None
             inten, err, ini, fin = fluo.window_sum(s, window[0], window[1], u)
+            if pre.empty_window_one_count and not err:     # #936: no count in the window: one count's error, as EXAFS
+                raw = fluo.normalise_spectrum(data['Vortex'], par, None, cal)
+                if not fluo.window_sum(raw, window[0], window[1])[0]:
+                    err = 1.0 if mon is None else fluo.real_live(par) * a * g / float(mon)
+            try:
+                rate_c = float(data['Monc']) / float(par['Time'][1])
+            except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):
+                rate_c = None
+            slow.append(rate_c is not None and rate_c < prereduce.SLOW_CPS)
             energy = par.get('Energy', 10.0)
             spectra.append(s)
             pars.append(par)
             rows.append([k + 1, par['Q'][2], energy, inten, err])
-        return spectra, rows, unknown, pars, raws, ini, fin
+        return spectra, rows, unknown, pars, raws, ini, fin, slow
 
 
 def experiment_now(spec, held=None):
