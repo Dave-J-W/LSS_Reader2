@@ -1100,7 +1100,7 @@ def dynamics_job(exp, scans, kw):
     except Exception as e:                 # noqa: BLE001 (kept and said; the burn test still runs)
         out.run_error = e
     try:
-        bkw = dict(kw['burn'], **more)
+        bkw = dict(kw['burn'], **dict(kw.get('burn_norm', more) or {}))   # the absorbers switch in both geometries
         beam = burn_beam(exp, scans[0])
         if beam is not None:
             bkw['beam_mm'] = beam
@@ -1240,7 +1240,8 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
                     errors=errors_model(self.model.settings) or errmod.DEFAULT,
                     burn=dict(estimator=burn.DEFAULT_ESTIMATOR,
                               monitor_doubt=preferences.monitor_doubt()),    # #621: the burn test takes the rule
-                    norm=_divide.pre(self.model.settings.get('divide')).call_kw('frame'))   # #921, #933
+                    norm=_divide.pre(self.model.settings.get('divide')).call_kw('frame'),   # #921, #933
+                    burn_norm=_divide.pre(self.model.settings.get('divide')).call_kw('burn'))   # both geometries
 
     def job(self):
         return dynamics_job

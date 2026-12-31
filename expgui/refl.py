@@ -475,7 +475,7 @@ class ReflModel(ExperimentModel):
         self.busy.emit('Burn test of S# %d…' % scan)
         self.follow_monitor_doubt()                 # #621: the rule as the preference holds it now
         md = self.settings.get('monitor_doubt')
-        nkw = _divide.pre(st.get('divide')).call_kw('burn')   # #921, #933: the divisor's keywords, the absorbers
+        nkw = _divide.pre(st.get('divide')).call_kw('burn')   # #921, #933: the frame keywords and the absorbers
         w = Worker(lambda: exp.burn(int(scan), slit=slit, bg_offset=float(st['bg_offset']),
                                     direction=st['direction'], monitor_doubt=md, **nkw))
         w.done.connect(self._burned)

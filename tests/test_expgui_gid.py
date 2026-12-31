@@ -911,6 +911,7 @@ def test_dynamics_equals_the_core_and_saves_once(qapp, recorder, tmp_path):
     from lss_core import preferences
     assert out.burn_kw == dict(estimator=burn.DEFAULT_ESTIMATOR,                # the rule's default, in full (#621)
                                monitor_doubt=preferences.monitor_doubt({}),
+                               absorbers_out=True,    # the badge's default, in both geometries (finding 2, #929)
                                **({} if beam is None else dict(beam_mm=beam)))
     assert out.burn.summary() == exp.burn(1, **out.burn_kw).summary()
     assert page.summary.text() == out.burn.summary()
