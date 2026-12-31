@@ -21,7 +21,10 @@ def prefs(tmp_path, monkeypatch):
 
 def test_the_value_and_what_each_page_passes():
     from expgui import divide as D
-    assert D.value_of(None) == D.DEFAULT == {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True}
+    # #918's Pilatus and SDD/Vortex tabs (2026-12-31): the detectors' keys after the monitors' and the absorbers'
+    assert D.value_of(None) == D.DEFAULT == {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True,
+                                             'flat_field': None, 'bad_pixel_iterations': 0, 'bad_pixel_factor': 1,
+                                             'dead_time': 'real/live'}
     assert D.stored(None) is None and D.stored(dict(D.DEFAULT)) is None and D.is_default({'by': 'Monc'})
     assert D.value_of({'gid_absorbers': False})['absorbers'] is False          # the first build's key, read
     with pytest.raises(ValueError, match='by'):
@@ -186,7 +189,7 @@ def test_the_monitors_tab_points_to_the_absorbers_and_the_view_menu_opens_both(q
     w = _window(qapp, tmp_path)
     try:
         d = w.normDialog
-        assert [d.tabs.tabText(i) for i in range(d.tabs.count())] == ['Monitors']
+        assert [d.tabs.tabText(i) for i in range(d.tabs.count())] == ['Monitors', 'Pilatus', 'SDD/Vortex']   # #918
         assert d.byButtons['Monc'].isChecked() and d.gainMonc.isChecked()
         assert not d.gainMonp.isEnabled() and not d.monpNote.isHidden()           # no file records Monp's gain
         assert not hasattr(d, 'gidAbsorbers')                                      # moved to the absorbers badge

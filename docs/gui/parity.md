@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 302 |
-| gap | 311 |
+| hosted | 305 |
+| gap | 308 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,7 +24,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| prefs-follow | 14 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
+| prefs-follow | 13 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
 | plot-options | 96 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
@@ -40,7 +40,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | files | 20 | plain text files from disk: the old Plot and 2D_Plot tabs (Session, Files in the layout plan) |
 | scan-plot | 5 | the old SpecPlot extras: a second y column, per second, point numbers, Save into the workbook |
 | roi-manual | 10 | hand analysis of one Qz point: Analyze, Accept, a typed ROI centre, the search window, comments, the point lists |
-| bad-pixels | 4 | typed ROI and whole-frame bad-pixel factors, and the list of corrected pixels |
+| bad-pixels | 2 | the typed ROI bad-pixel factor, and the list of corrected pixels |
 | subphase | 1 | the old Reflectivity bottom row: the subphase menu that sets Qc |
 | absorber-ratio | 2 | the typed absorber ratio and its from-energy tick of the old left panel |
 | scan-details | 3 | the Scan Details dialog |
@@ -123,7 +123,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
 | `prefMapExportComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
 | `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's figures keep their own line widths |
-| `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout does not set the PILATUS3 reading |
+| `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | hosted | `normFlatFieldStoredRadioButton` — Monitors and detectors › Pilatus: Flat field, the layout's own setting, whose default follows this row; the row stays greyed in the layout's Preferences (#918) |
 | `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when on |
 | `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | hosted | `expPreferencesAction` — the layout's reductions use the program's worker processes, which the layout opened alone starts when it is on; a change starts or stops them |
 | `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
@@ -566,8 +566,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `pilSpecCheckBox` | DB Pos[x,y]: | Pilatus | hosted | `gisaxsReduceUseSpecCheckBox` — the GISAXS Use SPEC values tick (beam position and distance) |
 | `pilDBPosLineEdit` |  | Pilatus | hosted | `gisaxsRawDBPosLineEdit`, `gisaxsReduceDBPosLineEdit` — the GISAXS direct-beam pixel boxes |
 | `pilSDDistLineEdit` | SD Dist(mm): | Pilatus | hosted | `gisaxsRawDistanceLineEdit`, `gisaxsReduceDistanceLineEdit`, `gidReduceDistanceComboBox` — the distance boxes of GISAXS and GID |
-| `pilBPCiteSpinBox` | Bad Pix Corr. Iter. | Pilatus | gap | bad-pixels — no whole-frame bad-pixel pass setting |
-| `pilBPCfacSpinBox` | factor | Pilatus | gap | bad-pixels — no whole-frame bad-pixel factor |
+| `pilBPCiteSpinBox` | Bad Pix Corr. Iter. | Pilatus | hosted | `normBadPixelIterationsSpinBox` — Monitors and detectors › Pilatus: the bad-pixel pass, one setting for every experiment (#918) |
+| `pilBPCfacSpinBox` | factor | Pilatus | hosted | `normBadPixelFactorSpinBox` — Monitors and detectors › Pilatus: the bad-pixel factor, one setting for every experiment (#918) |
 | `pilAxesComboBox` | Axes: | Pilatus | gap | plot-options — no choice of image axes (pixels, angles, Q, real space) |
 | `pilCMapComboBox` | CMap: | Pilatus | gap | plot-options — no colour map choice |
 | `pilAspectComboBox` | Aspect: | Pilatus | gap | plot-options — no aspect choice |

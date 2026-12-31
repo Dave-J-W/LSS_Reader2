@@ -1310,10 +1310,11 @@ class ExperimentWindow(QMainWindow):
     # ---- what every experiment divides by (#921) and the norm badge's dialog (#918) ----
 
     def build_divide(self):
-        """The global normalisation, what every experiment divides by and its absorbers, one setting kept in the
-        preferences (``divide.PREF``; the owner, 2026-12-26: "everything follows monitors tab", "Remember between
-        sessions"; 2026-12-27: "let's make it global. No exceptions"): put in the settings of every experiment (None
-        while it is the default), Alignment's curves set from it. Made here, hidden: the norm badge's drop-down
+        """The global normalisation, what every experiment divides by, its absorbers and each detector's corrections,
+        one setting kept in the preferences (``divide.PREF``; the owner, 2026-12-26: "everything follows monitors
+        tab", "Remember between sessions"; 2026-12-27: "let's make it global. No exceptions"): put in the settings of
+        every experiment, its own detector's section only (``divide.for_experiment``; None while that is the
+        default), Alignment's curves set from it. Made here, hidden: the norm badge's drop-down
         (``normMenu``), its dialog "Monitors and detectors" (``normdialog.NormDialog``) and the absorbers badge's
         dialog (``absorbersdialog.AbsorbersDialog``); the View menu opens both dialogs."""
         from PyQt5.QtWidgets import QMenu
@@ -1326,8 +1327,9 @@ class ExperimentWindow(QMainWindow):
         except (TypeError, ValueError):            # a preference that can't be read: the default
             self.divide = None
         for exp, model in self.models.items():
-            if exp in D.TAKES and self.divide is not None:
-                model.settings['divide'] = dict(self.divide)
+            given = D.for_experiment(self.divide, exp) if exp in D.TAKES else None   # its own detector's section
+            if given is not None:
+                model.settings['divide'] = given
         if self.divide is not None and 'alignment' in self.models:
             self.models['alignment'].settings.update(D.pre(self.divide).curve_kw())
         self.normDialog = NormDialog(self, self.divide)
@@ -1418,8 +1420,10 @@ class ExperimentWindow(QMainWindow):
 
     def divide_changed(self, value):
         """The global normalisation changed (the norm badge's drop-down, Monitors and detectors, the absorbers badge
-        or its dialog): every experiment reduces again, Alignment's curves follow, both dialogs show it, the preference
-        keeps it (nothing for the default), Messages says what every experiment now divides by."""
+        or its dialog): each experiment whose part of it changed reduces again (``divide.for_experiment``: each takes
+        the value but the other detector's section, so a Pilatus tab change leaves Fluorescence's line fits as they
+        are), Alignment's curves follow, both dialogs show it, the preference keeps it (nothing for the default),
+        Messages says what every experiment now divides by."""
         from . import divide as D
         from . import prefs as layout_prefs
         value = D.stored(value)
@@ -1435,7 +1439,7 @@ class ExperimentWindow(QMainWindow):
         try:
             for exp, model in self.models.items():
                 if exp in D.TAKES:
-                    kw = {'divide': None if value is None else dict(value)}
+                    kw = {'divide': D.for_experiment(value, exp)}
                     if model is al:                 # its curves' monitor, gain, per photon and absorbers too
                         kw.update(D.pre(value).curve_kw())
                     if exp == 'reflectivity' and flipped and model.settings.get('factors'):
