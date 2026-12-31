@@ -406,7 +406,7 @@ def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
         return 1.0
     if mode == 'scan':
         return fluo.absorber_factor(exp.absorber_model(scan, calibrated_foils), n)
-    model, why = absmod.for_energy(energy_kev, calibrated_foils)
+    model, why = absmod.model_for(energy_kev, n, None, calibrated_foils)     # #934: the one lookup, at the point's energy
     if model is None:
         raise ValueError('scan %d has absorber %s in, and its factor at %.3f keV is not known (%s): give absfac='
                          % (scan, n, energy_kev, why))
@@ -472,7 +472,7 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
             continue
         s = fluo.normalise_spectrum(data['Vortex'], par, None, par['Calib'])     # energy axis, raw counts
         n_counts = float(fluo.window_sum(s, window[0], window[1])[0])
-        tc = par['Time'][1] / par['Time'][2]
+        tc = fluo.real_live(par)
         a = _absorber(exp, scan, e_kev, absorbers, calibrated_foils, absfac)
         g = 1.0
         if monitor_gain and monitor == 'Monc':
@@ -710,7 +710,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
             a = _absorber(exp, scan, e_kev, absorbers, calibrated_foils, absfac)
             ens.append(e_kev)
             rts.append(_rate(m, par))
-            wit.append(_witness(s, e_kev, par['Time'][1] / par['Time'][2], a, m / g))
+            wit.append(_witness(s, e_kev, fluo.real_live(par), a, m / g))
             emp.append(_empty(s, wit[-1], rts[-1]))
         mp_rate, mp_ratio = _monp(exp, scan, len(pts))
         spectra, frows = flu.spectra, flu.rows
@@ -754,7 +754,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
                     nan += 1
                 mu, mu_err = area * a / a_flu * ph, err * a / a_flu * ph
             elif k in empty:            # no count in the window: 0, the error one count's (``exafs``' rule)
-                tc = par['Time'][1] / par['Time'][2]
+                tc = fluo.real_live(par)
                 mu, mu_err = 0.0, tc * a / i0
             else:
                 mu = mu_err = float('nan')

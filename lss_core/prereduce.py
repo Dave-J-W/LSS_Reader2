@@ -158,10 +158,14 @@ class PreReduction:
                 out['absfac'] = 1.0
             elif self.absfac is not None:
                 out['absfac'] = self.absfac
+            if not self.calibrated_foils:
+                out['calibrated_foils'] = False
             return out
         out = {'normalise': 'absorbers' if self.absorbers else 'monitor', 'gain': bool(self.monitor_gain)}
         if self.absorbers and self.absfac is not None:
             out['absfac'] = self.absfac
+        if not self.calibrated_foils:              # #934: GID's absorber lookup follows the preference too
+            out['calibrated_foils'] = False
         return out
 
     def keyword(self, name):
@@ -255,6 +259,26 @@ class PreReduction:
                    flat_field=flat_field,
                    bad_pixel_iterations=0 if bad_pixel_iterations is None else int(bad_pixel_iterations),
                    bad_pixel_factor=1 if bad_pixel_factor is None else bad_pixel_factor)
+
+
+@dataclass(frozen=True)
+class FrameFactors:
+    """What one Pilatus frame is divided and multiplied by (#934, stage 2): ``divisor``, what it is divided by (its
+    Monc, Monp, counting time or 1: ``Experiment.frames`` reads it); ``gain``, that divisor's gain factor (S_ref/S, or
+    per incident photon); ``absfac``, the absorber factor model (a factor per unit or ``Foils``; 1.0 keeps the
+    absorbers in); ``absorber``, the frame's setting n. A reduction applies them its own way (``normalise_frame``:
+    counts x attenuation(absfac, n) / divisor x gain), so that the numbers stay as they were."""
+    divisor: object
+    gain: float
+    absfac: object
+    absorber: int
+
+
+def frame_factors(exp, frame, pre):
+    """The ``FrameFactors`` of ``frame`` (a Frame of ``exp.frames``, listed with ``pre``'s divisor) under ``pre``: the
+    one place a Pilatus frame's factors are worked out (``Experiment._scan_gain``, ``Experiment._frame_absfac``)."""
+    return FrameFactors(frame.monitor, exp._scan_gain(frame.scan, pre), exp._frame_absfac(frame.scan, pre),
+                        frame.absorber)
 
 
 def recipe(pre, **given):

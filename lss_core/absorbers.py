@@ -216,6 +216,22 @@ def for_energy(energy, calibrated_foils=True):
     return factor_at(energy)
 
 
+def model_for(energy, setting=0, absfac=None, calibrated_foils=True):
+    """(model, note): the absorber factor model for ``setting`` units at ``energy`` (keV), the one lookup every
+    reduction and the dose take (#934): ``absfac`` (a factor per unit, or ``Foils``) where given; else ``for_energy``'s
+    model (the calibrated foils where known and ``calibrated_foils``, the preference, else 50 µm Al per unit at the
+    energy); 1.0 where neither is known and no absorber is in (nothing to divide); (None, reason) where one is in and
+    its factor is not known, which each caller refuses its own way (or keeps the absorbers in and says so)."""
+    if absfac is not None:
+        return absfac, 'factor %s given' % (absfac,)
+    model, how = for_energy(energy, calibrated_foils)
+    if model is not None:
+        return model, how
+    if not setting:
+        return 1.0, 'no absorber'
+    return None, how
+
+
 def attenuation(absfac, n, power=1):
     """The factor for setting n: absfac.factor(n)**power for Foils, else
     absfac**n (power 1) or absfac**(power*n), the legacy arithmetic exactly."""
