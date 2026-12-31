@@ -35,7 +35,8 @@ from views import addendumtip
 KINDS = ('gid',)                  # the series a map is made of (ruling 9: burns apart)
 BURN = 'burn-gid'                 # the routed GID burns, Dynamics' list (GIDModel.burns)
 DEFAULTS = dict(response='beam', distance='calibrate', relax=False, qz_range='', qxy_range='', fit_options=None,
-                log=True, distance_peak_per_monitor=False, distance_per_monc=False)   # the last two: #937, off
+                log=True, distance_peak_per_monitor=True, distance_per_monc=True)   # the last two: #937, on (the owner,
+                                                                                    # 2026-12-31: "turn on by default")
 DISTANCE_OPTIONS = ('distance_peak_per_monitor', 'distance_per_monc')   # #937: GIDParams' calibration options
 DISPLAY_ONLY = ('log',)
 RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.response's choices
@@ -142,7 +143,7 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     res = keep.get(key) if keep is not None else None
     if res is None:
         p = _divide.pre(st.get('divide'))                  # #921, #933: the global normalisation
-        opts = {k: True for k in DISTANCE_OPTIONS if st.get(k)}   # #937: named only when on, so recipes read as before
+        opts = {k: True for k in DISTANCE_OPTIONS if st.get(k)}   # #937: named when on; off is GIDParams' default
         nkw = (dict(params=dict(response=st['response'], distance=st['distance'], **opts, **p.gid_params()),
                     divide_by=p.divide_by) if p.keywords_say_all() else
                dict(params=dict(response=st['response'], distance=st['distance'], **opts), pre=p))
@@ -726,7 +727,8 @@ class ReducePage(base.ExportsOnShow, QWidget):
         addendumtip.tip(self.distanceCombo, 'The S4–detector distance the map is made at: calibrated from single '
                                             'frames, or the header\'s.', 'gid.distance-mode')
         f.addRow('Distance', self.distanceCombo)
-        # #937: two options of the calibration, off by default (the owner, 2026-12-31: decisions become options)
+        # #937: two options of the calibration (the owner, 2026-12-31: decisions become options), on by default (the
+        # owner, 2026-12-31: "turn on by default"); off, each is the calibration as it was
         self.peakPerMonitor = QCheckBox('Peak per monitor alone')
         self.peakPerMonitor.setObjectName('gidReducePeakPerMonitorCheckBox')
         addendumtip.tip(self.peakPerMonitor, 'The calibration finds its peak per monitor alone, so a change of the '

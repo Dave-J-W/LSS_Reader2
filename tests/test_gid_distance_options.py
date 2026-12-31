@@ -1,5 +1,7 @@
-"""GID's distance calibration has two options (#937, stage 5 of the pre-reduction refactor #929), both off by default,
-the calibration as it was (the owner, 2026-12-31: decisions become options):
+"""GID's distance calibration has two options (#937, stage 5 of the pre-reduction refactor #929; the owner, 2026-12-31:
+decisions become options). ``GIDParams`` leaves both off, the calibration as it was, so a script or a recipe that does
+not name them calibrates as before; the GID page has both on by default (the owner, 2026-12-31: "turn on by default"),
+and its recipes name them:
 
 - ``distance_peak_per_monitor``: the calibration's strongest peak is found per monitor alone, the frames' scale left
   out (the absorbers' factor, the gain, per photon);
@@ -106,18 +108,22 @@ def test_the_map_still_divides_by_the_divisor():
     assert [g.monitor for g in gidmod.calibration_frames(frames, params)] == [f.monc for f in frames]
 
 
-def test_the_gid_page_offers_both_options_live_with_a_calibrated_distance(qapp, tmp_path):
+def test_the_gid_page_offers_both_options_on_and_live_with_a_calibrated_distance(qapp, tmp_path):
+    """On by default (the owner, 2026-12-31: "turn on by default"); each tick turns its own option off."""
     from expgui import gid as G
-    assert all(G.DEFAULTS[o] is False for o in OPTIONS) and set(OPTIONS) <= set(G.MAP_KEYS)
+    assert all(G.DEFAULTS[o] is True for o in OPTIONS) and set(OPTIONS) <= set(G.MAP_KEYS)
     m = G.GIDModel()
+    assert all(m.settings[o] is True for o in OPTIONS)
     page = G.ReducePage(m)
     assert page.peakPerMonitor.objectName() == 'gidReducePeakPerMonitorCheckBox'
     assert page.perMonc.objectName() == 'gidReduceCalibratePerMoncCheckBox'
     page.sync()
     assert page.peakPerMonitor.isEnabled() and page.perMonc.isEnabled()
-    assert not page.peakPerMonitor.isChecked() and not page.perMonc.isChecked()
-    page.perMonc.setChecked(True)
-    assert m.settings['distance_per_monc'] is True and m.settings['distance_peak_per_monitor'] is False
+    assert page.peakPerMonitor.isChecked() and page.perMonc.isChecked()
+    page.perMonc.setChecked(False)
+    assert m.settings['distance_per_monc'] is False and m.settings['distance_peak_per_monitor'] is True
+    page.peakPerMonitor.setChecked(False)
+    assert m.settings['distance_peak_per_monitor'] is False
     m.settings['distance'] = 'header'
     page.sync()
     assert not page.peakPerMonitor.isEnabled() and not page.perMonc.isEnabled()
