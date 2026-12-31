@@ -30,6 +30,15 @@ on private data are in `docs/PRIVACY.md`.
      of another path keeps every number to the bit. A change the owner asked for, such as a new engine or a new
      default, need only agree with the old within the real-data tests' tolerance, or say how much it moved and
      why. Holding it to the old arithmetic would keep two engines.
+   - **A decision becomes an option** (owner, 2026-12-31): "When you come upon some decisions, like 'should one
+     count of uncertainty be used', or in the same vein, make them options that can be toggled on and off. If it
+     applies across a data type, like fluorescence, then put it in the tabs we've already made for each data type.
+     Otherwise put it with the reduction-type or experiment-type it belongs to."
+     - Across a data type: the Pilatus or SDD/Vortex tab of "Monitors and detectors", read from that section of
+       `lss_core.prereduce.PreReduction`.
+     - Otherwise: the reduction's or experiment's own settings, as its page shows them.
+     - The default is what the owner decided. Turning the option off gives back the old behaviour, and its
+       OUTPUT_DECISIONS row gives the before and after.
 2. **Three kinds of assertion** (`docs/TESTING.md`):
    - invariants, which never change;
    - "as coded" characterisations, changed only deliberately;

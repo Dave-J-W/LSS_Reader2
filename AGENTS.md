@@ -21,7 +21,8 @@ the work it governs. The owner's rulings on private data are in `docs/PRIVACY.md
 ## Rules of the house
 
 1. **Never weaken a test to make it pass.** A changed number is a bug or a decision; a decision gives its before
-   and after in `docs/OUTPUT_DECISIONS.md`. Hold numbers to the bit only where nothing should change (a refactor, a
+   and after in `docs/OUTPUT_DECISIONS.md`, and becomes an option, in its data type's tab or its experiment's
+   settings (owner, 12-31). Hold numbers to the bit only where nothing should change (a refactor, a
    speed-up). A change the owner asked for agrees with the old within the real-data tolerance, or says how much it
    moved and why.
 2. **Three kinds of assertion** (`docs/TESTING.md`): invariants; "as coded" characterisations, changed only
