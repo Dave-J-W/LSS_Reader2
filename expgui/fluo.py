@@ -1131,6 +1131,14 @@ class ReducePage(base.ExportsOnShow, QWidget):
         return ('the EXAFS curve (_exafs.txt)' if r is not None and r.mode == 'exafs' else
                 'XFNTR (_flu.txt and its companions)')
 
+    def export_provenance(self):
+        """The provenance of what is written (#938): the EXAFS curve's, else XFNTR's (its per-element files are of the
+        same spectra)."""
+        r = self.model.result
+        if r is None:
+            return None
+        return getattr(r.exafs if r.mode == 'exafs' else r.flu, 'provenance', None)
+
     # ---- drawing
     def show_result(self, *_a):
         m = self.model

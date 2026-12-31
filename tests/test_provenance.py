@@ -8,10 +8,12 @@ row's normalisation number n = divisor / (gain x photons x A(n) x real/live) giv
 summed. Held here at 1e-12 relative on the public NX file (scans 6-9, their absorbers in, Monc's gain recorded as
 2 uA/V on a copy of the header so that the gain is 2.5 and its place is tried; the counts are the same reduction
 divided by nothing with the absorbers kept in) and on the synthetic energy scan of ``test_exafs.py`` (the raw counts
-in each spectrum's window).
+in each spectrum's window). File › Export… writes ``<stem>.provenance.json`` beside a run's files and leaves the
+files as the page writes them; a result's own ``save`` writes none.
 """
 import json
 import os
+import shutil
 import types
 
 import numpy as np
@@ -231,3 +233,75 @@ def test_a_foils_model_is_written_as_its_script():
     d = Provenance(P(absfac=absorbers.calibrated(10.0)), 'pilatus').to_dict()
     assert d['pre']['fields']['absfac'] == 'absorbers.calibrated(10.0)'
     json.dumps(d, allow_nan=False)
+
+
+# ---- File › Export… writes it beside the files, and the files stay as they were
+
+@pytest.fixture
+def prefs(tmp_path, monkeypatch):
+    monkeypatch.setenv('LSS_READER_PREFS', str(tmp_path / 'prefs.json'))
+    return tmp_path / 'prefs.json'
+
+
+@pytest.fixture(scope='module')
+def nx_copy(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('nx') / 'data'
+    shutil.copytree(os.path.dirname(NX), str(folder))
+    return str(folder / os.path.basename(NX))
+
+
+@needs_nx
+def test_file_export_writes_the_provenance_beside_the_files_as_they_were(qapp, recorder, tmp_path, prefs, nx_copy):
+    from test_expgui_export import _reduced
+    w, m = _reduced(qapp, tmp_path, nx_copy)
+    try:
+        folder = str(tmp_path / 'exported')
+        paths = w.export_run(dict(on_show=[('reflectivity', 'reduce')], folder=folder))
+        side = [p for p in paths if p.endswith(prereduce.PROVENANCE_ENDING)]
+        data = [p for p in paths if p not in side]
+        assert len(side) == 1 and data and sorted(os.listdir(folder)) == sorted(os.path.basename(p) for p in paths)
+        stem = side[0][:-len(prereduce.PROVENANCE_ENDING)]
+        with open(side[0], encoding='utf-8') as f:
+            saved = json.load(f)
+        prov = m.result.provenance
+        assert saved['files'] == [os.path.basename(p) for p in data]
+        assert saved['reduction'] == 'Experiment.reflectivity' and saved['describe'] == prov.describe()
+        assert saved['rows'] == [r.to_dict() for r in prov.rows] and prov.rows
+        assert any(os.path.basename(side[0]) in x and not warn for _t, x, warn in w.panes.messages)
+        # the files: byte for byte what the page writes by itself (the result's own save), which writes no sidecar
+        own = tmp_path / 'own'
+        os.makedirs(str(own))
+        mine = m.export(str(own / os.path.basename(stem)))
+        assert sorted(os.path.basename(p) for p in mine) == sorted(os.path.basename(p) for p in data)
+        assert not any(n.endswith(prereduce.PROVENANCE_ENDING) for n in os.listdir(str(own)))
+        for p in data:
+            with open(p, 'rb') as a, open(str(own / os.path.basename(p)), 'rb') as b:
+                assert a.read() == b.read(), p
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_each_page_names_the_result_it_writes(qapp):
+    """The layout's pages whose result holds its core result inside say which one's provenance goes beside the
+    files: the EXAFS curve's or XFNTR's, the GID map's, the Dynamics run's, the GIOXS profiles', the GISAXS map's,
+    the curves' joined."""
+    from expgui import align, base, fluo, gisaxs, gixos
+    from expgui import gid as gidpage
+    ns = types.SimpleNamespace
+
+    def page(result, scans=()):
+        return ns(model=ns(result=result, scans=list(scans)), result=result)
+    assert fluo.ReducePage.export_provenance(page(ns(mode='xfntr', flu=ns(provenance='x'), exafs=None))) == 'x'
+    assert fluo.ReducePage.export_provenance(page(ns(mode='exafs', flu=None, exafs=ns(provenance='e')))) == 'e'
+    assert fluo.ReducePage.export_provenance(page(None)) is None
+    assert gidpage.ReducePage.export_provenance(page(ns(gid=ns(provenance='g')))) == 'g'
+    assert gidpage.DynamicsPage.export_provenance(page(ns(run=ns(provenance='d')))) == 'd'
+    assert gixos.ReducePage.export_provenance(page(ns(gioxs=ns(provenance='p')))) == 'p'
+    assert gisaxs.ReducePage.export_provenance(page(ns(map=ns(provenance='q')))) == 'q'
+    assert base.ExportsOnShow.export_provenance(page(ns(provenance='r'))) == 'r'
+    one = Provenance(P(), 'columns', (Factors.of(1, 0, 10.0),), 'Experiment.curve', 'Monc')
+    two = Provenance(P(), 'columns', (Factors.of(2, 0, 20.0),), 'Experiment.curve', 'Monc')
+    joined = align.ReducePage.export_provenance(page(ns(curves={1: ns(provenance=one), 2: ns(provenance=two)}),
+                                                     [2, 1]))
+    assert [r.scan for r in joined.rows] == [2, 1] and joined.reduction == 'Experiment.curve'

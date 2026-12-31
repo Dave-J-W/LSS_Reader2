@@ -36,8 +36,8 @@ object from them where no ``pre`` is given, at each reduction's own defaults, so
 (per frame, spectrum or point)"): every reduction sets its result's ``provenance``, a ``Provenance``: the resolved
 object, the kind of data, and a ``Factors`` row per frame, spectrum or point (its divisor, gain, per-photon factor,
 absorber setting and factor, and a Vortex spectrum's real/live), worked out by the functions the reduction uses
-(``frame_factors`` for a frame). ``describe()``, ``to_dict()`` and ``save(name)`` (``<name>.provenance.json``, a
-sidecar: no data file changes).
+(``frame_factors`` for a frame). ``describe()``, ``to_dict()`` and ``save(name)`` (``<name>.provenance.json``, which
+the Experiment layout's File › Export… writes beside each run's files; no data file changes).
 """
 import dataclasses
 import os
@@ -438,8 +438,9 @@ class Provenance:
       record of each here.
 
     ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON, ``save(name)`` writes
-    ``<name>.provenance.json``; a result's own ``save`` writes none, so no file changes. A recipe carries the settings
-    (``pre=PreReduction(...)`` where its keywords cannot say them), and a remake works the factors out again."""
+    ``<name>.provenance.json``. The Experiment layout's File › Export… writes that beside each run's files; a result's
+    own ``save`` writes none, so no file changes. A recipe carries the settings (``pre=PreReduction(...)`` where its
+    keywords cannot say them), and a remake works the factors out again."""
     pre: PreReduction
     kind: str
     rows: tuple = ()

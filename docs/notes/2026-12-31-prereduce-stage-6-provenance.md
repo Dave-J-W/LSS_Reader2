@@ -19,9 +19,10 @@ them, as Mantid's NormaliseToMonitor can return its normalisation factors."
 - **Reshaped without a number moving:** `cut` has one exit, its per-pixel arithmetic moved into `_cut_pixels`;
   `exafs._divisor` gives the divisor and its gain apart; `GIDFrame` carries its `point`; the result dataclasses gain a
   `provenance` field left out of their repr and equality; `gisaxs.remap` names none, as it names no labels.
-- **No file changes:** a result's own `save` writes no provenance, so the legacy fixtures and `test_cut_script.py`'s
-  files cannot move. Recipes already carry the settings (`pre=PreReduction(...)` where their keywords cannot), and a
-  remake works the factors out again.
+- **File › Export… writes `<stem>.provenance.json` beside each run on show** (`ExperimentWindow.provenance_beside`,
+  each page's `export_provenance`). The data files are untouched, and a result's own `save` writes no sidecar, so
+  the legacy fixtures and `test_cut_script.py`'s files cannot move. Recipes already carry the settings
+  (`pre=PreReduction(...)` where their keywords cannot), and a remake works the factors out again.
 
 ## Choices made here
 - **Per photon:** the factor goes in `photons` and the row's `gain` is 1, since Monc's counts per incident photon take

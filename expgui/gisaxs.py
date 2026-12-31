@@ -733,6 +733,10 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
     EXPORT_WHAT = 'the GISAXS map and cuts'
 
+    def export_provenance(self):
+        """The map's provenance (#938): its cuts are made from it."""
+        return getattr(getattr(self.model.result, 'map', None), 'provenance', None)
+
     def __init__(self, model):
         super().__init__()
         self.model = model

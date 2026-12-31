@@ -712,9 +712,21 @@ class ExperimentWindow(QMainWindow):
             return self.export_run(d.plan())
         return []
 
+    @staticmethod
+    def provenance_beside(page, stem, paths, part=()):
+        """[``<stem>.provenance.json``] for the run ``page`` just wrote from ``stem`` as ``paths`` (#938; the owner:
+        "Exports and recipes carry them, as Mantid's NormaliseToMonitor can return its normalisation factors"): the
+        settings and the factors per frame, spectrum or point it was made with (``page.export_provenance``, a
+        lss_core.prereduce.Provenance), naming the files it goes with; [] where the page wrote nothing or its run has
+        none. A sidecar: the files themselves are as the page wrote them."""
+        get = getattr(page, 'export_provenance', None)
+        prov = get(*part) if paths and callable(get) else None
+        return [prov.save(stem, files=paths)] if prov is not None else []
+
     def export_run(self, plan):
         """Write ``plan`` (``ExportDialog.plan()``) into its folder: each ticked run on show by its page (``export_to``,
-        the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced data is auto saved");
+        the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced data is auto saved"),
+        with its provenance beside its files (``provenance_beside``, #938);
         the ticked saved results in the formats ticked (``lss_core.export.export_all`` with Export all's options, the
         ORSO owner; each export recorded in the workbook, saved once after, as ``MainWindow.exportAllRun`` does); the
         figures of the page on show; a copy of the workbook. The folder is made just before the first write, and
@@ -770,6 +782,10 @@ class ExperimentWindow(QMainWindow):
             except Exception as e:                 # noqa: BLE001 (said)
                 lines.append(('Export: %s was not written: %s' % (what, e), True))
                 continue
+            try:                                   # #938: what the run was made with, beside its files (never in them)
+                paths += self.provenance_beside(page, stem, paths, key[2:])
+            except Exception as e:                 # noqa: BLE001 (said; its files stand)
+                lines.append(('Export: %s: its provenance was not written: %s' % (what, e), True))
             written += paths
             said(what, paths, [p for p in paths if os.path.basename(p) in before])
         if rids:

@@ -364,9 +364,10 @@ scan's level out. A GID map's settings are those of its `params` (a script's def
 as collected, the absorbers in). A Dynamics run holds two `parts`, its GID frames' and its MCA spectra's;
 `Provenance.combined([...])` joins records (one kind: their rows in turn).
 
-A result's own `save` writes no provenance, so no file format changes; `p.save(name)` writes it on its
-own. A recipe carries the settings (`pre=PreReduction(...)` where its keywords cannot say them); its
-remake works the factors out again.
+The Experiment layout's File › Export… writes `<stem>.provenance.json` beside each run it writes (the
+settings, every row, the reader's version and the files it goes with); a result's own `save` writes no
+such file, so no file format changes. A recipe carries the settings (`pre=PreReduction(...)` where its
+keywords cannot say them); its remake works the factors out again.
 
 ## Lower-level pieces
 
