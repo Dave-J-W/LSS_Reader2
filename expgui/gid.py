@@ -489,8 +489,10 @@ class RawPage(QWidget):
 
     def _key(self):
         m = self.model
-        # #921: the global normalisation in the key, so that a change reads the frames again
-        return (m.exp, tuple(m.scans), repr(m.settings.get('divide'))) if m.exp is not None and m.scans else None
+        # #921: the global normalisation in the key, so that a change reads the frames again; #947: and the PILATUS3
+        # reading a flat field of None stands for (the old GUI's preference, which may change while the page is open)
+        return ((m.exp, tuple(m.scans), repr(m.settings.get('divide')), _divide.flat_field_exact(m.settings.get('divide')))
+                if m.exp is not None and m.scans else None)
 
     def load(self):
         """Read the frames of the series on show (views_job) unless they are read or being read; while another

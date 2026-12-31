@@ -655,9 +655,14 @@ def _mca_fit_mode(window, value):
 def _pilatus_reading(window, value):
     images.FLAT_FIELD_EXACT = not value
     ew = getattr(window, 'experimentLayoutsWindow', None)     # its raw frame on the screen: read again now
-    raw = getattr(ew, 'pages', {}).get(('reflectivity', 'raw')) if ew is not None else None
+    pages = getattr(ew, 'pages', {}) if ew is not None else {}
+    raw = pages.get(('reflectivity', 'raw'))
     if raw is not None:
         raw.reading_changed()
+    for exp in ('gid', 'gixos', 'gisaxs'):                     # #947: their keys hold the reading; sync reads again
+        page = pages.get((exp, 'raw'))
+        if page is not None and hasattr(page, 'sync'):
+            page.sync()
 
 
 def _worker_processes(window, value):              # #424: started in the background, or stopped

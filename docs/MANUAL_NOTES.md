@@ -3810,3 +3810,8 @@ with the setting before until its series changed.
   writes none. A Reflectivity's rows have a gain of 1 whatever the Monitors tab says: its patch takes each scan's
   level out. A GIXOS export's cut and a GID export's cuts and peak table share their profiles' or map's provenance;
   a merged EXAFS file's rows are the points merged into it.
+
+
+- **GID, GIXOS and GISAXS › Raw data follow the PILATUS3 preference (2026-12-31, #947).** With the Pilatus tab's flat
+  field at its default, a change of the old GUI's "PILATUS3: as camserver stored" preference reads the frame on show
+  again, as the Reflectivity Raw page already did.
