@@ -222,9 +222,11 @@ EXPERIMENTS = {
              "R normalised to 1 below Qc (and by a typed norm_factor), Qoff, R/R_F"),
     ), "The gain and per photon do not apply: the patch takes each scan's level out."),
     'GID': Reduction(('pilatus',), 'Gain', (
-        Step('Frame scale', 'lss_core.gid:frame_scale', ('by', 'absorbers', 'absfac', 'calibrated_foils'),
+        Step('Frame scale', 'lss_core.gid:frame_scale', ('by', 'absorbers', 'absfac', 'calibrated_foils',
+                                                         'photons_dark'),
              "what each frame over its divisor is multiplied by: its gain ('monitor'), × A(n) ('absorbers'), or "
-             "× A(n) × Monc's counts per incident photon ('photons', the dark rate not subtracted)",
+             "× A(n) × Monc's counts per incident photon ('photons', the dark rate subtracted at the scan's Monc "
+             "rate, GIDFrame.rate, photons_dark, #936)",
              "Its absorber factor is the one lookup (absorbers.model_for, #934), the calibrated foils as the "
              "preference says (GIDParams.calibrated_foils). PreReduction.gid_params turns the settings into "
              "GIDParams' normalise, gain, absfac and calibrated_foils."),
@@ -309,10 +311,11 @@ EXPERIMENTS = {
         Step('Absorbers at the point', 'lss_core.exafs:_absorber', ('absorbers', 'absfac', 'calibrated_foils'),
              "A(n) at the point's own #Energy ('point', the default) or at the scan's #W ('scan'): the calibrated "
              "foils or 50 µm Al per unit, or the factor given"),
-        Step('μ at the point', 'lss_core.exafs:exafs', ('by', 'gain', 'gain_monp', 'dead_time'),
+        Step('μ at the point', 'lss_core.exafs:exafs', ('by', 'gain', 'gain_monp', 'photons_dark', 'dead_time'),
              "IF = the window's raw counts (fitcore.fluorescence.window_sum on the spectrum's energy axis) × "
              "real/live × A(n); I0 = the block's Monc over its gain, or per incident photon at the point's own "
-             "energy (exafs._photon_g, the dark rate not subtracted), Monp from the scan's column, the real time, "
+             "energy (exafs._photon_g, the dark rate subtracted at the point's own Monc over real time, "
+             "photons_dark, #936), Monp from the scan's column, the real time, "
              "or 1; μ = IF / I0, its counting error from at least one count",
              "real/live is applied always here too; the setting is not consulted. exafs._pre_keywords turns a "
              "PreReduction into the loop's keywords; exafs.fitted fits each point's line instead (Fit lines)."),
