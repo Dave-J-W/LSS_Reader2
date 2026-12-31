@@ -266,6 +266,15 @@ def page_default(value, exp):
     return divide_default(v) and own
 
 
+def count_label(value):
+    """The axis label of counts a Reflectivity reduction divided by what ``value`` says (#947): 'counts / Monc'
+    (Monc, or per photon, which its patch takes out with each scan's level), 'counts / Monp', 'counts / s' or
+    'counts'."""
+    v = value_of(value)
+    text = divisor.describe('Monc' if v['by'] == 'photons' else v['by'], False)
+    return 'counts ' + text if text.startswith('/') else text
+
+
 def divide_words(value):
     """What every experiment divides by, as a clause: 'Every experiment divides by Monc, with its gain correction'."""
     v = value_of(value)

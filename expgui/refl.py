@@ -367,12 +367,15 @@ class ReflModel(ExperimentModel):
 
     # ---- #864: the run's median sigma_Q (the owner, 2026-12-22: "Add per-run median")
     def run_res_key(self, st):
-        """What the run's median is made of: the SPEC file, Qc and the run's reduction settings (``run_reduce``);
-        None where there is no file or the settings do not read."""
+        """What the run's median is made of: the SPEC file, Qc, the run's reduction settings (``run_reduce``) and the
+        PILATUS3 reading a flat field of None stands for (#947: the old GUI's preference, which may change while the
+        window is open; ``qres_run``'s own cache holds it since #937); None where there is no file or the settings do
+        not read."""
         if self.exp is None or not self.spec:
             return None
         try:
-            return (os.path.abspath(self.spec), round(float(st['qc']), 7), repr(sorted(run_reduce(st).items())))
+            return (os.path.abspath(self.spec), round(float(st['qc']), 7), repr(sorted(run_reduce(st).items())),
+                    _divide.flat_field_exact(st.get('divide')))
         except (KeyError, TypeError, ValueError):
             return None
 
@@ -1844,7 +1847,7 @@ class RawPage(QWidget):
             ax.plot(d[:, 0], 0.5 * (d[:, 5] + d[:, 6]), 'o', ms=3, mfc='none', color=c)
         ax.set_yscale('log')
         ax.set_xlabel('Qz (1/Å)')
-        ax.set_ylabel('counts / Monc')
+        ax.set_ylabel(_divide.count_label(self.model.settings.get('divide')))   # #947: what the rows divide by
         ax.legend(fontsize=7, frameon=False, ncol=2)
         self.canN.draw_idle()
 
