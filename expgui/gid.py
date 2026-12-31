@@ -693,6 +693,10 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
     EXPORT_WHAT = 'the GID map, cuts and peaks'
 
+    def export_provenance(self):
+        """The map's provenance (#938): its cuts and peaks are made from it."""
+        return getattr(getattr(self.model.result, 'gid', None), 'provenance', None)
+
     def __init__(self, model):
         super().__init__()
         self.model = model
@@ -1315,6 +1319,10 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
 
     def export_series(self):
         return series_label(self.result.scans) if self.result is not None else ''
+
+    def export_provenance(self):
+        """The run's provenance (#938): its GID frames' and its MCA spectra's."""
+        return getattr(getattr(self.result, 'run', None), 'provenance', None)
 
     def export_state(self):
         """'reducing' while a run is in flight; 'settings changed since' when the run on show is not of the series and

@@ -114,6 +114,7 @@ class GISAXSFrame:
     settings: dict
     monitor: list = field(default_factory=list)
     absorber: list = field(default_factory=list)
+    provenance: object = field(default=None, repr=False, compare=False)     # lss_core.prereduce.Provenance (#938)
 
 
 @dataclass
@@ -142,6 +143,7 @@ class GISAXSMap:
     _weights: object = field(default=None, repr=False)      # (W, inside), made on first use
     _index: object = field(default=None, repr=False)        # the flat indices of the pixels triangulated (``qmap``:
                                                             # those with data), None for every pixel
+    provenance: object = field(default=None, repr=False, compare=False)     # lss_core.prereduce.Provenance (#938)
 
     def _made(self):
         if self._weights is None and self._index is not None and len(self._index) == 0:
@@ -531,8 +533,8 @@ def remap(m, data, error):
     """The map of another frame of the geometry ``m`` was made at: ``data`` and ``error`` (the frame's rows × columns, as
     ``qmap`` takes them) regridded with ``m``'s triangulation and weight matrix, which depend on the geometry alone, so a
     series of frames taken at one geometry builds them once. The numbers are ``qmap``'s to rounding (``W @ values``
-    is scipy's ``griddata``, 1e-12). The frame's labels, scans, settings and recipe are not carried over: the caller
-    names them. A frame masked at other pixels than ``m``'s (``qmap`` leaves out the pixels with no finite value or
+    is scipy's ``griddata``, 1e-12). The frame's labels, scans, settings, recipe and provenance are not carried over:
+    the caller names them. A frame masked at other pixels than ``m``'s (``qmap`` leaves out the pixels with no finite value or
     σ, #840) has another triangulation: it gets a map of its own, ``qmap``'s."""
     g = m.geometry
     data, error = np.asarray(data, float), np.asarray(error, float)
@@ -543,7 +545,7 @@ def remap(m, data, error):
         return qmap(data, error, g)
     m.W                                                   # made here, so every map made from this one shares it
     return replace(m, data=m.apply(data), error=m.apply(error), labels=[], scans=[], settings={}, recipe='',
-                   pixel_data=data.ravel().copy(), pixel_error=error.ravel().copy())
+                   pixel_data=data.ravel().copy(), pixel_error=error.ravel().copy(), provenance=None)
 
 
 @dataclass

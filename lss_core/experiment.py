@@ -93,6 +93,17 @@ def _pilatus(pre, errors=None):
 MONITOR_LIKE = ('seconds', 'epoch', 'time')     # #921: columns no absorber attenuates (with every 'Mon...' column)
 
 
+def _curve_pre(monitor, monitor_gain, per_photon, absorbers_out):
+    """The PreReduction a curve made with the old keywords amounts to (#938, its provenance): what it is divided by
+    from its ``monitor`` column (Monc, Monp, the counting time or nothing; another monitor reads as Monc, and its
+    provenance names it), the gain, per photon (Monc's only) and the absorbers."""
+    name = None if not monitor else str(monitor).lower()
+    by = {None: 'none', 'monc': 'Monc', 'monp': 'Monp', divisor.TIME_COLUMN.lower(): 'time'}.get(name, 'Monc')
+    g = bool(monitor_gain)
+    return prereduce.PreReduction(by='photons' if per_photon and by == 'Monc' else by, gain=g, gain_monp=g,
+                                  absorbers=bool(absorbers_out))
+
+
 def _monitor_like(name):
     """Whether a SPEC column is a monitor, a time or a clock: upstream of the absorbers or not a reading at all, so
     never divided by their transmission (#921; the owner: "three kinds of data: monitors, pilatus, vortex")."""
@@ -251,6 +262,8 @@ class ReflectivityResult:
     row_band: list = field(default_factory=list)       # (scan, point, qz, share) of every 1M frame: the share of its
     #                                                    box's net a flat band along the row accounts for (#506, a
     #                                                    flag: reflectivity.ROW_BAND_WARN; the net is as before)
+    provenance: object = field(default=None, repr=False, compare=False)   # lss_core.prereduce.Provenance (#938): the
+    #                                                    settings and each frame's factors it was made with
 
     @property
     def row_band_flagged(self):
@@ -371,6 +384,8 @@ class CutResult:
     # geometry: for a pixel cut ('Pix H', 'Pix V') that is every frame's part; a Q cut's pixels move with each
     # frame's geometry
     background: object = None
+    # lss_core.prereduce.Provenance (#938): the settings and each frame's factors the cuts were made with
+    provenance: object = field(default=None, repr=False, compare=False)
 
     def save(self, name):
         return cutmod.save(name, self.cuts, self.labels, self.summed_label)
@@ -386,7 +401,8 @@ class CutResult:
 class CurveResult:
     """One scan's column against another, as the window's SpecPlot saves it (#145): ``x``, ``y`` and its
     error (sqrt(N), or over a monitor sqrt(y/m^2 + y^2/m^3) times the gain factor), the workbook's
-    ``columns`` and ``label``, and the scan-shape ``fit`` (lss_core.fitcore.peaks.fit_scan) when asked for."""
+    ``columns`` and ``label``, and the scan-shape ``fit`` (lss_core.fitcore.peaks.fit_scan) when asked for;
+    ``provenance`` (lss_core.prereduce.Provenance, #938): the settings and each point's factors."""
     scan: int
     x: np.ndarray
     y: np.ndarray
@@ -395,10 +411,13 @@ class CurveResult:
     label: str
     fit: object = None
     fit_label: str = ''
+    provenance: object = field(default=None, repr=False, compare=False)
 
 
 REF_OUTPUTS = ('stitched', 'points', 'averaged')
 DEFAULT_REF_OUTPUT = 'stitched'      # owner, 2026-12-02 (#379): fit every factor, then merge the measured points
+# #938: what a Reflectivity's provenance says of the gain (its rows' gain is 1 whatever the settings say)
+REFL_NO_GAIN = "no gain or per-photon factor: Reflectivity's patch takes each scan's level out"
 
 
 def output_used(output, method, factors=None):
@@ -491,6 +510,8 @@ class FluorescenceResult:
                            # (lss_core.pileup.Correction), None otherwise
     main: str = ''         # the files' line naming the result the rows hold (lss_core.fitlines.main_line), set by the
                            # layout where it is not the preset's main result (#739 step 9); '': no line, as before
+    provenance: object = field(default=None, repr=False, compare=False)   # lss_core.prereduce.Provenance (#938): the
+                           # settings and each spectrum's factors, one row per spectrum (``select`` keeps them in step)
 
     def header(self):
         """The files' header line: ``command``, and after a ``fit_lines`` whose numbers are its fallback (#407),
@@ -897,6 +918,8 @@ class FluorescenceResult:
         idx = [int(k) for k in points]
         self.spectra = [self.spectra[k] for k in idx]
         self.rows = [self.rows[k] for k in idx]
+        if self.provenance is not None:          # #938: each spectrum's factors follow the spectra kept
+            self.provenance = self.provenance.select(idx)
         if self.rate_source is not None:        # #421: the pile-up's rates follow the points kept
             self.rate_source = functools.partial(_rates_at, self.rate_source, idx)
         if self.elements:
@@ -927,6 +950,8 @@ class GIDResult:
     relax: bool = False
     info: dict = None
     frame_shape: tuple = None     # (rows, columns) of the frames the map was made from (the recipe's row_max check)
+    # lss_core.prereduce.Provenance (#938): the settings and each frame's factors the map was made with
+    provenance: object = field(default=None, repr=False, compare=False)
 
     def products(self, axes='Q'):
         """The window's plotted and saved arrays in 'Angles' or 'Q', made once for these axes and kept (#399 part 3:
@@ -1528,6 +1553,9 @@ class Experiment:
         res.masked_boxes = lost
         res.row_band = band
         res.doubt = doubt
+        res.provenance = prereduce.frame_provenance(        # #938: each frame read, its divisor and absorbers as applied
+            self, frames, pre, 'Experiment.reflectivity', absorber_factors=afac if absorbers_out else {},
+            notes=(REFL_NO_GAIN,))
         return res
 
     def _reflectivity_doubt(self, per_scan, pts, settings, qc, divide_by=None):
@@ -1806,8 +1834,8 @@ class Experiment:
         ``progress``: an lss_core.progress.Progress checked before each background frame and each frame is read
         (once cancelled the call raises Cancelled); None: never stopped. ``pre`` (#933, lss_core.prereduce): the
         whole normalisation in one object, in place of ``absfac``, ``monitor_gain``, ``per_photon``,
-        ``divide_by`` and the bad-pixel pass (which then stay at their defaults); its flat field too."""
-        from .errors import MonitorTerms
+        ``divide_by`` and the bad-pixel pass (which then stay at their defaults); its flat field too. The result's
+        ``provenance`` (#938) gives the settings and each frame's factors."""
         pre = prereduce.of(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon, divide_by=divide_by,
                            bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor)
         model = divisor.error_model(as_model(errors), pre.divide_by)     # #921: what is divided by
@@ -1827,10 +1855,19 @@ class Experiment:
             fac = float(background_factor)
             bg = self._background_image(background, errors, pre, progress)
         if model.budget and not (summed and sum_mode == 'mean') and not (bg is not None and ignore_negative):
-            return self._cut_counts(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, reject,
-                                    distance, db_pos, pinhole, progress, scans)
-        # the per-pixel arithmetic: the legacy error model (its I²/M³ term is per pixel), the legacy mean, and a
-        # background clipped by ignore_negative (the clip is per pixel and per frame)
+            res = self._cut_counts(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, reject,
+                                   distance, db_pos, pinhole, progress, scans)
+        else:
+            res = self._cut_pixels(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode,
+                                   reject, ignore_negative, distance, db_pos, pinhole, progress, scans)
+        res.provenance = prereduce.frame_provenance(self, frames, pre, 'Experiment.cut')     # #938
+        return res
+
+    def _cut_pixels(self, det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode, reject,
+                    ignore_negative, distance, db_pos, pinhole, progress, scans):
+        """``cut`` in the per-pixel arithmetic: the legacy error model (its I²/M³ term is per pixel), the legacy mean,
+        and a background clipped by ignore_negative (the clip is per pixel and per frame); ``_cut_counts`` otherwise."""
+        from .errors import MonitorTerms
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             if progress is not None:
@@ -2107,7 +2144,8 @@ class Experiment:
         beam = (float(cen[0]), float(cen[1]))
         info = [gioxsmod.FrameInfo(int(f.scan), int(f.index), float(f.qz), float(f.monitor), int(f.absorber))
                 for _k, f in chosen]
-        return gioxsmod.MeanFrame(image, error, beam, gioxsmod.default_band(beam), info)
+        return gioxsmod.MeanFrame(image, error, beam, gioxsmod.default_band(beam), info, provenance=(   # #938
+            prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs_frame')))
 
     def gioxs(self, scans, background=None, band=None, aveframe=None, avepoint=1, errors=None, absfac=None,
               monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None, divide_by=None, pre=None):
@@ -2174,6 +2212,7 @@ class Experiment:
                               labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
         res.band = tuple(band)                          # the frame's columns, not the crop's
         res.scans = sorted(int(s) for s in scans)
+        res.provenance = prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs')   # #938
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
@@ -2264,7 +2303,8 @@ class Experiment:
             settings['divide_by'] = divisor.check(pre.divide_by)
         return gisaxsmod.GISAXSFrame(d, e, geometry, ['S# %d_F# %d' % (g.scan, g.index) for g in chosen],
                                      sorted(int(s) for s in scans), settings, [float(g.monitor) for g in chosen],
-                                     [int(g.absorber) for g in chosen])
+                                     [int(g.absorber) for g in chosen], provenance=prereduce.frame_provenance(
+                                         self, chosen, pre, 'Experiment.gisaxs_frame', raw=bool(raw_counts)))  # #938
 
     def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
                absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
@@ -2298,6 +2338,7 @@ class Experiment:
                                **_dkw(divide_by), **({} if pre is None else {'pre': pre}))
         m = gisaxsmod.qmap(fr.data, fr.error, fr.geometry)
         m.labels, m.scans, m.settings = list(fr.labels), list(fr.scans), dict(fr.settings)
+        m.provenance = prereduce.Provenance.combined([fr.provenance], 'Experiment.gisaxs')          # #938: the frame's
         m.recipe = gisaxsmod.script(self.specfile, scans, raw_counts, distance, db_pos, pinhole, errors, absfac,
                                     monitor_gain, per_photon, background, background_factor, ignore_negative,
                                     divide_by, pre)
@@ -2589,7 +2630,8 @@ class Experiment:
                                        dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
                                        p, rate=rates[f.scan],
-                                       monc=float(moncs[f.index]) if moncs is not None else None))   # #937
+                                       monc=float(moncs[f.index]) if moncs is not None else None,   # #937
+                                       point=int(f.index)))                                          # #938
         if not out:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det
@@ -2782,6 +2824,7 @@ class Experiment:
         res.warnings = warnings
         res.doubt = doubt
         res.doubt_notes = doubt.notes() if doubt is not None else None
+        res.provenance = gidmod.provenance(frames, gp, pre if given is not None else gidmod.pre_of(gp, pre))   # #938
         return res
 
     def monitor_doubt(self, scans, monitor_doubt=None, witness='auto'):
@@ -2895,11 +2938,13 @@ class Experiment:
         xv, yv = np.asarray(s.columns[x], float), np.asarray(s.columns[y], float)
         err = np.sqrt(np.abs(yv))
         cols = [x, y, 'd' + y]
+        made = pre if pre is not None else _curve_pre(monitor, monitor_gain, per_photon, absorbers_out)   # #938
         if monitor and monitor == y:          # #921: a column is never divided by itself (Monc as the detector)
             monitor = None
+        m, g, a = None, 1.0, None             # #938: the divisor, its gain and the absorbers' factors, as applied
+        photon = bool(per_photon) and bool(monitor) and str(monitor).lower() == 'monc'
         if monitor:
             m = np.asarray(s.columns[monitor], float)
-            g = 1.0
             if (monitor_gain or per_photon) and str(monitor).lower() == 'monc':
                 g, _ = monitor_factor(s.parameters, monitor_gain=monitor_gain or per_photon, per_photon=per_photon,
                                       rate_hz=scan_rate(s.columns) if per_photon and dark else None)
@@ -2911,11 +2956,11 @@ class Experiment:
                 err = np.sqrt(yv / m ** 2 + yv ** 2 / m ** 3) * g
             yv = yv / m * g
             cols = [x, '%s/%s' % (y, monitor), 'd(%s/%s)' % (y, monitor)]
+        setting = s.columns.get('Absorber')      # each point's setting: the scan's Absorber column, else its #A
+        n_abs = (np.asarray(setting, float) if setting is not None else
+                 np.full(len(yv), float(absorber_setting(s.parameters) or 0)))
         if absorbers_out and not _monitor_like(y) and y != x:     # #921: a detector's reading, the absorbers out
             from .absorbers import attenuation
-            setting = s.columns.get('Absorber')
-            n_abs = (np.asarray(setting, float) if setting is not None else
-                     np.full(len(yv), float(absorber_setting(s.parameters) or 0)))
             if np.any(n_abs > 0):
                 try:
                     model = given_af if given_af is not None else self.absorber_model(int(scan), cal)
@@ -2925,7 +2970,10 @@ class Experiment:
                     a = np.array([float(attenuation(model, int(round(k)))) if k > 0 else 1.0 for k in n_abs])
                     yv, err = yv * a, err * a
                     cols = [cols[0], cols[1] + ' x 1/T(n)', cols[2] + ' x 1/T(n)']
-        res = CurveResult(int(scan), xv, yv, err, cols, '%s vs %s%s' % (y, x, ' / ' + monitor if monitor else ''))
+        res = CurveResult(int(scan), xv, yv, err, cols, '%s vs %s%s' % (y, x, ' / ' + monitor if monitor else ''),
+                          provenance=prereduce.Provenance(made, 'columns', tuple(prereduce.Factors.of(   # #938
+                              scan, k, None if m is None else m[k], g, n_abs[k], 1.0 if a is None else a[k],
+                              photons=photon) for k in range(len(yv))), 'Experiment.curve', monitor or 'nothing'))
         if fit:
             first = next(iter(s.columns), None)
             kw = peaks.height_scan_options() if peaks.is_height_scan(s.command) and x == first else {}
@@ -3029,6 +3077,7 @@ class Experiment:
                         **_dkw(divide_by), **({'absorbers_out': True} if absorbers_out else {})))
             r = self.reflectivity([scan], slit=slit, bg_offset=bg_offset, direction=direction,
                                   points={scan: idx}, errors=errors, rrf=False, **nkw)
+            res.provenance = prereduce.Provenance.combined([r.provenance], 'Experiment.burn')      # #938: its frames'
             rows_ = r.per_scan[scan]
             res.values['intensity'] = (rows_[:, 1].astype(float), rows_[:, 2].astype(float))
             if progress is not None:
@@ -3058,6 +3107,7 @@ class Experiment:
                                                                ('per_photon', per_photon)) if v is not None}))
             c = self.cut([scan], 'Pix H', (lo, hi), axes='Q', points={scan: idx}, errors=errors, db_pos=db_pos,
                          **nkw)
+            res.provenance = prereduce.Provenance.combined([c.provenance], 'Experiment.burn')      # #938: its frames'
             res.profiles = [np.asarray(p, float) for p in c.cuts]
             if progress is not None:
                 progress('profiles', res)
@@ -3295,6 +3345,7 @@ class Experiment:
             seconds = None
         res = burnmod.from_line(dyn, threshold=threshold, confidence=confidence, seconds=seconds)
         res.dynamics = dyn
+        res.provenance = prereduce.Provenance.combined([dyn.provenance], 'Experiment.burn_fluorescence')     # #938
         return res
 
     def exafs(self, scans, window=None, fitted=False, line_kev=None, **kw):
@@ -3364,7 +3415,7 @@ class Experiment:
             monitor = 'Monc'                 # divide_by='Monc' given: Monc, whatever ``monitor`` says (as before)
         dv = divide_by if given is None else pre.divide_by
         model = divisor.error_model(as_model(errors), pre.divide_by)
-        spectra, rows, unknown, pars, raws, ini, fin, slow = self._normalised(
+        spectra, rows, unknown, pars, raws, ini, fin, slow, factors = self._normalised(
             scans, window, monitor, calibration, model, pre, channels)
         command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
@@ -3373,7 +3424,10 @@ class Experiment:
         said, width = width_check(raws, pars[0]) if pars else ('', None)       # #458
         checks = ' '.join(m for m in (checks, said) if m)
         result = FluorescenceResult(spectra, rows, command, unknown, checks=checks, width=width,
-                                    window=(float(window[0]), float(window[1])))
+                                    window=(float(window[0]), float(window[1])),
+                                    provenance=prereduce.Provenance(pre, 'vortex', tuple(factors),   # #938: each
+                                                                    'Experiment.fluorescence',      # spectrum's
+                                                                    self._spectra_divisor(pre, monitor)))
         result.divide_by = None if dv is None else divisor.check(dv)          # #921
         result.rate_source = functools.partial(self._element_rates, list(scans), channels)   # #421, read when asked
         nums = list(pars[0].get('Channels') or []) if (elements and pars) else []
@@ -3512,15 +3566,24 @@ class Experiment:
                 % (n, '' if n == 1 else 's', prereduce.SLOW_CPS))
         result.doubt_notes = list(result.doubt_notes or []) + [note]
 
+    @staticmethod
+    def _spectra_divisor(pre, monitor):
+        """What ``fluorescence``'s spectra are divided by (#938, its provenance): the monitor given where ``pre``
+        divides by Monc ('nothing' for none), else 'Monp', 'real time' or 'nothing'."""
+        if pre.divide_by is None:
+            return str(monitor) if monitor else 'nothing'
+        return prereduce.divided_by(pre, 'vortex')
+
     def _normalised(self, scans, window, monitor, calibration, model, pre, channels):
         """``fluorescence``'s spectra and rows, the elements in ``channels`` summed: (spectra, rows, scans of
         unknown gain, Par, raw counts, the window's first and last channel energies, slow: one bool per spectrum,
-        its Monc below ``prereduce.SLOW_CPS`` counts per second of real time). ``pre`` (#933, a PreReduction): what
+        its Monc below ``prereduce.SLOW_CPS`` counts per second of real time, and each spectrum's factors as applied,
+        a ``prereduce.Factors``, #938). ``pre`` (#933, a PreReduction): what
         every spectrum is divided by, in place of ``monitor`` where it is not Monc (#921), with its gain, per photon
         (its dark rate as ``photons_dark`` says) and the absorbers; an empty window's error is one count's where
         ``empty_window_one_count`` (#936)."""
         divide_by, monitor_gain, per_photon = pre.divide_by, pre.monitor_gain, pre.per_photon
-        spectra, rows, unknown, pars, raws, slow = [], [], [], [], [], []
+        spectra, rows, unknown, pars, raws, slow, factors = [], [], [], [], [], [], []
         ini = fin = None
         listed = self.spectra(scans, channels)
         if divide_by is not None:
@@ -3548,6 +3611,7 @@ class Experiment:
             p = self.scans[scan].parameters
             a = fluo.absorber_factor(self._frame_absfac(scan, pre), p.get('Absorber'))
             g = 1.0
+            photon = per_photon and monitor == 'Monc'          # #938: g is then Monc's counts per incident photon
             if divisor.check(divide_by) == 'Monp' and monitor_gain:
                 g, known = divisor.gain(p, 'Monp', True)
                 if not known and scan not in unknown:
@@ -3578,7 +3642,10 @@ class Experiment:
             spectra.append(s)
             pars.append(par)
             rows.append([k + 1, par['Q'][2], energy, inten, err])
-        return spectra, rows, unknown, pars, raws, ini, fin, slow
+            factors.append(prereduce.Factors.of(scan, num - 1, None, absorber=p.get('Absorber')) if mon is None else
+                           prereduce.Factors.of(scan, num - 1, mon, g, p.get('Absorber'), a, fluo.real_live(par),
+                                                photons=photon))      # #938: nothing is applied without a divisor
+        return spectra, rows, unknown, pars, raws, ini, fin, slow, factors
 
 
 def experiment_now(spec, held=None):

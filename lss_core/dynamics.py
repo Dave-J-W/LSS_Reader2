@@ -104,6 +104,8 @@ class DynamicsResult:
     dose_mca: np.ndarray = None
     dose_unit: str = ''
     notes: list = field(default_factory=list)
+    provenance: object = field(default=None, repr=False, compare=False)   # lss_core.prereduce.Provenance (#938): a
+    #                               part for the GID frames' factors and one for the MCA spectra's
 
     def spread(self, n=5):
         """Indices of ``n`` GID frames spread across the run's time range
@@ -474,6 +476,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
     if not gid and not mca:
         raise ValueError('none of scans %s is a GID or MCA scan' % ', '.join(str(n) for n in res.scans))
     starts = []
+    made = []                                      # #938: each reduction's provenance, joined at the end
     # ---- GID frames
     frames, t_mid, profiles, gid_dose = [], [], [], []
     if gid:
@@ -504,6 +507,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
             for n in gid:
                 idx = [f.index for f in by_scan[n]]
                 c = exp.cut([n], 'Pix H', res.rows, axes='Q', points={n: idx}, errors=errors, **_more)
+                made.append(c.provenance)
                 st, mid, note = gid_times(exp, n, idx)
                 res.notes.append(note)
                 starts.append(float(st[0]))
@@ -523,6 +527,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
     line = xr = None
     if mca:
         flu = exp.fluorescence(mca, monitor=monitor, errors=errors, channels=channels, **_more)
+        made.append(flu.provenance)
         opts = mca_options
         if opts is None:                   # #217: the strongest line, not the whole spectrum (which gave a flat 0.13)
             e = strongest_line(exp, mca, channels)
@@ -598,6 +603,8 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
             res.notes.append('GID: no peak found in the run\'s mean profile (%s)' % res.reference.message)
     if dose:
         _cumulative_dose(res, gid, mca, frames, spectra, og, om, gid_dose, mca_dose, dose)
+    from .prereduce import Provenance
+    res.provenance = Provenance.combined(made, 'Experiment.dynamics')
     return res
 
 

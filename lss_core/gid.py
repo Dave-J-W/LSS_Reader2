@@ -180,13 +180,27 @@ def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True, dark
     when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons').
     ``calibrated_foils`` (#934): the preference, as every absorber factor takes it (``absorbers.model_for``).
     ``dark`` (#936, ``PreReduction.photons_dark``): per photon, Monc's dark rate is subtracted at the frame's scan rate
-    (``GIDFrame.rate``), as the cuts and the curves take it; False, or no rate known: not subtracted (before)."""
+    (``GIDFrame.rate``), as the cuts and the curves take it; False, or no rate known: not subtracted (before). The
+    product of ``frame_parts``."""
+    g, a, pf, note = frame_parts(f, normalise, absfac, calibrated_foils, dark)
+    if normalise == 'monitor':
+        return g, note
+    if normalise == 'absorbers':
+        return a * g, note
+    return a * pf, note
+
+
+def frame_parts(f, normalise='monitor', absfac=None, calibrated_foils=True, dark=True):
+    """(gain, absorber factor, per-photon factor or None, note): the factors ``frame_scale`` multiplies frame ``f``
+    (GIDFrame) per monitor by, which a map's provenance records (#938). 'monitor': the gain alone, the absorbers kept
+    in (factor 1); 'absorbers': the gain and A(n); 'photons': A(n) and Monc's counts per incident photon, which take
+    Monc's gain in (the gain 1), its dark rate subtracted as ``dark`` says. Raises GIDError as ``frame_scale``."""
     if normalise not in NORMALISE:
         raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
     g = float(getattr(f, 'gain', 1.0) or 1.0)       # #921: GIDParams.gain (1 as collected)
     gtext = '' if g == 1.0 else '; gain ×%.4g' % g
     if normalise == 'monitor':
-        return g, gtext[2:]
+        return g, 1.0, None, gtext[2:]
     from . import absorbers as absmod, flux
     e = absmod.energy_kev(float(f.wavelength)) if f.wavelength else None
     n = int(f.absorber or 0)
@@ -199,13 +213,42 @@ def frame_scale(f, normalise='monitor', absfac=None, calibrated_foils=True, dark
     else:
         a, how = 1.0, 'no absorber'
     if normalise == 'absorbers':
-        return a * g, 'absorber %d: ×%.4g (%s)%s' % (n, a, how, gtext)
+        return g, a, None, 'absorber %d: ×%.4g (%s)%s' % (n, a, how, gtext)
     rate = getattr(f, 'rate', None) if dark else None
     pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, rate)
     if pf is None:
         raise GIDError('scan %s: per incident photon is not possible: %s' % (f.scan, '; '.join(flags)))
-    return a * pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, %s)' % (
+    return 1.0, a, pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, %s)' % (
         n, a, how, pf, e, 'dark subtracted at %.4g counts/s' % rate if rate else 'dark not subtracted')
+
+
+def pre_of(params, pre):
+    """The PreReduction a map made with ``params`` (GIDParams) was normalised as (#938, its provenance), where the map's
+    normalisation came from ``params`` rather than the object (a script's ``Experiment.gid`` without ``pre``):
+    ``pre``'s divisor, flat field and bad-pixel pass, with ``params``' normalise, gain, absfac, calibrated foils and
+    per photon's dark rate (the inverse of PreReduction.gid_params)."""
+    import dataclasses
+    from .prereduce import _is_one
+    out = params.normalise != 'monitor' and not _is_one(params.absfac)
+    by = 'photons' if params.normalise == 'photons' else ('Monc' if pre.by == 'photons' else pre.by)
+    g = bool(params.gain)
+    return dataclasses.replace(pre, by=by, gain=g, gain_monp=g, absorbers=out, absfac=params.absfac if out else None,
+                               calibrated_foils=bool(params.calibrated_foils),
+                               photons_dark=bool(getattr(params, 'photons_dark', True)))
+
+
+def provenance(frames, params, pre):
+    """The lss_core.prereduce.Provenance of a map of ``frames`` (GIDFrames as the map took them) normalised by
+    ``params`` (GIDParams), ``pre`` the PreReduction it was made with (#938): per frame its divisor (``monitor``) and
+    ``frame_parts``, what ``frame_scale`` multiplied it by."""
+    from .prereduce import Factors, Provenance, divided_by
+    rows = []
+    for f in frames:
+        g, a, pf, _note = frame_parts(f, params.normalise, params.absfac, params.calibrated_foils,
+                                      getattr(params, 'photons_dark', True))
+        rows.append(Factors(int(f.scan), None if f.point is None else int(f.point), float(f.monitor), g, pf,
+                            int(f.absorber or 0), a))
+    return Provenance(pre, 'pilatus', tuple(rows), 'Experiment.gid', divided_by(pre, 'pilatus'))
 
 
 def absorber_note(frames, normalise='monitor'):
@@ -253,6 +296,7 @@ class GIDFrame:
     gain: float = 1.0                # #921: the frame's monitor gain factor (GIDParams.gain); 1 as collected
     rate: float = None               # #936: its scan's Monc counts per second (monitor.scan_rate), per photon's dark
     monc: float = None               # #937: its Monc count, for a distance calibrated per Monc (None: not known)
+    point: int = None                # #938: the frame's point in its scan (Frame.index), for the map's provenance
 
 
 @dataclass

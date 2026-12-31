@@ -604,6 +604,10 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
     EXPORT_WHAT = 'the GIOXS profiles and the cut'
 
+    def export_provenance(self):
+        """The profiles' provenance (#938): the cut is of the same frames with the same settings."""
+        return getattr(getattr(self.model.result, 'gioxs', None), 'provenance', None)
+
     def __init__(self, model):
         super().__init__()
         self.model = model

@@ -160,7 +160,8 @@ class ExportsOnShow:
       says it in Messages).
 
     A page gives ``EXPORT_WHAT`` and ``export_files(stem)`` (by default the model's ``export(stem)``), and a
-    ``status`` label."""
+    ``status`` label. ``export_provenance()`` (#938) gives what the run was made with, which File › Export… writes
+    beside its files (``ExperimentWindow.export_run``); a page whose result holds its core result inside says which."""
 
     EXPORT_WHAT = 'the result'
 
@@ -184,6 +185,11 @@ class ExportsOnShow:
 
     def export_files(self, stem):
         return self.model.export(stem)
+
+    def export_provenance(self):
+        """The lss_core.prereduce.Provenance of the run on show (#938): the settings and the factors per frame,
+        spectrum or point it was made with; None where it has none (by default its result's ``provenance``)."""
+        return getattr(self.model.result, 'provenance', None)
 
     def export_to(self, stem):
         try:

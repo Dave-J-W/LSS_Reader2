@@ -3787,3 +3787,26 @@ with the setting before until its series changed.
 - **Reflectivity › Raw data: the count chart names what its rows divide by (2026-12-31, #947).** "counts / Monp",
   "counts / s" or "counts" with the norm badge on Monp, the counting time or nothing, where it always said
   "counts / Monc". The frame above it is per Monc, as its label says.
+
+## File › Export… writes each run's provenance beside its files (2026-12-31, #938)
+
+- What it does: the owner, 2026-12-31: "Every result records the settings and the factors it was made with (per
+  frame, spectrum or point). Exports and recipes carry them, as Mantid's NormaliseToMonitor can return its
+  normalisation factors." Beside each run on show it writes, File › Export… writes `<SPEC file>_<series>.provenance.json`:
+  a sentence saying what made the run and how it was normalised, the settings (the `PreReduction` a recipe names,
+  every field), what each frame, spectrum or point was divided by, and one row per frame, spectrum or point: its scan
+  and point, its divisor (Monc, Monp, counting time or 1), the gain, the per-photon factor where used, the absorber
+  setting and its factor A(n), a Vortex spectrum's real/live, and `n`, the counts per unit of the result (a value
+  times `n` is the counts again). It names the reader's version and the data files it goes with. Messages names it
+  with the run's files. Every Reduce & fit page has one (Reflectivity, GID, GIXOS, GISAXS, Fluorescence and EXAFS,
+  Alignment's curves) and GID's Dynamics run (its frames' and spectra's, as two parts).
+- When to use it: to know afterwards exactly what a file was divided and multiplied by (a fitter, a colleague, a
+  check of an odd point), or to take a result back to counts.
+- How: `ExperimentWindow.provenance_beside` after the page's `export_to`; each page's `export_provenance`
+  (`base.ExportsOnShow`); the record is `result.provenance` (`lss_core.prereduce.Provenance`, SCRIPTING "What a result
+  was made with"). Saved results exported from the workbook, the classic GID page's files and the old window's own
+  Export get none.
+- Caveat: no data file changes; the sidecar is a separate file, and a result's own `save` (the old window, scripts)
+  writes none. A Reflectivity's rows have a gain of 1 whatever the Monitors tab says: its patch takes each scan's
+  level out. A GIXOS export's cut and a GID export's cuts and peak table share their profiles' or map's provenance;
+  a merged EXAFS file's rows are the points merged into it.

@@ -675,6 +675,14 @@ class ReducePage(base.ExportsOnShow, QWidget):
 
     EXPORT_WHAT = 'each curve as text'
 
+    def export_provenance(self):
+        """The curves' provenance joined (#938): a row per point of each scan on show."""
+        from lss_core.prereduce import Provenance
+        r = self.model.result
+        curves = (r.curves or {}) if r is not None else {}
+        return Provenance.combined([getattr(curves.get(n), 'provenance', None) for n in self.model.scans],
+                                   'Experiment.curve')
+
     def __init__(self, model):
         super().__init__()
         self.model = model
