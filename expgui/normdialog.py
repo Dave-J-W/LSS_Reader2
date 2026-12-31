@@ -6,15 +6,25 @@ use monc at all"; "Add a monp option, simplify the 'everything divides by it' se
 in dialog as greyed out". 2026-12-27: "This is the global normalization, let's make it global. No exceptions"; "break
 out the absorbers into their own badge and dialog" (``expgui.absorbersdialog``).
 
-This part builds the Monitors tab: what every experiment divides by (``expgui.divide``), the gain corrections and the
-monitor's error model (with a button to the Errors pane); the absorbers have their own badge and dialog, a line here
-points to it. The Pilatus and SDD/Vortex tabs follow (#921's plan). A change applies at once (``valueChanged``); the
-window keeps the value in the preferences, redoes the reductions and names it on the norm badge.
+Three tabs, one section per kind of data (the owner, 2026-12-27: "there's really only three kinds of data: monitors,
+pilatus, vortex"), each the options that apply across its data type (the owner, 2026-12-31: "If it applies across a
+data type, like fluorescence, then put it in the tabs we've already made for each data type"):
+
+- **Monitors:** what every experiment divides by (``expgui.divide``), the gain corrections and the monitor's error
+  model (with a button to the Errors pane); the absorbers have their own badge and dialog, a line here points to it.
+- **Pilatus:** how every experiment reads its frames, the flat field (exact, #390, the default; or as camserver
+  stored them, the legacy reading) and the whole-frame bad-pixel pass (off by default); camserver's own rate
+  correction, which is in the files, is named.
+- **SDD/Vortex:** the spectra's dead-time model, real/live, the one the core has (``lss_core.prereduce``).
+
+A change applies at once (``valueChanged``); the window keeps the value in the preferences, redoes the reductions of
+the experiments whose data it touches and names it on the norm badge.
 """
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton,
-                             QRadioButton, QTabWidget, QVBoxLayout, QWidget)
+                             QRadioButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
+from lss_core import images
 from views import addendumtip
 
 from . import divide as D
@@ -29,6 +39,15 @@ TIPS = {
     'time': 'Divide by the counting time: counts per second.',
     'none': 'Divide by nothing: counts per frame or spectrum.',
 }
+# the Pilatus tab's flat field: True for exact, False for as camserver stored (``divide.flat_field_for``)
+FLAT_NAMES = {True: 'normFlatFieldExactRadioButton', False: 'normFlatFieldStoredRadioButton'}
+FLAT_LABELS = {True: 'Exact', False: 'As camserver stored'}
+FLAT_TIPS = {
+    True: 'Camserver\'s flat field applied exactly, each pixel\'s error from its arithmetic (the default).',
+    False: 'The values as camserver stored them, with √N errors (the legacy reading).',
+}
+DEAD_NAMES = {'real/live': 'normDeadTimeRealLiveRadioButton'}
+DEAD_TIPS = {'real/live': 'Each spectrum times its real time over its live time, both from the file.'}
 
 
 def _note(text, parent):
@@ -47,7 +66,7 @@ def _key(text, parent):
 
 
 class NormDialog(QDialog):
-    """Monitors and detectors: a tab per device; the Monitors tab's value is ``value()`` (``expgui.divide``)."""
+    """Monitors and detectors: a tab per kind of data; the whole value is ``value()`` (``expgui.divide``)."""
 
     valueChanged = pyqtSignal(object)          # the whole value (expgui.divide.value_of), at each change
     errorsRequested = pyqtSignal()             # the Errors pane, for the monitor's error model
@@ -63,6 +82,14 @@ class NormDialog(QDialog):
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName('normTabWidget')
         self.tabs.addTab(self._monitors_tab(), 'Monitors')
+        page = self._pilatus_tab()
+        self.tabs.addTab(page, 'Pilatus')
+        addendumtip.tab_tip(self.tabs, page, 'How every experiment reads Pilatus frames: the flat field and the '
+                                             'bad-pixel pass.', 'exp.norm.pilatus')
+        page = self._vortex_tab()
+        self.tabs.addTab(page, 'SDD/Vortex')
+        addendumtip.tab_tip(self.tabs, page, 'How every experiment corrects Vortex spectra for dead time.',
+                            'exp.norm.vortex')
         v.addWidget(self.tabs)
         row = QHBoxLayout()
         self.restoreButton = QPushButton('Restore defaults', self)
@@ -167,6 +194,124 @@ class NormDialog(QDialog):
         g.setColumnStretch(1, 1)                       # the labels' column as narrow as its words
         return w
 
+    # ---- the Pilatus tab ----
+
+    def _pilatus_tab(self):
+        w = QWidget()
+        w.setObjectName('normPilatusTab')
+        g = QGridLayout(w)
+        g.setContentsMargins(14, 12, 14, 12)
+        g.setHorizontalSpacing(16)
+        g.setVerticalSpacing(10)
+        g.addWidget(_note('Every experiment reads its Pilatus frames this way.', w), 0, 0, 1, 2)
+
+        g.addWidget(_key('Flat field', w), 1, 0)
+        fw = QWidget(w)
+        fv = QVBoxLayout(fw)
+        fv.setContentsMargins(0, 0, 0, 0)
+        fv.setSpacing(4)
+        fr = QHBoxLayout()
+        fr.setSpacing(16)
+        self.flatGroup = QButtonGroup(self)
+        self.flatButtons = {}
+        for exact in (True, False):
+            b = QRadioButton(FLAT_LABELS[exact], fw)
+            b.setObjectName(FLAT_NAMES[exact])
+            addendumtip.tip(b, FLAT_TIPS[exact], 'exp.norm.flat-field')
+            self.flatGroup.addButton(b)
+            self.flatButtons[exact] = b
+            fr.addWidget(b)
+            b.toggled.connect(lambda on, e=exact: on and self._changed(flat_field=D.flat_field_for(e)))
+        fr.addStretch(1)
+        fv.addLayout(fr)
+        fv.addWidget(_note('Exact: camserver\'s flat field applied exactly (#390), with each pixel\'s error from '
+                           'camserver\'s arithmetic, its mask and its full counters. As camserver stored: the '
+                           'values as written, with √N errors.', fw))
+        self.flatLegacyNote = _note('The old GUI\'s preference "PILATUS3: as camserver stored" is ticked, so that '
+                                    'is the reading here too until Exact is chosen.', fw)
+        self.flatLegacyNote.setObjectName('normFlatFieldLegacyLabel')
+        fv.addWidget(self.flatLegacyNote)
+        g.addWidget(fw, 1, 1)
+
+        g.addWidget(_key('Bad-pixel pass', w), 2, 0)
+        bw = QWidget(w)
+        bv = QVBoxLayout(bw)
+        bv.setContentsMargins(0, 0, 0, 0)
+        bv.setSpacing(4)
+        br = QHBoxLayout()
+        br.setSpacing(8)
+        br.addWidget(QLabel('Iterations', bw))
+        self.badIterationsSpin = QSpinBox(bw)
+        self.badIterationsSpin.setObjectName('normBadPixelIterationsSpinBox')
+        self.badIterationsSpin.setRange(*D.BAD_PIXEL_ITERATIONS)
+        self.badIterationsSpin.setKeyboardTracking(False)        # one reduction per value, not per keystroke
+        addendumtip.tip(self.badIterationsSpin, 'Iterations of the whole-frame bad-pixel pass; 0 is off (the '
+                                                'default).', 'exp.norm.bad-pixels')
+        self.badIterationsSpin.valueChanged.connect(lambda n: self._changed(bad_pixel_iterations=n))
+        br.addWidget(self.badIterationsSpin)
+        br.addSpacing(16)
+        br.addWidget(QLabel('Factor', bw))
+        self.badFactorSpin = QSpinBox(bw)
+        self.badFactorSpin.setObjectName('normBadPixelFactorSpinBox')
+        self.badFactorSpin.setRange(*D.BAD_PIXEL_FACTORS)
+        self.badFactorSpin.setKeyboardTracking(False)
+        addendumtip.tip(self.badFactorSpin, 'The bad-pixel threshold\'s multiplier: a larger factor replaces fewer '
+                                            'pixels.', 'exp.norm.bad-pixels')
+        self.badFactorSpin.valueChanged.connect(lambda f: self._changed(bad_pixel_factor=f))
+        br.addWidget(self.badFactorSpin)
+        br.addStretch(1)
+        bv.addLayout(br)
+        bv.addWidget(_note('Each iteration replaces a pixel far above its four neighbours by their mean. Below factor '
+                           '10 it can take real signal on sparse frames; for reflectivity, its own ROI pass is the '
+                           'better choice.', bw))
+        g.addWidget(bw, 2, 1)
+
+        g.addWidget(_key('Rate correction', w), 3, 0)
+        rate = _note('Camserver\'s, made as it writes each frame: nothing to set.', w)
+        rate.setObjectName('normRateCorrectionLabel')
+        g.addWidget(rate, 3, 1)
+        g.setRowStretch(4, 1)
+        g.setColumnStretch(1, 1)
+        return w
+
+    # ---- the SDD/Vortex tab ----
+
+    def _vortex_tab(self):
+        w = QWidget()
+        w.setObjectName('normVortexTab')
+        g = QGridLayout(w)
+        g.setContentsMargins(14, 12, 14, 12)
+        g.setHorizontalSpacing(16)
+        g.setVerticalSpacing(10)
+        g.addWidget(_note('Every experiment corrects its Vortex spectra this way.', w), 0, 0, 1, 2)
+
+        g.addWidget(_key('Dead time', w), 1, 0)
+        dw = QWidget(w)
+        dv = QVBoxLayout(dw)
+        dv.setContentsMargins(0, 0, 0, 0)
+        dv.setSpacing(4)
+        dr = QHBoxLayout()
+        dr.setSpacing(16)
+        self.deadGroup = QButtonGroup(self)
+        self.deadButtons = {}
+        for key in D.DEAD_TIMES:
+            b = QRadioButton(D.DEAD_TIME_LABELS[key], dw)
+            b.setObjectName(DEAD_NAMES[key])
+            addendumtip.tip(b, DEAD_TIPS[key], 'exp.norm.vortex')
+            self.deadGroup.addButton(b)
+            self.deadButtons[key] = b
+            dr.addWidget(b)
+            b.toggled.connect(lambda on, k=key: on and self._changed(dead_time=k))
+        dr.addStretch(1)
+        dv.addLayout(dr)
+        dv.addWidget(_note('Each spectrum times its real time over its live time (#@CTIME). The seven-element '
+                           'Xspress3 corrects its own dead time, so its two times are equal and the factor is 1. '
+                           'The one model so far.', dw))
+        g.addWidget(dw, 1, 1)
+        g.setRowStretch(2, 1)
+        g.setColumnStretch(1, 1)
+        return w
+
     # ---- the value ----
 
     def value(self):
@@ -174,14 +319,21 @@ class NormDialog(QDialog):
         return dict(self._value)
 
     def set_value(self, value, emit=False):
-        """Show ``value`` (None: the default); ``emit``: say it."""
+        """Show ``value`` (None: the default); ``emit``: say it. The flat field shows the reading the value gives now
+        (``divide.flat_field_exact``: at the default, the old GUI's preference, which a note then names where it
+        reads frames as stored)."""
         self._value = D.value_of(value)
-        widgets = list(self.byButtons.values()) + [self.gainMonc, self.gainMonp]
+        widgets = (list(self.byButtons.values()) + [self.gainMonc, self.gainMonp] + list(self.flatButtons.values())
+                   + [self.badIterationsSpin, self.badFactorSpin] + list(self.deadButtons.values()))
         for wdg in widgets:
             wdg.blockSignals(True)
         self.byButtons[self._value['by']].setChecked(True)
         self.gainMonc.setChecked(self._value['gain'])
         self.gainMonp.setChecked(self._value['gain_monp'] and self.gainMonp.isEnabled())
+        self.flatButtons[D.flat_field_exact(self._value)].setChecked(True)
+        self.badIterationsSpin.setValue(self._value['bad_pixel_iterations'])
+        self.badFactorSpin.setValue(self._value['bad_pixel_factor'])
+        self.deadButtons[self._value['dead_time']].setChecked(True)
         for wdg in widgets:
             wdg.blockSignals(False)
         self.absorbersLabel.setText(
@@ -193,7 +345,8 @@ class NormDialog(QDialog):
             self.valueChanged.emit(self.value())
 
     def restore(self):
-        """Restore defaults: what every experiment divides by and the gains; the absorbers' switch, the absorbers
+        """Restore defaults: what every experiment divides by and the gains, the Pilatus tab's flat field (the default
+        reading) and bad-pixel pass (off), the SDD/Vortex tab's dead time; the absorbers' switch, the absorbers
         badge's, as it is."""
         self.set_value(dict(D.DEFAULT, absorbers=self._value['absorbers']), emit=True)
 
@@ -212,8 +365,16 @@ class NormDialog(QDialog):
         self.errorLabel.setText(text)
 
     def _enable(self):
+        """What follows the value: the Monc gain tick live for Monc only; the bad-pixel factor greyed while the pass
+        is off, where the value holds it at its default (``divide.value_of``); the note on the old GUI's preference
+        where the default flat field follows it and that reads frames as stored."""
         by = self._value['by']
         self.gainMonc.setEnabled(by == 'Monc')
+        self.badFactorSpin.blockSignals(True)
+        self.badFactorSpin.setValue(self._value['bad_pixel_factor'])
+        self.badFactorSpin.blockSignals(False)
+        self.badFactorSpin.setEnabled(self._value['bad_pixel_iterations'] > 0)
+        self.flatLegacyNote.setVisible(self._value['flat_field'] is None and not images.FLAT_FIELD_EXACT)
 
     def _changed(self, **kw):
         new = D.value_of(dict(self._value, **kw))

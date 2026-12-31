@@ -51,7 +51,7 @@ GAPS = {   # in the order of the queue the owner approved on 2026-12-23
     'roi-manual': (
         'hand analysis of one Qz point: Analyze, Accept, a typed ROI centre, the search window, comments, the point '
         'lists'),
-    'bad-pixels': 'typed ROI and whole-frame bad-pixel factors, and the list of corrected pixels',
+    'bad-pixels': 'the typed ROI bad-pixel factor, and the list of corrected pixels',
     'subphase': 'the old Reflectivity bottom row: the subphase menu that sets Qc',
     'absorber-ratio': 'the typed absorber ratio and its from-energy tick of the old left panel',
     'scan-details': 'the Scan Details dialog',
@@ -161,7 +161,9 @@ ROWS = {
     'prefMapDisplayComboBox': ('gap', ['prefs-follow'], "greyed: the layout's maps draw their pixels as they are"),
     'prefMapExportComboBox': ('gap', ['prefs-follow'], "greyed: the layout's maps draw their pixels as they are"),
     'prefPlotLineWeightComboBox': ('gap', ['prefs-follow'], "greyed: the layout's figures keep their own line widths"),
-    'prefPilatusFfLegacyCheckBox': ('gap', ['prefs-follow'], 'greyed: the layout does not set the PILATUS3 reading'),
+    'prefPilatusFfLegacyCheckBox': ('hosted', ['normFlatFieldStoredRadioButton'],
+        "Monitors and detectors › Pilatus: Flat field, the layout's own setting, whose default follows this row; "
+        "the row stays greyed in the layout's Preferences (#918)"),
     'prefRefKeepSaturatedCheckBox': ('hosted', ['expPreferencesAction'],
         "Reflectivity's next reduction takes it; its recipe names it when on"),
     'prefWorkerProcessesCheckBox': ('hosted', ['expPreferencesAction'],
@@ -772,8 +774,10 @@ ROWS = {
     'pilSDDistLineEdit': ('hosted', [
         'gisaxsRawDistanceLineEdit', 'gisaxsReduceDistanceLineEdit', 'gidReduceDistanceComboBox'],
         'the distance boxes of GISAXS and GID'),
-    'pilBPCiteSpinBox': ('gap', ['bad-pixels'], 'no whole-frame bad-pixel pass setting'),
-    'pilBPCfacSpinBox': ('gap', ['bad-pixels'], 'no whole-frame bad-pixel factor'),
+    'pilBPCiteSpinBox': ('hosted', ['normBadPixelIterationsSpinBox'],
+        'Monitors and detectors › Pilatus: the bad-pixel pass, one setting for every experiment (#918)'),
+    'pilBPCfacSpinBox': ('hosted', ['normBadPixelFactorSpinBox'],
+        'Monitors and detectors › Pilatus: the bad-pixel factor, one setting for every experiment (#918)'),
     'pilAxesComboBox': ('gap', ['plot-options'], 'no choice of image axes (pixels, angles, Q, real space)'),
     'pilCMapComboBox': ('gap', ['plot-options'], 'no colour map choice'),
     'pilAspectComboBox': ('gap', ['plot-options'], 'no aspect choice'),

@@ -326,7 +326,7 @@ def save(name, cuts, labels, summed_label=None):
 
 def script(spec, scans, direction, range, axes='Pixels', summed=True, background=None, errors=None,
            background_factor=1.0, ignore_negative=False, monitor_gain=True, per_photon=False, divide_by=None,
-           absfac=None):
+           absfac=None, pre=None):
     """The recipe of a cut with a background (``Experiment.cut``), which lss_core.live remakes: ``cut =
     exp.cut(scans, direction, (lo, hi), ...)`` and ``cut.save('<SPEC name>')``. Every keyword the call reads but
     ``points`` and ``workers`` is named (today's defaults for those not given here: sum_mode='monitors',
@@ -337,10 +337,16 @@ def script(spec, scans, direction, range, axes='Pixels', summed=True, background
     always written. ``errors`` as lss_core.errors.script_kw writes it (None: today's default model, named). No
     ``points=``: all the frames of the scans, as live carries a series that grows. The experiment layout's GIXOS page
     saves its diffuse cut with it (#399 part 4); the main window's cutScript stays its own. ``monitor_gain``,
-    ``per_photon`` and ``divide_by`` (#921) as the cut was made; ``divide_by`` written only when it is not Monc."""
+    ``per_photon`` and ``divide_by`` (#921) as the cut was made; ``divide_by`` written only when it is not Monc.
+    ``pre`` (#933, a PreReduction): its keywords in their place, and ``pre=PreReduction(...)`` where they cannot say
+    all of it (lss_core.prereduce.recipe)."""
     import os
     from .errors import as_model, script_kw
-    from . import divisor
+    from . import divisor, prereduce
+    nkw, extra = prereduce.recipe(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon,
+                                  divide_by=divide_by)
+    absfac, monitor_gain, per_photon, divide_by = (nkw['absfac'], nkw['monitor_gain'], nkw['per_photon'],
+                                                   nkw['divide_by'])
     bg = None
     if background:
         bg = {int(s): [int(p) for p in pts] for s, pts in sorted(background.items(), key=lambda kv: int(kv[0]))}
@@ -351,6 +357,8 @@ def script(spec, scans, direction, range, axes='Pixels', summed=True, background
           'db_pos=None', 'pinhole=True', 'bad_pixel_iterations=0', 'bad_pixel_factor=1']
     if divisor.script_kw(divide_by):
         kw.append(divisor.script_kw(divide_by))
+    if extra:
+        kw.append(extra)
     name = os.path.basename(str(spec)) if spec else 'result'
     return 'cut = exp.cut(%r, %r, (%r, %r), %s)\ncut.save(%r)' % (
         sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), ', '.join(kw), name)

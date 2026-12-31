@@ -495,8 +495,11 @@ def roi_view(model, scan, point):
     if f is None:
         return 'S# %d point %d has no frame on disk' % (scan, point)
     st = model.settings
+    from expgui import divide as _divide
+    p = _divide.pre(st.get('divide'))            # #933: the frame read as the reduction reads it (the Pilatus tab)
     det = TwoDDetector('Pilatus')
-    det.openFile(f.path)
+    det.exact_flat_field = p.exact_flat_field
+    det.openFile(f.path, bad_pix=p.bad_pixel_iterations, bad_fac=p.bad_pixel_factor)
     image, error = np.array(det.imageData, float), np.array(det.errorData, float)
     slit = parse_slit(st['slit'])
     direction = st['direction']

@@ -3738,3 +3738,26 @@ single-element scans in five of six beamtimes; card s129 measured the loss for o
   (SCRIPTING, "What every reduction divides by").
 - **Not yet:** the Pilatus and SDD/Vortex tabs (#921's parts 2 and 3).
 
+## Monitors and detectors: the Pilatus and SDD/Vortex tabs (2026-12-31, #918, #921 parts 2 and 3, #933)
+
+The tabs the two entries above left as "Not yet". Each holds the options that apply across its data type (the owner,
+2026-12-31: "If it applies across a data type, like fluorescence, then put it in the tabs we've already made for each
+data type"), read from that section of `lss_core.prereduce.PreReduction`; the value is the norm badge's
+(`expgui/divide.py`, kept in `exp_normalisation`), so a preference kept before reads the new keys at their defaults.
+
+- **Flat field (Pilatus tab: Exact, As camserver stored):** how every experiment reads PILATUS3 frames. Exact (the
+  default since #390) applies camserver's flat field exactly with camserver's pixel errors; As camserver stored is the
+  legacy reading, √N errors. Use the legacy reading only to compare with old results. Caveat: at its default it
+  follows the old GUI's preference "PILATUS3: as camserver stored" (the tab then says so); that row stays greyed in
+  the layout's Preferences, pointing here. Addendum `exp.norm.flat-field`.
+- **Bad-pixel pass (Pilatus tab: Iterations 0–2, Factor 1–40):** the old GUI's whole-frame pass, off by default; the
+  factor greys at 0 iterations. Use it on frames with hot pixels outside the boxes; for reflectivity the ROI pass at
+  factor 10 is better. Caveat: below factor 10 it takes real signal on sparse frames (C62). Addendum
+  `exp.norm.bad-pixels`.
+- **Dead time (SDD/Vortex tab: Real/live):** each spectrum times its real over its live time, the one model the core
+  has, shown as the setting it is; the Xspress3 corrects its own. Addendum `exp.norm.vortex`.
+- **Also:** away from their defaults the Pilatus settings are named on the norm badge of Reflectivity, GID, GIXOS and
+  GISAXS ("· flat field as stored", "· bad-pixel pass ×1") and in Messages; a change reduces only the experiments
+  whose data it touches (`divide.for_experiment`). Restore defaults covers both tabs.
+- **Script:** `pre=PreReduction(flat_field='stored', bad_pixel_iterations=1, bad_pixel_factor=10)` on any reduction
+  (SCRIPTING, "One normalisation for every reduction"); a layout recipe names it the same way.
