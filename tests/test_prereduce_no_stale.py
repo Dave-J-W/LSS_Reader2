@@ -583,27 +583,39 @@ def test_the_gixos_raw_page_follows_a_setting_changed_while_it_is_on_show(qapp, 
     assert _same(shown, want)
 
 
-@needs_nx
-@pytest.mark.xfail(strict=True, reason="the GISAXS Raw page keys its frame on GISAXSModel.frame_key (raw counts, the "
-                                       "geometry, the background), which leaves out settings['divide'] although the "
-                                       "frame is read with it (map_kwargs): after a switch, on show or shown again, "
-                                       "the frame read with the setting before stays")
-def test_the_gisaxs_raw_page_reads_its_frame_again_after_a_switch(qapp, recorder, tmp_path, monkeypatch):
+def _gisaxs_raw(qapp, tmp_path, monkeypatch):
     from expgui import gisaxs as S
     m = _model(S.GISAXSModel, tmp_path, [12], monkeypatch)
     page = S.RawPage(m)
     page.show()
     _settle(qapp, [page])
     assert page.frame is not None
+    return m, page
+
+
+def _gisaxs_fresh(m):
+    from expgui import gisaxs as S
+    _fresh()
+    return S.frame_job(m.exp, list(m.scans), None, dict(m.settings))
+
+
+@needs_nx
+@pytest.mark.parametrize('on_show', [True, False], ids=['on-show', 'shown-again'])
+def test_the_gisaxs_raw_page_reads_its_frame_again_after_a_switch(qapp, recorder, tmp_path, monkeypatch, on_show):
+    """The GISAXS Raw page keys its frame on ``GISAXSModel.frame_key``, which holds ``settings['divide']`` since
+    #937 (the frame is read with it, ``map_kwargs``): a switch while it is on show reads the frame again (its ``sync``),
+    and so does showing it again after one. Before, the frame read with the setting before stayed."""
+    m, page = _gisaxs_raw(qapp, tmp_path, monkeypatch)
     before = page.frame
-    page.hide()
+    if not on_show:
+        page.hide()
     m.change(divide=_layout({'absorbers': False}))
-    page.show()
+    if not on_show:
+        page.show()
     _settle(qapp, [page])
     shown = page.frame
-    _fresh()
-    want = S.frame_job(m.exp, list(m.scans), None, dict(m.settings))
+    want = _gisaxs_fresh(m)
     page.close()
     assert recorder.exceptions == []
     assert not _same(want.data, before.data)
-    assert _same(shown.data, want.data) and _same(shown.error, want.error)
+    assert _same(shown, want)
