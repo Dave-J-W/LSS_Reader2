@@ -3779,3 +3779,8 @@ with the setting before until its series changed.
   page was shown next).
 - **GID › Raw data:** its frames, also while the page is on show, and the image on show with them (shown again, the
   page read its frames but kept the image read with the setting before).
+
+- **GID › Reduce & fit: Peak per monitor alone, Calibrate per Monc (2026-12-31, #937).** Two ticks under Distance,
+  live with Distance calibrate, both off by default: the calibration finds its peak per monitor alone (the absorbers,
+  the gain and per photon left out), and the distance is calibrated per Monc whatever is divided by. Each lets a
+  change of the badges reuse the calibrated distance (about 15 of a switch's 17 s on NX 11).

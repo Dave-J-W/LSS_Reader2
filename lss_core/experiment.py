@@ -2582,12 +2582,14 @@ class Experiment:
             p = self.scans[f.scan].parameters
             if f.scan not in rates:
                 rates[f.scan] = scan_rate(self.scans[f.scan].columns)
+            moncs = self.scans[f.scan].columns.get('Monc', self.scans[f.scan].columns.get('monc'))
             wl, alpha, incidence, dth, centre = self._frame_angles(f, det.NCOLS, db_pos)
             out.append(gidmod.GIDFrame(np.array(det.imageData), np.array(det.errorData), f.monitor, f.absorber,
                                        f.scan, f.qz, alpha, incidence,
                                        dth, wl, centre, p['S2D_Dist'], pinhole_distance(p), p['Sample_H'],
                                        (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], p['S5L'] + p['S5R']),
-                                       p, rate=rates[f.scan]))
+                                       p, rate=rates[f.scan],
+                                       monc=float(moncs[f.index]) if moncs is not None else None))   # #937
         if not out:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det
