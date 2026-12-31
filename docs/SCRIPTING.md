@@ -568,6 +568,8 @@ distances, incidence), and each 2θ bin of the range is seen at least `looks` ti
     d = gid_design.design(t, (15.0, 19.0), looks=24)        # ends='inside': the looks ramp up at the ends
     d.summary(), d.spec_line('5'), d.table()                # 'ascan dth start finish intervals 5'; Det_Th, 2θ and Qxy ranges
 
+Two options of a GID map's distance calibration (#937, both off by default): `GIDParams(distance_peak_per_monitor=True)` finds the calibration's peak per monitor alone, the frames' scale (absorbers, gain, per photon) left out, and `GIDParams(distance_per_monc=True)` calibrates on each frame's Monc whatever is divided by. Each makes a change of that setting reuse the calibrated distance; a recipe names an option only when it is on.
+
 How a GID map's frames are normalised (2026-11-29, the owner): `GIDParams(normalise=...)`:
 - `'monitor'` (the default): per Monc count, with no absorber factor, as always;
 - `'absorbers'`: × A(n) per frame, from each scan's energy, or `absfac=`;
