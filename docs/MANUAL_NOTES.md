@@ -3768,3 +3768,14 @@ data type"), read from that section of `lss_core.prereduce.PreReduction`; the va
   all ticked by default: EXAFS's treatment for every Vortex reduction, each an option (the owner, 2026-12-31: "make
   them options that can be toggled on and off"). Away from their defaults the norm badge of the Fluorescence page
   names them ("· Vortex: slow points kept"), Messages says the choice, and recipes write `pre=PreReduction(...)`.
+
+## Raw data pages follow the normalisation (2026-12-31, #937)
+
+A change of the norm badge, the absorbers badge or Monitors and detectors reads a Raw data page's frames again, on
+show or when the page is shown next (`tests/test_prereduce_no_stale.py`). Before, a page could keep the frames read
+with the setting before until its series changed.
+- **GISAXS › Raw data:** its frame (the key it is kept by, `GISAXSModel.frame_key`, now holds the setting).
+- **GIXOS & diffuse › Raw data:** its mean frame, also while the page is on show (it was read again only when the
+  page was shown next).
+- **GID › Raw data:** its frames, also while the page is on show, and the image on show with them (shown again, the
+  page read its frames but kept the image read with the setting before).

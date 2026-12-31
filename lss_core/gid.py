@@ -700,7 +700,9 @@ def _plain(v):
 
 
 def _distance_key(frames, params):
-    """What a set's calibration depends on: each frame's counts, background and geometry, and the settings that
+    """What a set's calibration depends on: each frame's counts, background and geometry, its gain and its scale
+    (what the frame per monitor is multiplied by, ``frame_scale``, which ``strongest_peak`` weighs the frames by: left
+    out until #937, so a calibration made with one absorber model was given for another), and the settings that
     make the levels' frames (``pinhole_frames``) and the rows the light is fitted on; a hash of the arrays, so
     that an edited frame is calibrated again. Numbers by value (``_plain``), so that the same set read by the
     window and by the scripting API has one key."""
@@ -710,8 +712,9 @@ def _distance_key(frames, params):
         for a in (f.data, f.background, f.background_var):
             if a is not None:
                 h.update(np.ascontiguousarray(a, dtype=float).tobytes())
+        scale = frame_scale(f, params.normalise, params.absfac, params.calibrated_foils)[0]
         h.update(repr(_plain((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength,
-                              f.centre, f.s2d, f.pdist, f.background_scale))
+                              f.centre, f.s2d, f.pdist, f.background_scale, f.gain, scale))
                       + tuple(sorted((k, repr(_plain(v))) for k, v in f.params.items()))).encode())
     p = params
     h.update(repr((p.qz_decimals, p.arm_correction, p.normalise, repr(p.absfac), p.footprint, p.row_min,

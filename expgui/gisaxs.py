@@ -256,10 +256,12 @@ class GISAXSModel(ExperimentModel):
     # ---- what a page asks
     def frame_key(self):
         """What the frame the Raw page shows depends on, besides the series: the geometry, raw counts or per Monc,
-        and the background (the pages read a frame again when it changes)."""
+        the background, and the global normalisation it is read with (``settings['divide']``: ``map_kwargs`` reads
+        the frame with it; left out until #937, so a frame read before a switch stayed). The pages read a frame again
+        when any of them changes."""
         st = self.settings
         return (bool(st.get('raw_counts')), st.get('distance'), st.get('db_pos'), bool(st.get('pinhole', True)),
-                tuple(st.get('background') or ()))
+                tuple(st.get('background') or ()), repr(st.get('divide')))
 
 
 def status_text(m):
