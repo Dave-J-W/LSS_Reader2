@@ -268,9 +268,10 @@ def _span_times(exp, n):
 
 
 def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True, fit_cache=None, cache=None,
-          divide_by=None):
+          divide_by=None, pre=None):
     """The timeline of ``exp`` (lss_core.experiment.Experiment). ``divide_by`` (#921, lss_core.divisor): what the
-    sample-height scans' Pilatus counts are divided by before their fit (None: Monc, as always).
+    sample-height scans' Pilatus counts are divided by before their fit (None: Monc, as always); ``pre`` (#933, a
+    lss_core.prereduce.PreReduction): its divisor, in place of ``divide_by``.
 
     ``fit_cache``: a dict the caller keeps between builds (#476), so that a live tick refits only the height scans
     that are new or changed: each fit is kept under its scan number and a digest of the columns it was made from,
@@ -286,6 +287,9 @@ def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True,
     is never taken over, nor a scan whose series' clock starts from it. The dated comments are read on from where
     the last build's reading ended when the file has only grown. The result is the same as without it. None:
     everything made again, as before."""
+    if pre is not None:                   # #933
+        from . import prereduce
+        divide_by = prereduce.of(pre, divide_by=divide_by).divide_by
     tl = Timeline()
     nums = sorted(exp.scans)
     c = cache if cache is not None else {}

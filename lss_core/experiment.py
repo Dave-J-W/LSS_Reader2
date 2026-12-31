@@ -1252,7 +1252,7 @@ class Experiment:
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
                      foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None,
-                     monitor_doubt=None, rf_smear=None, divide_by=None, absorbers_out=False):
+                     monitor_doubt=None, rf_smear=None, divide_by=None, absorbers_out=False, pre=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -1359,10 +1359,14 @@ class Experiment:
         are, as always, the scale between the rows being joined, so with the absorbers out they are in the corrected
         units the Patching page shows (a recipe carries both); a typed ``norm_factor`` divides R after its
         normalisation to 1 below Qc, so it needs no change. ``res.settings['absorbers_out']`` says so. ValueError for
-        a scan whose absorbers' factor is not known."""
-        from TwoDDetector import TwoDDetector
-        det = TwoDDetector('Pilatus')
-        det.errors = divisor.error_model(as_model(errors), divide_by)
+        a scan whose absorbers' factor is not known. ``pre`` (#933, lss_core.prereduce): the whole normalisation in
+        one object, in place of ``divide_by``, ``absorbers_out`` and the bad-pixel pass, with its flat field and its
+        calibrated foils (its gain and per photon do not apply: the patch takes each scan's level out)."""
+        pre = prereduce.of(pre, divide_by=divide_by, absorbers_out=absorbers_out,
+                           bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor)
+        divide_by, absorbers_out = pre.divide_by, pre.absorbers
+        bad_pixel_iterations, bad_pixel_factor = pre.bad_pixel_iterations, pre.bad_pixel_factor
+        det = _pilatus(pre, divisor.error_model(as_model(errors), divide_by))
         if saturated not in ('exclude', 'keep'):
             raise ValueError("saturated: 'exclude' or 'keep'")
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
@@ -1422,7 +1426,7 @@ class Experiment:
             doubt = self._reflectivity_doubt(per_scan, pts, monitor_doubt, qc, **_dkw(divide_by))
         ab_unknown = {}
         if absorbers_out:                          # #921: every scan's rows over its absorbers' transmission
-            afac = self._absorber_factors(per_scan, ab_unknown)   # not known (above 15 keV): kept in, said; R the same
+            afac = self._absorber_factors(per_scan, ab_unknown, pre.calibrated_foils)   # not known: kept in, said
             per_scan = {k: np.column_stack((v[:, :1], v[:, 1:] * afac[k])) for k, v in per_scan.items()}
             parts = {key: (pv[0],) + tuple(float(x) * afac[key[0]] for x in pv[1:]) for key, pv in parts.items()}
         if repeats not in ('monitors', 'mean'):
@@ -1554,12 +1558,12 @@ class Experiment:
         wl = self.scans[order[0]].parameters.get('Wavelength') if order and order[0] in self.scans else None
         return absmod.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
 
-    def _absorber_factors(self, scans, unknown=None):
+    def _absorber_factors(self, scans, unknown=None, calibrated_foils=True):
         """{scan: 1/T(n)}, what a count of each of ``scans`` is multiplied by to take its absorbers out (#921): its
         ``#A`` setting (0, no factor, where ``#A`` is missing: ``absorber_setting``, the owner 2026-11-19) through
         ``absorber_model`` (the calibrated foils at its energy). A factor not known at the scan's energy (absorbers in
         above 15 keV) raises ValueError, unless ``unknown`` is a dict: that scan then keeps its absorbers in (1.0) and
-        ``unknown[scan]`` says why."""
+        ``unknown[scan]`` says why. ``calibrated_foils`` (#933): as ``absorber_model`` takes it (the preference)."""
         from .absorbers import attenuation
         out = {}
         for n in scans:
@@ -1568,7 +1572,7 @@ class Experiment:
                 out[n] = 1.0
                 continue
             try:
-                out[n] = float(attenuation(self.absorber_model(n), setting))
+                out[n] = float(attenuation(self.absorber_model(n, calibrated_foils), setting))
             except ValueError as e:
                 if unknown is None:
                     raise
@@ -2686,7 +2690,8 @@ class Experiment:
                 out.append(float(fluo.window_sum(sp, e - WITNESS_HALF_KEV, e + WITNESS_HALF_KEV)[0]))
         return np.array(out, float)
 
-    def curve(self, scan, x, y, monitor=None, monitor_gain=True, per_photon=False, fit=False, absorbers_out=False):
+    def curve(self, scan, x, y, monitor=None, monitor_gain=True, per_photon=False, fit=False, absorbers_out=False,
+              pre=None):
         """Column ``y`` of ``scan`` against column ``x``, as the window's SpecPlot plots and saves it (#145):
         divided by column ``monitor`` (times the Monc gain factor or per incident photon, as the window's
         options; Monp's gain where its header records it) when one is given, but never by itself (#921: y Monc with
@@ -2696,8 +2701,18 @@ class Experiment:
         one, else its #A), so an absorber scan reads as relative efficiencies;
         ``fit``: the scan-shape fit of the SpecPlot (a peak, an edge or a box;
         a sample-height scan against its own motor with the height-scan options). Remade live when the scan
-        gains points."""
+        gains points. ``pre`` (#933, lss_core.prereduce): the whole normalisation in one object
+        (``PreReduction.curve_kw``: the monitor column, its gain, per photon, the absorbers), in place of
+        ``monitor_gain``, ``per_photon`` and ``absorbers_out``; ``monitor``, if given, must be its column."""
         from .fitcore import peaks
+        cal = True
+        if pre is not None:
+            prereduce.of(pre, monitor_gain=monitor_gain, per_photon=per_photon, absorbers_out=absorbers_out)
+            ckw = pre.curve_kw()
+            if monitor is not None and monitor != ckw['monitor']:
+                raise ValueError('monitor %r: pre= divides by %r; give one or the other' % (monitor, ckw['monitor']))
+            monitor, monitor_gain = ckw['monitor'], ckw['monitor_gain']
+            per_photon, absorbers_out, cal = ckw['per_photon'], ckw['absorbers_out'], pre.calibrated_foils
         s = self.scans[int(scan)]
         if x not in s.columns or y not in s.columns or (monitor and monitor not in s.columns):
             missing = [c for c in (x, y, monitor) if c and c not in s.columns]
@@ -2728,7 +2743,7 @@ class Experiment:
                      np.full(len(yv), float(absorber_setting(s.parameters) or 0)))
             if np.any(n_abs > 0):
                 try:
-                    model = self.absorber_model(int(scan))
+                    model = self.absorber_model(int(scan), cal)
                 except ValueError:                 # not known at the scan's energy: kept in, said in the column
                     cols = [cols[0], cols[1] + ' (absorbers in: factor not known)', cols[2]]
                 else:
@@ -2749,7 +2764,7 @@ class Experiment:
              estimator=burnmod.DEFAULT_ESTIMATOR, trend_errors=None, limit=('intensity', 'fwhm'), axis='time',
              dose_unit='photons', beam_mm=None, shutter='closed', companion=True, choose=None, progress=None,
              monitor_doubt=None, divide_by=None, absfac=None, absorbers_out=False, monitor_gain=None,
-             per_photon=None):
+             per_photon=None, pre=None):
         """Burn test of one Pilatus scan (lss_core.burn): per frame the
         reflected intensity (Det_Th 0; ``slit``, ``bg_offset``,
         ``direction`` as Ref Patch) or the strongest GID peak's intensity,
@@ -2797,6 +2812,11 @@ class Experiment:
         if monitor_doubt is not None:      # #601: the frames whose Monc or beam misbehaved are not used (P30)
             doubt = self.monitor_doubt([scan], monitor_doubt, witness=None)
             points = self._doubt_points([scan], None if points is None else {scan: list(points)}, doubt)[scan]
+        if pre is not None:                # #933: one object for both geometries' reductions, passed on as it is
+            prereduce.of(pre, divide_by=divide_by, absfac=absfac, absorbers_out=absorbers_out,
+                         monitor_gain=monitor_gain, per_photon=per_photon,
+                         bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor)
+            divide_by = pre.divide_by
         frames = [f for f in self.frames([scan], **_dkw(divide_by)) if points is None or f.index in points]
         if len(frames) < 3:
             raise ValueError('scan %d: a burn test needs at least 3 frames with images (%d)' % (scan, len(frames)))
@@ -2829,10 +2849,11 @@ class Experiment:
         if progress is not None:
             progress('start', res)
         if kind == 'reflectivity':
+            nkw = (dict(pre=pre) if pre is not None else
+                   dict(bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor,
+                        **_dkw(divide_by), **({'absorbers_out': True} if absorbers_out else {})))
             r = self.reflectivity([scan], slit=slit, bg_offset=bg_offset, direction=direction,
-                                  points={scan: idx}, errors=errors, rrf=False,
-                                  bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor,
-                                  **_dkw(divide_by), **({'absorbers_out': True} if absorbers_out else {}))
+                                  points={scan: idx}, errors=errors, rrf=False, **nkw)
             rows_ = r.per_scan[scan]
             res.values['intensity'] = (rows_[:, 1].astype(float), rows_[:, 2].astype(float))
             if progress is not None:
@@ -2845,7 +2866,7 @@ class Experiment:
             if isinstance(rows, str):
                 if rows != 'mean':
                     raise ValueError("rows: 'mean', None or (low, high), not %r" % (rows,))
-                found = burnmod.signal_rows(self.mean_frame(frames))
+                found = burnmod.signal_rows(self.mean_frame(frames, pre=pre))
                 if found is None:
                     res.notes.append('rows: all (no peak stands out in the mean frame)')
                 else:
@@ -2856,10 +2877,12 @@ class Experiment:
                     raise ValueError('rows: (first, last), not %r' % (rows,))
                 lo, hi = int(rows[0]), int(rows[1])
             res.rows = (max(int(lo), 0), min(int(hi), last))
+            nkw = (dict(pre=pre) if pre is not None else
+                   dict(bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor,
+                        **_dkw(divide_by), **{k: v for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain),
+                                                               ('per_photon', per_photon)) if v is not None}))
             c = self.cut([scan], 'Pix H', (lo, hi), axes='Q', points={scan: idx}, errors=errors, db_pos=db_pos,
-                         bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor,
-                         **_dkw(divide_by), **{k: v for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain),
-                                                                ('per_photon', per_photon)) if v is not None})
+                         **nkw)
             res.profiles = [np.asarray(p, float) for p in c.cuts]
             if progress is not None:
                 progress('profiles', res)
@@ -3017,12 +3040,14 @@ class Experiment:
         from .images import prefetch
         return prefetch([f.path for f in frames], workers=workers, progress=progress)
 
-    def mean_frame(self, frames, workers=None):
+    def mean_frame(self, frames, workers=None, pre=None):
         """The mean of ``frames``' images per monitor count (rows × columns, as
-        read; no bad-pixel removal), e.g. for burn.signal_rows."""
+        read; no bad-pixel removal), e.g. for burn.signal_rows. ``pre`` (#933): its flat field (None: the global)."""
         from .images import read_pilatus
         self._prefetch(frames, workers)
-        return np.mean([np.asarray(read_pilatus(f.path), float) / f.monitor for f in frames], axis=0)
+        exact = None if pre is None else pre.exact_flat_field
+        return np.mean([np.asarray(read_pilatus(f.path, exact_flat_field=exact), float) / f.monitor for f in frames],
+                       axis=0)
 
     def spectra(self, scans, channels=None):
         """(scan, spectrum number, Data, Par) for every MCA spectrum of the
@@ -3041,7 +3066,8 @@ class Experiment:
 
     def burn_fluorescence(self, scans, window=None, options=None, channels=None, monitor='Monc', errors=None,
                           threshold=0.05, confidence=0.95, poisson=True, detector_width=None, noise_kev=0.12,
-                          strip_escapes=True, divide_by=None, absfac=None, monitor_gain=None, per_photon=None):
+                          strip_escapes=True, divide_by=None, absfac=None, monitor_gain=None, per_photon=None,
+                          pre=None):
         """A fluorescence burn test (#399; a recipe method): the line of the MCA spectra of ``scans`` against time
         (lss_core.dynamics.run, Fit lines on each spectrum) analysed as every burn test is (burn.from_line,
         burn.analyse with this method's ``threshold`` and ``confidence``, those of ``burn``). ``window``: the line's
@@ -3071,7 +3097,8 @@ class Experiment:
                          line_kw=dict(poisson=poisson, detector_width=detector_width, noise_kev=noise_kev,
                                       strip_escapes=strip_escapes),
                          **_dkw(divide_by), **{k: v for k, v in (('absfac', absfac), ('monitor_gain', monitor_gain),
-                                                                ('per_photon', per_photon)) if v is not None})
+                                                                ('per_photon', per_photon), ('pre', pre))
+                                               if v is not None})
         # each spectrum's count time from its own header (#@CTIME, Par 'Time'[1], as dynamics' dose reads it): keyed
         # by (scan, spectrum number), the 1-based numbers dyn.spectra holds; a getandsave_mca scan has no columns
         times = {(int(s), int(n)): (par.get('Time') or [None, None])[1]
@@ -3099,7 +3126,7 @@ class Experiment:
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
                      calibration=None, errors=None, absfac=None, monitor_gain=True,
-                     per_photon=False, channels=None, elements=False, monitor_doubt=None, divide_by=None):
+                     per_photon=False, channels=None, elements=False, monitor_doubt=None, divide_by=None, pre=None):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
         ``window``: energy range (keV with the file's calibration);
@@ -3141,11 +3168,18 @@ class Experiment:
         place of ``monitor``: Monc; Monp, from the scan's own Monp column (the MCA files record only Monc, Monb and
         Mond), one spectrum to a point; the counting time, each spectrum's own real time (so counts x real/live over
         real time: counts per live second); or nothing. Real/live and the absorbers stay; the gain is that of what is
-        divided by. ``result.divide_by`` says which.
+        divided by. ``result.divide_by`` says which. ``pre`` (#933, lss_core.prereduce): the whole normalisation in one
+        object, in place of ``absfac``, ``monitor_gain``, ``per_photon`` and ``divide_by``: its Monc divides by
+        ``monitor`` as given, anything else in its place.
         """
-        model = divisor.error_model(as_model(errors), divide_by)
+        given = pre
+        pre = prereduce.of(pre, absfac=absfac, monitor_gain=monitor_gain, per_photon=per_photon, divide_by=divide_by)
+        if given is None and divide_by is not None and divisor.is_default(divide_by):
+            monitor = 'Monc'                 # divide_by='Monc' given: Monc, whatever ``monitor`` says (as before)
+        dv = divide_by if given is None else pre.divide_by
+        model = divisor.error_model(as_model(errors), pre.divide_by)
         spectra, rows, unknown, pars, raws, ini, fin = self._normalised(
-            scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels, **_dkw(divide_by))
+            scans, window, monitor, calibration, model, pre, channels)
         command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
         from .fitcore import mca_checks
@@ -3154,12 +3188,11 @@ class Experiment:
         checks = ' '.join(m for m in (checks, said) if m)
         result = FluorescenceResult(spectra, rows, command, unknown, checks=checks, width=width,
                                     window=(float(window[0]), float(window[1])))
-        result.divide_by = None if divide_by is None else divisor.check(divide_by)          # #921
+        result.divide_by = None if dv is None else divisor.check(dv)          # #921
         result.rate_source = functools.partial(self._element_rates, list(scans), channels)   # #421, read when asked
         nums = list(pars[0].get('Channels') or []) if (elements and pars) else []
         if len(nums) > 1:
-            per = [self._normalised(scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon,
-                                    [e], **_dkw(divide_by))[0] for e in nums]
+            per = [self._normalised(scans, window, monitor, calibration, model, pre, [e])[0] for e in nums]
             if any(len(p) != len(spectra) for p in per):
                 raise ValueError('elements: not every element has a spectrum at every point (%s against the sum\'s %d)'
                                  % ([len(p) for p in per], len(spectra)))
@@ -3276,16 +3309,17 @@ class Experiment:
             return None, "the #@DCT factors do not match the spectra's points (an element absent at a point?)"
         return f.T, ('#@DCT, f %.5g to %.5g' % (f.min(), f.max())) if np.any(f != 1.0) else 'none in the files (f = 1)'
 
-    def _normalised(self, scans, window, monitor, calibration, model, absfac, monitor_gain, per_photon, channels,
-                    divide_by=None):
+    def _normalised(self, scans, window, monitor, calibration, model, pre, channels):
         """``fluorescence``'s spectra and rows, the elements in ``channels`` summed: (spectra, rows, scans of
-        unknown gain, Par, raw counts, the window's first and last channel energies). ``divide_by`` (#921): in place
-        of ``monitor`` when given (``fluorescence``)."""
+        unknown gain, Par, raw counts, the window's first and last channel energies). ``pre`` (#933, a
+        PreReduction): what every spectrum is divided by, in place of ``monitor`` where it is not Monc (#921), with
+        its gain, per photon and the absorbers."""
+        divide_by, monitor_gain, per_photon = pre.divide_by, pre.monitor_gain, pre.per_photon
         spectra, rows, unknown, pars, raws = [], [], [], [], []
         ini = fin = None
         listed = self.spectra(scans, channels)
         if divide_by is not None:
-            monitor = 'Monc' if divisor.is_default(divide_by) else None
+            monitor = None
         if divisor.check(divide_by) == 'Monp':            # one spectrum to a point: the scan's own Monp column
             counts = {}
             for scan, _num, _data, _par in listed:
@@ -3307,7 +3341,7 @@ class Experiment:
                 mon = (float(monp[scan][num - 1]) if d == 'Monp' else
                        float(par['Time'][1]) if d == 'time' else 1.0)
             p = self.scans[scan].parameters
-            a = fluo.absorber_factor(absfac if absfac is not None else self.absorber_model(scan), p.get('Absorber'))
+            a = fluo.absorber_factor(self._frame_absfac(scan, pre), p.get('Absorber'))
             g = 1.0
             if divisor.check(divide_by) == 'Monp' and monitor_gain:
                 g, known = divisor.gain(p, 'Monp', True)
