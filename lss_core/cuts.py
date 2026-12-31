@@ -292,6 +292,83 @@ def sum_frames(data, errors, normalisers):
     return total, np.sqrt(var)
 
 
+class CountSum:
+    """Frames summed in the counts form (#935, stage 3 of the pre-reduction refactor #929): Σ raw counts and Σ their
+    counting variance, pixel by pixel, and Σ n_i, n_i each frame's normalisation number (its divisor over the factors
+    it is multiplied by, ``frame_normaliser``), divided once: Σ N / Σ n with σ √Σσ² / Σ n (``result``). This is the
+    owner's Sum All (F91: "sum the signals, sum the monitor/normalizer, then do the normalization") without normalising
+    every pixel of every frame and weighting it back, which ``sum_frames`` does: the two agree to rounding (the owner's
+    1e-12 relative for this refactor, docs/OUTPUT_DECISIONS.md). The budget error model only; ``sum_frames`` stays for
+    the legacy model and the old GUI.
+
+    ``add`` takes one frame at a time, so that no frame need be kept; ``of`` sums lists, leaving out the pixels a mask
+    (``stack.find``) marks. ``n`` and ``n2`` (Σ n_i²) are numbers, or arrays pixel by pixel with a mask; ``weights``
+    the n_i."""
+
+    def __init__(self):
+        self.counts = self.variance = None
+        self.n = 0.0
+        self.n2 = 0.0
+        self.weights = []
+
+    def add(self, counts, errors, normaliser):
+        """Add one frame: its raw ``counts`` (any shape, every frame the same), their counting σ ``errors``, and its
+        normalisation number. Returns self."""
+        return self._add(counts, np.square(np.asarray(errors, dtype=float)), normaliser, owned=True)
+
+    def _add(self, counts, variance, normaliser, owned=False):
+        n = float(normaliser)
+        if self.counts is None:
+            self.counts = np.array(counts, dtype=float)
+            self.variance = variance if owned else np.array(variance, dtype=float)
+        else:
+            self.counts += counts
+            self.variance += variance
+        self.n += n
+        self.n2 += n * n
+        self.weights.append(n)
+        return self
+
+    @classmethod
+    def of(cls, counts, variances, normalisers, mask=None):
+        """The CountSum of the frames ``counts`` (their counting variances ``variances``, normalisation numbers
+        ``normalisers``). ``mask`` (frames × pixels, True where a frame's pixel is left out; ``stack.find``): each pixel
+        summed over the frames kept, Σ_kept N / Σ_kept n (as ``stack.masked_sum``); a pixel left out of every frame
+        gives NaN. Without a mask, or with nothing masked, exactly what ``add`` gives frame by frame."""
+        s = cls()
+        if mask is None or not np.any(mask):
+            for c, v, n in zip(counts, variances, normalisers):
+                s._add(c, v, n)
+            return s
+        keep = ~np.asarray(mask, bool)
+        w = [float(n) for n in normalisers]
+        s.counts = sum(np.where(keep[i], c, 0.0) for i, c in enumerate(counts))
+        s.variance = sum(np.where(keep[i], v, 0.0) for i, v in enumerate(variances))
+        s.n = sum(np.where(keep[i], w[i], 0.0) for i in range(len(w)))
+        s.n2 = sum(np.where(keep[i], w[i] * w[i], 0.0) for i in range(len(w)))
+        s.weights = w
+        return s
+
+    def check(self):
+        """ValueError unless every frame added has a positive, finite normalisation number (``sum_frames``'s rule)."""
+        w = np.asarray(self.weights, dtype=float)
+        if not len(w) or not np.all(np.isfinite(w)) or np.any(w <= 0):
+            raise ValueError('every summed frame needs a positive monitor')
+
+    def result(self, bg=None, bg_error=None, factor=1.0):
+        """(value, σ): Σ N / Σ n and √Σσ² / Σ n. With a background image ``bg`` (σ ``bg_error``, normalised, made once
+        for all the frames): value − ``factor`` × bg, and σ² + factor² σ_bg² Σn² / (Σn)², which is ``sum_frames`` of
+        the frames with the background taken from each first (normalise.subtract_background without its clip): the
+        background's counting part enters with each frame's weight, as there. At factor 0 the value and σ are the
+        plain sum's, bit for bit."""
+        value = self.counts / self.n
+        error = np.sqrt(self.variance) / self.n
+        if bg is not None:
+            value = value - factor * bg
+            error = np.sqrt(error ** 2 + factor ** 2 * (self.n2 / (self.n * self.n)) * np.square(bg_error))
+        return value, error
+
+
 def sum_weights(normalisers, legacy=False):
     """Each frame's share of the sum: w_i / Σw (sum_frames), or 1/N for the
     legacy mean. For the budget model's monitor terms."""

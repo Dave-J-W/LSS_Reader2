@@ -1,10 +1,13 @@
 """Cuts are scriptable (Stage 2, F31/F48): exporting a cut writes the
 equivalent ``exp.cut(...)`` to the Script pane, and running it writes the
-same files byte for byte. The window and the script share
-lss_core.cuts.frame_cut."""
+same files: byte for byte until #935, since then the same arrays to 1e-12
+relative and the same lines but for a last digit on a rounding boundary (the
+owner's tolerance for the pre-reduction refactor). The window and the script
+share lss_core.cuts.frame_cut."""
 import glob
 import os
 
+import numpy as np
 import pytest
 
 import sweep
@@ -32,15 +35,49 @@ def _export_and_replay(w, qapp, recorder, tmp_path, tag):
     head = [l for l in body[:cut_at] if l.startswith('from lss_core import absorbers')][-1:] if \
         'absorbers.' in body[cut_at] else []
     prog = '\n'.join(lines[:2] + head + tail).replace(repr(gui), repr(script))
-    _run_script(prog, tmp_path)
+    ns = _run_script(prog, tmp_path)
     produced = sorted(glob.glob(gui + '*'))
     assert produced, 'nothing exported'
+    # #935 (the owner, 2026-12-27: bit for bit relaxed to 1e-12 relative for the pre-reduction refactor): the script's
+    # exp.cut divides each frame's counts once (the budget model's counts form), the window normalises every pixel
+    # first, so the two agree to 1e-12, not to the bit. Their arrays are held to that; a file printed to five digits
+    # may then differ only in a number's last digit, where its value sits on a rounding boundary (2.20065 -> 2.2007 or
+    # 2.2006 on this synthetic set). Before #935 the files were compared byte for byte.
+    summed = w.ui.gixSumCheckBox.checkState() != 0
+    theirs = [w.cutData[-1]] if summed else [w.cutData[i] for i in w.selectedPilFramesNums]
+    mine = ns['cut'].cuts
+    assert len(mine) == len(theirs)
+    for a, b in zip(mine, theirs):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        np.testing.assert_array_equal(a[:, 0], b[:, 0])
+        np.testing.assert_allclose(a[:, 1:], b[:, 1:], rtol=1e-12, atol=0)
     for p in produced:
         q = p.replace('gui_', 'script_')
         assert os.path.exists(q), q
-        assert open(p, 'rb').read() == open(q, 'rb').read(), os.path.basename(p)
+        with open(p, 'rb') as fp, open(q, 'rb') as fq:
+            ours, script_lines = fp.read().split(b'\n'), fq.read().split(b'\n')
+        assert len(ours) == len(script_lines), os.path.basename(p)
+        for la, lb in zip(ours, script_lines):
+            if la != lb:
+                assert _last_digit_apart(la, lb), (os.path.basename(p), la, lb)
     assert recorder.exceptions == []
     return prog
+
+
+def _last_digit_apart(la, lb):
+    """Whether two lines of a cut file ('%.4f\\t%.4e\\t%.4e') hold the same x and values at most one unit apart in
+    their last printed digit (#935: a rounding boundary)."""
+    fa, fb = la.split(b'\t'), lb.split(b'\t')
+    if len(fa) != 3 or len(fb) != 3 or fa[0] != fb[0]:
+        return False
+    for sa, sb in zip(fa[1:], fb[1:]):
+        if sa == sb:
+            continue
+        va, vb = float(sa), float(sb)
+        unit = 10.0 ** (int(sa.split(b'e')[1]) - 4)
+        if abs(va - vb) > 1.0001 * unit:
+            return False
+    return True
 
 
 @pytest.mark.parametrize('direction', [0, 1, 2, 3])
