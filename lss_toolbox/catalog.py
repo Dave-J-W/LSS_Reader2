@@ -1214,6 +1214,15 @@ TOOLS = (
          'sx changes, sample-environment columns (research for the timeline tab, F83).',
          docs=('docs/gui/timeline/research.md',), data='any', subcommand='survey',
          defaults={'paths': NX}, spec_option='paths', inputs=(NX,), takes_folders=True),
+    # the pre-reduction chains as data (#938): the lists of lss_core/chains.py printed as docs/chains.md
+    Tool('chains', 'The pre-reduction chains: steps, settings, flow charts (#938)', 'monitor', 'text',
+         'lss_core/chains.py',
+         "Each kind of data's pre-reduction and each experiment's own steps, with their functions and settings, as "
+         'Markdown with Mermaid flow charts.',
+         committed=('docs/chains.md',),
+         docs=('docs/chains.md',
+               'docs/notes/2026-12-27-pre-reduction-walkthrough.md#4. Each experiment after the pre-reduction'),
+         repo_stdout='docs/chains.md', seconds=0.2),
 
     # ------------------------------------------------------------ synthetic data
     Tool('synthetic_dataset', 'Open a synthetic data set', 'synthetic', 'dataset',
