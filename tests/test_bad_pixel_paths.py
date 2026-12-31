@@ -66,6 +66,16 @@ def test_a_gisaxs_frame_and_map_take_the_pass(hot):
     assert np.nanmax(m0.data) > 100 * np.nanmax(m1.data)               # the hot pixel's bins are gone
 
 
+def test_gisaxs_raw_counts_take_the_pass(hot):
+    """Raw counts divide by nothing, and their frame takes the pass as every Pilatus view's does (#947 item 4; the
+    owner, 2026-12-31: "of course, that's why we are working in a per-data-type paradigm now"): the hot pixel is its
+    counts as read at the default, its neighbours' mean with a pass of 1."""
+    plain, zero, one = (hot.gisaxs_frame([1], points={1: [0]}, raw_counts=True, pre=p) for p in PASSES)
+    assert np.array_equal(plain.data, zero.data) and np.array_equal(plain.error, zero.error)
+    assert plain.data[ROW, COL] == pytest.approx(HOT, rel=1e-12)       # the counts themselves, divided by nothing
+    _kept_then_replaced(plain.data, one.data)
+
+
 def test_the_gid_raw_view_takes_the_pass(hot):
     """gid_view_image's own default keeps the absorbers in (absorbers_out=False), so its default is compared with
     the object saying the same."""
