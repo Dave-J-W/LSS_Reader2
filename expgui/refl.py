@@ -1738,18 +1738,22 @@ class RawPage(QWidget):
 
     def _frame_data(self, f):
         """(image, error) of frame ``f`` as floats, read from disk once per series and kept (``self._frames``).
-        Read again after the PILATUS3 reading preference changes ("as camserver stored", which is
-        ``images.FLAT_FIELD_EXACT``): the values, their errors and the pixels' tiers depend on it."""
+        Read again after the PILATUS3 reading changes (the Pilatus tab's flat field, or the old GUI's preference
+        "as camserver stored", ``images.FLAT_FIELD_EXACT``, which its default follows) or its bad-pixel pass (#933):
+        the values, their errors and the pixels' tiers depend on them, read as the reduction reads them."""
         from lss_core import images
-        key = (self.model.exp, tuple(self.model.scans), bool(images.FLAT_FIELD_EXACT))
+        p = _divide.pre(self.model.settings.get('divide'))
+        exact = bool(images.FLAT_FIELD_EXACT) if p.exact_flat_field is None else p.exact_flat_field
+        key = (self.model.exp, tuple(self.model.scans), exact, p.bad_pixel_iterations, p.bad_pixel_factor)
         if self._frames_for is None or self._frames_for[0] is not key[0] or self._frames_for[1:] != key[1:]:
             self._frames, self._frames_for = {}, key           # another series, SPEC file or reading: nothing kept
         if self.det is None:
             from TwoDDetector import TwoDDetector
             self.det = TwoDDetector('Pilatus')
+        self.det.exact_flat_field = p.exact_flat_field
         hit = self._frames.get(f.path)
         if hit is None:
-            if self.det.openFile(f.path) == -1:              # not read: nothing kept, said by draw_frame
+            if self.det.openFile(f.path, bad_pix=p.bad_pixel_iterations, bad_fac=p.bad_pixel_factor) == -1:
                 raise IOError('%s could not be opened' % os.path.basename(f.path))
             hit = (np.array(self.det.imageData, float), np.array(self.det.errorData, float),
                    getattr(self.det, 'pixelTiers', None))

@@ -26,8 +26,9 @@ me, in a methodical fashion." (``docs/notes/2026-12-27-should-pre-reduction-be-c
 - **Vortex spectra:** ``dead_time``, 'real/live' (each spectrum times its real over live time; the Xspress3 corrects
   its own).
 
-The first four fields are the Experiment layout's ``settings['divide']`` keys (``expgui.divide``), so its value makes
-an object as it is: ``PreReduction(**expgui.divide.value_of(value))``. Reductions keep their old keywords
+The Experiment layout's ``settings['divide']`` keys are these fields (``expgui.divide``: the norm badge, the absorbers
+badge and the Pilatus and SDD/Vortex tabs of "Monitors and detectors"), so its value makes an object as it is:
+``PreReduction(**expgui.divide.value_of(value))``. Reductions keep their old keywords
 (``absfac``, ``monitor_gain``, ``per_photon``, ``divide_by``, ``absorbers_out``, ...) as aliases: ``of`` makes the
 object from them where no ``pre`` is given, at each reduction's own defaults, so no recipe, script or test changes.
 """
