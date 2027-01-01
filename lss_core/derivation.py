@@ -55,6 +55,7 @@ EXPERIMENT_OF = {
     'Experiment.cut': 'Line cuts',
     'Experiment.fluorescence': 'Fluorescence (XFNTR)',
     'Experiment.exafs': 'EXAFS',
+    'Experiment.exafs, fitted': 'EXAFS',          # exafs.fitted's record (#960 item 5: its own steps, not the chain's)
     'Experiment.curve': 'Alignment',
     'Experiment.burn': 'Dynamics and burns',
     'Experiment.burn_fluorescence': 'Dynamics and burns',
@@ -88,7 +89,8 @@ class Context:
     call that made it (a dict of 'method', 'args' and 'kwargs' as ``Provenance.recipe`` keeps it; None where no recipe
     is recorded, as in a script's own result); ``background_factor``, the factor of the record's background part
     (None: nothing subtracted) and ``background_rows`` its rows; ``error_terms``, the error model's terms where the
-    record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used."""
+    record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used; ``monitor_rule``, the
+    monitor rule as the reduction took it (``Provenance.monitor_rule``, a dict; None where not recorded)."""
     pre: object
     kind: str
     rows: tuple = ()
@@ -102,6 +104,7 @@ class Context:
     background_rows: tuple = ()
     error_terms: object = field(default=None, compare=False, hash=False)
     left_out: tuple = ()
+    monitor_rule: object = field(default=None, compare=False, hash=False)
 
 
 MATH = {}
@@ -424,19 +427,23 @@ def _c_absorbers(ctx):
 # step's mathematics reads the recipe's call where the record keeps it (``Provenance.recipe``: File › Export… and the
 # saves record it, a script's own result does not) and the factor of the record's background part; where a value is
 # not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
-# (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
+# (docs/notes/2027-01-01-experiment-formulas.md and 2027-01-01-fluorescence-exafs-formulas.md list where the code's
+# words say otherwise).
 
-DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity')     # with formulas; the others' to come
+# with formulas; the others' to come
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'EXAFS')
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
          'Experiment.gisaxs_frame': ('gisaxs', 'gisaxs_cut'), 'Experiment.gisaxs_track': ('gisaxs_track',),
-         'Experiment.reflectivity': ('reflectivity',)}
+         'Experiment.reflectivity': ('reflectivity',), 'Experiment.exafs': ('exafs',),
+         'Experiment.exafs, fitted': ('exafs',), 'Experiment.fluorescence': ('fluorescence',)}
 # each method's positional arguments by name, and the defaults of the keywords the formulas read: the signatures of
 # lss_core.experiment.Experiment's methods (tests/test_derivation.py checks them against the code)
 POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diffuse_track': ('scans', 'band'),
               'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
-              'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',)}
+              'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',),
+              'exafs': ('scans', 'window', 'fitted', 'line_kev'), 'fluorescence': ('scans', 'window', 'monitor')}
 DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
                         background_factor=1.0, ignore_negative=False),
             'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
@@ -447,6 +454,11 @@ DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject
 DEFAULTS['reflectivity'] = dict(slit=(21, 11), bg_offset=0.5, direction='H', qc=0.0217, qoff=0.0, norm_factor=None,
                                 rrf=True, drops=None, factors=None, method='joint', foil_prior=True, between_scans=None,
                                 output=None, step_error=None, rf_smear=None, low_qz_slit=False)
+# EXAFS: Experiment.exafs' own, and the keywords it hands to lss_core.exafs.exafs (exafs.fitted takes the same)
+DEFAULTS['exafs'] = dict(window=None, fitted=False, line_kev=None, monitor='Monc', monitor_gain=True,
+                         absorbers='point', absfac=None, errors=None, min_monitor_cps=2000.0, witness_sigma=None,
+                         monc_level=None, drift_cut=None, monitor_doubt=None, divide_by=None, per_photon=False)
+DEFAULTS['fluorescence'] = dict(window=(1, 1000), monitor='Monc', errors=None, elements=False, monitor_doubt=None)
 DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
 DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
@@ -529,7 +541,11 @@ SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
          ('Reflectivity', 'ROI boxes'): ('slit', 'bg_offset', 'direction', 'low_qz_slit'),
          ('Reflectivity', 'Patch'): ('method', 'output', 'step_error', 'foil_prior', 'between_scans', 'factors',
                                      'drops'),
-         ('Reflectivity', 'R and R/R_F'): ('qc', 'qoff', 'norm_factor', 'rrf', 'rf_smear')}
+         ('Reflectivity', 'R and R/R_F'): ('qc', 'qoff', 'norm_factor', 'rrf', 'rf_smear'),
+         ('EXAFS', 'Beam off or slow'): ('min_monitor_cps', 'monitor'),
+         ('EXAFS', 'Absorbers at the point'): ('absorbers',),
+         ('EXAFS', 'μ at the point'): ('window', 'fitted', 'line_kev', 'errors'),
+         ('EXAFS', 'Monitor rule'): ('monc_level', 'drift_cut', 'witness_sigma')}
 BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
                     ('GIXOS and the diffuse track', 'Background and neighbours'),
                     ('GIXOS and the diffuse track', 'Diffuse track'), ('GISAXS', 'Frames summed'),
@@ -548,11 +564,34 @@ def _own_values(experiment, step, ctx):
     if (experiment, step) == ('Reflectivity', 'Absorbers out') and ctx.rows:
         by_scan = {r.scan: r.absorber_factor for r in ctx.rows}
         out.append(('A(n)', ', '.join('scan %s: %.6g' % (k, v) for k, v in sorted(by_scan.items()))))
+    out += _vortex_values(experiment, step, ctx)
     for name in SHOWN.get((experiment, step), ()):
         known, v = _arg(ctx, name)
         if known:
             out.append((name, _said(v)))
     return tuple(out)
+
+
+def _vortex_values(experiment, step, ctx):
+    """[(name, text), ...]: the values Fluorescence's and EXAFS's steps used, from the rows (each point's factors,
+    #938) and the monitor rule's record (the points it left out, where it says them)."""
+    rows, out = ctx.rows, []
+    if (experiment, step) == ('EXAFS', 'Absorbers at the point') and rows:
+        out += [(k, v) for k, v in (('n_s', _span([r.absorber for r in rows], '%d')),
+                                    ('A_p', _span([r.absorber_factor for r in rows]))) if v]
+    elif (experiment, step) == ('EXAFS', 'μ at the point') and rows:
+        g = [r.gain * (r.photons if r.photons is not None else 1.0) for r in rows]
+        out += [(k, v) for k, v in (('D_p', _span([r.divisor for r in rows])), ('g', _span(g)),
+                                    ('ρ_p', _span([r.real_live for r in rows]))) if v]
+    elif (experiment, step) == ('EXAFS', 'Scans merged') and rows:
+        out.append(('scans', ', '.join(str(k) for k in sorted({r.scan for r in rows}))))
+    elif step == 'Monitor rule' and isinstance(ctx.monitor_rule, dict):
+        gone = ctx.monitor_rule.get('left_out')
+        if isinstance(gone, list):
+            said = ['scan %s point %s (%s)' % (x.get('scan'), x.get('point'), x.get('why')) for x in gone
+                    if isinstance(x, dict)]
+            out.append(('left out', ', '.join(said[:12]) + (', ...' if len(said) > 12 else '') if said else 'none'))
+    return out
 
 
 def _legacy(ctx):
@@ -1276,6 +1315,335 @@ def _rf_finish(ctx):
                 why=why, refs=(ALS_NIELSEN,) if made else ())
 
 
+# ---- the monitor rule (lss_core.monitordoubt, #601), as Fluorescence and EXAFS take it
+ROUSSEEUW = ('P. J. Rousseeuw and A. M. Leroy, Robust Regression and Outlier Detection, Wiley, 1987 (the Theil-Sen '
+             'line, the median of the pairwise slopes; the scale 1.4826 x the median absolute deviation)')
+_DEV = (r'd_k(v) = \ln v_k - \big(\hat a_k + \hat b_k\,x_k\big),\quad \hat b_k = \operatorname*{med}_{i<j\,\in\,N_k}'
+        r'\frac{\ln v_j - \ln v_i}{x_j - x_i},\quad \hat a_k = \operatorname*{med}_{j\,\in\,N_k}\big(\ln v_j - '
+        r'\hat b_k\,x_j\big)')
+_VERDICT = (r'V_k = +1\ \text{if}\ |d_k(w) + d_k(q)| < \tfrac{1}{2}|d_k(q)| \wedge |d_k(w)| \ge 2\sigma_w;\quad '
+            r'V_k = -1\ \text{if}\ |d_k(w)| < \tfrac{1}{2}|d_k(q)| \wedge |d_k(w) + d_k(q)| \ge 2\sigma_w;\quad '
+            r'V_k = 0\ \text{else}')
+
+
+def _rule_of(ctx, exafs):
+    """(how it is known: 'record', 'recipe' or '', applied (None: not known), the ``monitordoubt.Settings``, the level,
+    the drift cut, the step's cut, why) of the monitor rule a Fluorescence (``exafs`` False) or EXAFS result was made
+    with: the rule's record (``Provenance.monitor_rule``, File > Export...'s), else the recipe's call (Fluorescence:
+    its ``monitor_doubt``, None: not applied; EXAFS: its ``monitor_doubt``, ``monc_level``, ``drift_cut`` and
+    ``witness_sigma``), else the defaults (EXAFS always takes the rule; Fluorescence only where given)."""
+    from . import monitordoubt as md
+    rec = ctx.monitor_rule
+    if isinstance(rec, dict) and rec.get('taken') is not None:
+        st = rec.get('settings') if isinstance(rec.get('settings'), dict) else {}
+        s = md.Settings.from_prefs(st)
+        if not rec.get('taken') or not rec.get('applied', True):
+            return 'record', False, s, s.level, None, None, str(rec.get('why') or 'made without the rule')
+        cut = st.get('drift_cut')
+        return 'record', True, s, s.level, cut if isinstance(cut, (int, float)) else None, None, ''
+    if isinstance(ctx.call, dict):
+        _, given = _arg(ctx, 'monitor_doubt')
+        if not exafs and given is None:
+            return 'recipe', False, md.SETTINGS, 0, None, None, "the recipe's monitor_doubt is None: no rule"
+        s = md.as_settings(given if isinstance(given, (dict, md.Settings)) else None)
+        level, cut, sigma = s.level, None, None
+        if exafs:
+            lv, cut, sigma = (_arg(ctx, k)[1] for k in ('monc_level', 'drift_cut', 'witness_sigma'))
+            level = s.level if lv is None else int(lv)
+        return 'recipe', True, s, level, cut, sigma, ''
+    return '', (True if exafs else None), md.SETTINGS, md.SETTINGS.level, None, None, ''
+
+
+def _rule_tests(s, level, cut, sigma, exafs):
+    """The LaTeX of the tests that leave a point out at ``level`` (``monitordoubt.Doubt.out``), those of ``s.tests``
+    only, with ``s``'s thresholds: [clause, ...]."""
+    from . import monitordoubt as md
+    t, out = set(s.tests), []
+    sig = s.witness_sigma if sigma is None else float(sigma)
+    drop = _num(s.monc_drop)
+    ratio = r'|d_k(q)| \ge \max\big(%s,\ %s\,\sigma_q\big)' % (_num(s.ratio_step), _num(s.ratio_sigma))
+    if level >= 1:
+        if 'off' in t and not exafs:
+            out.append(r'r_k < %s\ \mathrm{s}^{-1}' % _num(md.MIN_MONITOR_CPS))
+        if 'empty' in t and exafs:
+            out.append(r'\text{empty}_k')
+        if 'step' in t and sig:
+            out.append(r'd_k(r) \le -%s \wedge |d_k(w)| > %s\,\sigma_w' % (drop, _num(sig)))
+        if 'ratio' in t:
+            out.append(ratio + {1: r' \wedge V_k = +1', 2: r' \wedge V_k \ge 0'}.get(level, ''))
+    if level >= 2:
+        if 'beam' in t:
+            out.append(r'|d^{*}_k(m)| \ge %s\ \text{alone}' % _num(s.beam if level == 2 else s.beam_strict))
+        if 'glitch' in t:
+            out.append(r'x_k \in G')
+        if 'spike' in t:
+            out.append(r'|d_k(w)| \ge \max\big(%s,\ %s\,\sigma_w\big)\ \text{alone},\ d_k(r) > -%s,\ |d_k(q)| < %s,\ '
+                       r'k \notin R' % (_num(s.spike), _num(s.witness_sigma), drop, _num(s.ratio_step)))
+    if level >= 3 and 'drop' in t:
+        out.append(r'd_k(r) \le -%s' % drop)
+    dcut = cut if cut is not None else (s.drift if level == 2 else s.drift_strict if level >= 3 else None)
+    if dcut and 'drift' in t:
+        out.append(r'|D_k(w)| > %s' % _num(dcut))
+    if level >= 2 and 'ratio drift' in t:
+        rd = _num(s.ratio_drift if level == 2 else s.ratio_drift_strict)
+        out.append(r'|D_k(q)| > %s' % rd + (r' \wedge V^{D}_k \ge 0 \wedge k \notin R' if level == 2 else ''))
+    return out
+
+
+def _rule_math(ctx, exafs):
+    """The monitor rule's mathematics (``monitordoubt``: ``judge`` and ``Doubt.out``) as Fluorescence
+    (``Experiment._fluorescence_doubt``: ``monitordoubt.scan_doubt``, ``series_doubt``) or EXAFS (``exafs.exafs``'
+    judge, ``ExafsResult.recut``) applies it."""
+    from . import monitordoubt as md
+    how, applied, s, level, cut, sigma, why = _rule_of(ctx, exafs)
+    if applied is False:
+        return Math(r'\text{every point kept}', '', (), applied=False, why=why)
+    tests = _rule_tests(s, level, cut, sigma, exafs)
+    if not tests:
+        return Math(r'\text{every point kept}', '', (), applied=False,
+                    why='level %d (%s): the rule leaves nothing out' % (level, md.LEVELS.get(level, '?')))
+    if exafs:
+        quant = (r'r_k = \frac{M_k}{t^{\mathrm{real}}_k},\quad m_k = \frac{\mathrm{Monp}_k}{t_k},\quad q_k = \frac{'
+                 r'\mathrm{Monc}_k}{\mathrm{Monp}_k},\quad w_k = \frac{\rho_k\,A_k\,g_s}{M_k}\sum_{|E_c - E_k| \le '
+                 r'0.15\,\mathrm{keV}} S_{k,c}')
+        wsym = (r'w_k', "the elastic witness: point k's raw counts within its beam energy E_k +- 0.15 keV (nan where "
+                        "the spectrum does not hold that window), times its real/live and absorber factor, over its "
+                        "monitor on the reference gain's scale (M_k / g_s, whatever is divided by)")
+        scat = r'\sigma_w = \max\big(1.4826\,\mathrm{MAD}_k\,d_k(w),\ %s\big),\quad ' % _num(s.witness_floor)
+    else:
+        quant = (r'r_k = \frac{\mathrm{Monc}_k}{t_k},\quad m_k = \frac{\mathrm{Monp}_k}{t_k},\quad q_k = \frac{'
+                 r'\mathrm{Monc}_k}{\mathrm{Monp}_k},\quad w_k = \sum_{|E_c - E_k| \le 0.15\,\mathrm{keV}} I_{k,c}')
+        wsym = (r'w_k', "the elastic witness: point k's normalised spectrum (Monc-normalised where another divisor is "
+                        "used) summed over its beam energy E_k +- 0.15 keV (the block's #Energy, else the scan's "
+                        "#W); nan where the spectrum does not hold that window")
+        scat = r'\sigma_w = \max\big(1.4826\,\mathrm{MAD}_{k \notin R}\,d_k(w),\ %s\big),\quad ' % _num(s.witness_floor)
+    scat += r'\sigma_q = \max\big(1.4826\,\mathrm{MAD}_k\,d_k(q),\ %s\big),\qquad \mathrm{MAD}\,d = ' \
+            r'\operatorname*{med}_k\big|d_k - \operatorname*{med} d\big|' % _num(s.ratio_floor)
+    drift = (r'D_k(v) = \ln v_k - \big(\hat a + \hat b\,x_k\big)\ \ \text{the Theil-Sen line through every usable '
+             r'point of the drift segment of } k\ \text{(at least %d)}' % s.drift_min_points)
+    lines = [r'k\ \text{left out if any of:}\ \ ' + r'\ \vee\ '.join(r'\big[%s\big]' % c for c in tests[:3])]
+    for i in range(3, len(tests), 2):
+        lines.append(r'\qquad \vee\ ' + r'\ \vee\ '.join(r'\big[%s\big]' % c for c in tests[i:i + 2]))
+    uses_v = any('V_k' in c for c in tests)
+    uses_d = any('D_k' in c for c in tests)
+    value = _rows(_DEV, quant, scat, drift if uses_d else '', *lines, _VERDICT if uses_v else '')
+    syms = [(r'x_k', "the axis the lines are drawn along: %s" % (
+                "the point's beam energy (keV)" if exafs else
+                "the scan's own (an hklscan's moving index, an escan's energy, an ascan's first motor, a loopscan's "
+                "Epoch, else the point number); single-spectrum scans as one series along their Epoch")),
+            (r'N_k', 'the %d points each side of k (k left out), in its segment, with ln v finite; at least 3, the '
+                     'nearest within 3 spacings, else k is not judged' % s.neighbours),
+            (r'r_k, m_k, q_k', "the monitor's rate (counts per second), Monp's rate and Monc/Monp, from the scan's "
+                               "SPEC columns (Monp's tests only where the scan has a Monp column)"
+             if not exafs else "the block's monitor over its real time; Monp's rate and Monc/Monp from the scan's "
+                               "SPEC columns, where it has Monp (else no Monc/Monp test)"),
+            wsym, (r'd^{*}_k(m)', "Monp's deviation, a line of 4 neighbours or fewer kept clear of the larger "
+                                  "excursions (2 % or more) in it (#831); alone: the judged points beside it stand "
+                                  "less than half as far"),
+            (r'R', "where the witness changes for real: %s" % (
+                "the edge region, -20 to +50 eV about the K or L3 edge nearest the scan's first energy"
+                if exafs else "runs of two or more points 30 % or more off their neighbours' line, and one point "
+                              "each side")),
+            (r'G', 'the glitches of the set: a beam event (Monp off by %g %% or more) at one %s in %d scans or more '
+                   'and half of those covering it' % (100 * s.beam_strict,
+                                                      'energy (within 2 eV)' if exafs else 'position',
+                                                      s.glitch_scans))]
+    if exafs:
+        syms.append((r'\text{empty}_k', 'the detector recorded nothing (no count in the spectrum, or none in the '
+                                        "elastic's window) while the monitor counted %g counts/s or more"
+                     % md.MIN_MONITOR_CPS))
+        where = ("each scan alone, along its beam energy; the witness's drift on each side of the edge, the edge "
+                 "region judged by the step only; the Monc/Monp lines over the whole scan")
+    else:
+        where = ("each scan of 3 points or more alone (an alignment scan of a beam-path motor not judged); the scans "
+                 "of 1 or 2 points as one series, cut where the slits, the Monc gain or the absorbers change, the "
+                 "witness's drift judged within each stretch; a scan's witness drift is not judged")
+    src = {'record': "the rule's record", 'recipe': "the recipe's monitor_doubt" + (
+        ', monc_level, drift_cut and witness_sigma' if exafs else ''),
+           '': 'the defaults (%s)' % NOT_RECORDED}[how]
+    words = 'level %d (%s), the settings from %s: %s; the reason is the first test of %s that holds' % (
+        level, md.LEVELS.get(level, '?'), src, where, ', '.join(md.TESTS))
+    if cut is not None:
+        words += '; the drift cut %g %% (the bar) in place of the level\'s' % (100 * float(cut))
+    if applied is None:
+        words = 'whether the rule was applied is %s (only with monitor_doubt given); where it was: %s' % (
+            NOT_RECORDED, words)
+    return Math(value, '', tuple(syms), why=words, refs=(ROUSSEEUW,))
+
+
+# ---- EXAFS (Experiment.exafs: lss_core.exafs.exafs, and exafs.fitted)
+EX = 'EXAFS'
+
+
+def _ex_fitted(ctx):
+    """(recorded, fitted) of an EXAFS result: whether each point's line was fitted (exafs.fitted) or summed."""
+    if ctx.reduction == 'Experiment.exafs, fitted':
+        return True, True
+    known, fitted = _arg(ctx, 'fitted')
+    return known, bool(fitted)
+
+
+def _ex_monitor(ctx):
+    """The monitor the file's blocks are read by (the recipe's ``monitor``; Monc where not recorded)."""
+    known, mon = _arg(ctx, 'monitor')
+    return str(mon) if known and mon else 'Monc'
+
+
+def _vortex_model(ctx):
+    """The error model of a Vortex result: the record's name, else the recipe's ``errors`` ('legacy', or the budget
+    model), '' where neither says."""
+    if ctx.model:
+        return ctx.model
+    known, e = _arg(ctx, 'errors')
+    if not known:
+        return ''
+    return 'legacy' if e == 'legacy' or (isinstance(e, dict) and e.get('mode') == 'legacy') else 'budget'
+
+
+@_math(EX, 'Beam off or slow')
+def _ex_slow(ctx):
+    known, cps = _arg(ctx, 'min_monitor_cps')
+    cps = float(cps) if known and cps is not None else 2000.0
+    if not ctx.pre.slow_points_out:
+        cps = 0.0
+    mon = _ex_monitor(ctx)
+    syms = ((r'M_p', "point p's %s count, the MCA block's (the beam checks read it whatever is divided by)" % mon),
+            (r't^{\mathrm{real}}_p', "the block's real time (#@CTIME); where it is not known the point is never slow"))
+    if not cps:
+        return Math(r'p\ \text{left out if}\ M_p \le 0', '', syms,
+                    why='a monitor at 0 (or not a number) leaves the point out; slow points kept (%s)' % (
+                        'the SDD/Vortex tab' if not ctx.pre.slow_points_out else 'min_monitor_cps = 0'))
+    return Math(r'p\ \text{left out if}\ M_p \le 0\ \ \text{or}\ \ \frac{M_p}{t^{\mathrm{real}}_p} < c_{\min},\qquad '
+                r'c_{\min} = %s\ \mathrm{s}^{-1}' % _num(cps), '', syms,
+                why='before anything is summed; the notes count them per scan (%s)' % (
+                    'min_monitor_cps as recorded' if known else 'the default, the owner\'s 2000 counts/s'))
+
+
+@_math(EX, 'Absorbers at the point')
+def _ex_absorbers(ctx):
+    pre = ctx.pre
+    _, mode = _arg(ctx, 'absorbers')
+    if not pre.absorbers:
+        return Math(r'A_p = 1', '', (), applied=False, why='the absorbers kept in (the absorbers badge)')
+    n = (r'n_s', "the scan's absorber setting (#A); 0 or none: A = 1")
+    if pre.absfac is not None:
+        return Math(r'A_p = a^{\,n_s}', '', ((r'a', 'the factor per absorber unit given (absfac = %r; the foils given: '
+                                                    'their transmission at n)' % (pre.absfac,)), n),
+                    why='a factor given: the same at every point of the scan')
+    foils = ('the calibrated foils where they are known at the energy, else 50 µm Al per unit'
+             if pre.calibrated_foils else '50 µm Al per unit')
+    if mode == 'scan':
+        return Math(r'A_p = \frac{1}{T(n_s, E_s)}', '', (n, (r'T(n, E)', "the absorbers' transmission: %s" % foils),
+                                                        (r'E_s', "the scan's #W energy")),
+                    why="absorbers='scan': one factor for the scan, as Fluorescence takes it (it tilts mu by the "
+                        "foils' change across the scan)")
+    return Math(r'A_p = \frac{1}{T(n_s, E_p)}', '', (n, (r'T(n, E)', "the absorbers' transmission: %s" % foils),
+                                                    (r'E_p', "the point's own beam energy (its block's #Energy)")),
+                why="absorbers='point' (the default): at each point's energy, where the foils' transmission changes "
+                    "along the scan; a factor not known at that energy stops the reduction (give absfac)")
+
+
+@_math(EX, 'μ at the point')
+def _ex_mu(ctx):
+    by, pre = ctx.pre.by, ctx.pre
+    mon = _ex_monitor(ctx)
+    gain = bool(pre.gain) and mon == 'Monc'
+    i0 = {'Monc': r'I_{0,p} = \frac{M_p}{g_s}' if gain else r'I_{0,p} = M_p',
+          'photons': r'I_{0,p} = \frac{M_p}{\phi_p}',
+          'Monp': r'I_{0,p} = \frac{\mathrm{Monp}_p}{g^{\mathrm{Monp}}_s}' if pre.gain_monp else r'I_{0,p} = '
+                                                                                               r'\mathrm{Monp}_p',
+          'time': r'I_{0,p} = t^{\mathrm{real}}_p', 'none': r'I_{0,p} = 1'}[by]
+    model = _vortex_model(ctx)
+    u = {'Monc': r'u_M', 'photons': r'u_M', 'Monp': r'u_M'}.get(by, '0')
+    if model == 'legacy' and by in ('Monc', 'photons', 'Monp'):
+        u = r'\frac{1}{\sqrt{D_p}}'
+    one = pre.empty_window_one_count
+    count = r'\max(N_p, 1)' if one else r'N_p'
+    syms = [(r'N_p', "the raw counts of point p's spectrum (the elements summed) in the window [E_1, E_2] (keV, "
+                     "clipped to the spectrum)"),
+            (r'\rho_p', "point p's real over live time (#@CTIME); applied always here, the dead-time setting not "
+                        "consulted"),
+            (r'A_p', 'the absorber factor of the step before'),
+            (r'M_p', "the block's %s count" % mon)]
+    if by == 'Monc' and gain:
+        syms.append((r'g_s', "Monc's gain factor S_ref/S of the scan (#M; 1 where not known, and the notes say so)"))
+    if by == 'photons':
+        syms.append((r'\phi_p', "Monc's counts per incident photon at the point's own energy (lss_core.flux."
+                                "photon_factor, its gain in)%s; 1 where not known" % (
+                                    ', the dark rate subtracted at the point\'s M_p / t_real'
+                                    if pre.photons_dark else '')))
+    if by == 'Monp':
+        syms.append((r'\mathrm{Monp}_p', "the scan's Monp column at point p (one spectrum to a point)"))
+    syms.append((r'D_p', 'what is divided by: M_p, Monp_p, the real time or 1 (the budget model\'s u_M = %s of it; '
+                         'none for the real time and nothing)' % ('0.04 %' if model != 'legacy' else 'n/a')))
+    known, fitted = _ex_fitted(ctx)
+    if fitted:
+        ratio = r'\frac{\hat a_p\,A_p\,\phi_p}{A_s\,g_s}' if by == 'photons' else r'\frac{\hat a_p\,A_p}{A_s}'
+        value = _rows(r'\mu_p = ' + ratio + r',\qquad I_{F,p} = \mu_p\,I_{0,p},\qquad ' + i0,
+                      r'\hat a_p\ \text{the area Fit lines gives point p: the scan fitted as one series, its spectra '
+                      r'normalised as Fluorescence normalises them}')
+        error = _rows(r'\sigma_{\mu,p} = ' + ratio.replace(r'\hat a_p', r'\hat\sigma_{a,p}') +
+                      r'\ \ \text{(the error of the fit, times the same factors)}',
+                      r'\text{no count in the window: }\ \mu_p = 0,\quad \sigma_{\mu,p} = \frac{\rho_p\,A_p}{I_{0,p}}')
+        syms.append((r'A_s', "the scan's absorber factor at its #W energy (Fluorescence's), which the fit's spectra "
+                             "carry"))
+        return Math(value, error, tuple(syms),
+                    why='each point\'s line fitted (exafs.fitted, Fit lines\' defaults and its keywords): see '
+                        'Fluorescence\'s Fit lines; the doubtful points are fitted with the rest and left out after')
+    value = _rows(r'I_{F,p} = N_p\,\rho_p\,A_p,\qquad ' + i0 + r',\qquad \mu_p = \frac{I_{F,p}}{I_{0,p}}')
+    error = r'\sigma_{\mu,p} = \frac{\sqrt{%s\,(\rho_p A_p)^2 + \big(I_{F,p}\,%s\big)^2}}{I_{0,p}}' % (count, u)
+    words = ('the window sum of the raw counts (fitcore.fluorescence.window_sum on the spectrum\'s energy axis); '
+             'the counting error from %s; %s' % (
+                 'at least one count (an empty window\'s error one count, the SDD/Vortex tab)' if one else
+                 'the counts themselves (an empty window\'s error zero, the SDD/Vortex tab)',
+                 {'legacy': "the legacy error model: the divisor Poisson, u = 1/sqrt(D)",
+                  'budget': "the budget error model: the monitor's own term u_M"}.get(
+                     model, 'the error model is %s (the budget model\'s u_M shown; the legacy model\'s u is '
+                            '1/sqrt(D))' % NOT_RECORDED)))
+    if not known:
+        words += '; whether each point was fitted instead is %s' % NOT_RECORDED
+    return Math(value, error, tuple(syms), why=words)
+
+
+@_math(EX, 'Monitor rule')
+def _ex_rule(ctx):
+    return _rule_math(ctx, exafs=True)
+
+
+@_math(EX, 'Scans merged')
+def _ex_merge(ctx):
+    scans = sorted({r.scan for r in ctx.rows})
+    value = _rows(r'G = \{p : E_p - E_{g} \le \delta\},\ \ E_g\ \text{the lowest energy in no group yet (the rows in '
+                  r'energy order)},\quad \delta = 0.1\ \mathrm{eV}',
+                  r'I_{0,G} = \sum_{p\in G} I_{0,p},\quad I_{F,G} = \sum_{p\in G} I_{F,p},\quad \mu_G = '
+                  r'\frac{I_{F,G}}{I_{0,G}},\quad E_G = \frac{\sum_{p\in G} I_{0,p}\,E_p}{I_{0,G}}')
+    error = r'\sigma_{\mu,G} = \frac{\sqrt{\sum_{p\in G}\big(I_{0,p}\,\sigma_{\mu,p}\big)^2}}{I_{0,G}}'
+    syms = ((r'G', "a group: every row within delta of the group's first (lowest) energy, of any scan; a scan's own "
+                   "points within delta (a fixed-energy scan) merge too, and the notes say so"),)
+    if len(scans) == 1:
+        return Math(value, error, syms, applied=False,
+                    why='one scan: written as it is (File > Export... merges only several scans)')
+    why = ("ExafsResult.merge: the counts and monitors added (F81's rule), each row's mu error carried with the "
+           "monitors taken as exact in the sum (their own term is in each row's error)")
+    if scans:
+        why = '%d scans merged (File > Export... merges several; ExafsResult.save refuses them unmerged): ' % len(
+            scans) + why
+    return Math(value, error, syms, why=why)
+
+
+@_math(EX, 'Athena/Larch file')
+def _ex_file(ctx):
+    return Math(_rows(r'\big(E,\ I_0,\ I_F,\ \mu,\ \sigma_\mu\big)_p\ \text{written as}\ \big(\lfloor E_p\rceil_{'
+                      r'10^{-3}\,\mathrm{eV}},\ \lfloor I_{0,p}\rceil_6,\ \lfloor I_{F,p}\rceil_6,\ \lfloor \mu_p'
+                      r'\rceil_6,\ \lfloor\sigma_{\mu,p}\rceil_4\big)'),
+                r'\text{(rounded as printed: } \sigma_\mu \text{ to 4 significant digits)}',
+                ((r'\lfloor x\rceil_n', 'x rounded to n significant digits (%.6g, %.4g); the energy to 1 meV (%.3f, '
+                                        'in eV)'),),
+                why="'#' header lines (the command, the window, what I0 and IF are, the notes), then the last '#' line "
+                    "naming the columns energy_eV I0 IF mu mu_err, as larch.io.read_ascii reads them (ExafsResult."
+                    "save)")
+
+
 # ---------------------------------------------------------------- the records
 @dataclass(frozen=True)
 class Operation:
@@ -1606,17 +1974,19 @@ def derive(prov, experiment=None, own=True):
 def own_context(prov):
     """The ``Context`` of an experiment's own steps for the record ``prov``: the settings, rows, reading and error
     model of its frames (its first part that is not a background, or itself), the factor and rows of its background
-    part, and the recipe's call that made it (``call_of``), the error model's terms and the rows left out."""
+    part, and the recipe's call that made it (``call_of``), the error model's terms, the rows left out and the monitor
+    rule as the reduction took it (the record's, else its frames')."""
     parts = prov.parts or (prov,)
     back = next((p for p in parts if p.reduction == prereduce.BACKGROUND), None)
     main = next((p for p in parts if p.reduction != prereduce.BACKGROUND), prov)
     em = prov.error_model if isinstance(prov.error_model, dict) else main.error_model
+    rule = prov.monitor_rule if isinstance(prov.monitor_rule, dict) else main.monitor_rule
     return Context(main.pre, main.kind, tuple(main.rows), getattr(main, 'flat_field_reading', '') or '',
                    getattr(main, 'errors', '') or '', main.divided_by, main.gain_applied, prov.reduction,
                    call_of(prov), None if back is None else back.background_factor,
                    () if back is None else tuple(back.rows),
                    (em or {}).get('terms') if isinstance(em, dict) else None,
-                   tuple(x for p in parts for x in p.left_out))
+                   tuple(x for p in parts for x in p.left_out), rule if isinstance(rule, dict) else None)
 
 
 def _written(fn, ctx):
