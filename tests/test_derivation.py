@@ -31,9 +31,27 @@ def _op(d, step):
 
 
 # ---------------------------------------------------------------- every step says its mathematics
-def test_every_step_of_every_chain_has_its_mathematics_and_nothing_else_does():
+def test_every_step_of_every_chain_and_of_the_experiments_done_has_its_mathematics_and_nothing_else_does():
+    """#960 item 5: the experiments' own steps get theirs one experiment at a time (``DONE``); the others' are to
+    come (until 2027-01-01 only the chains' steps had any)."""
     want = {(k, s.name) for k, steps in chains.CHAINS.items() for s in steps}
+    want |= {(e, s.name) for e in D.DONE for s in chains.EXPERIMENTS[e].steps}
     assert set(D.MATH) == want
+    assert set(D.DONE) <= set(chains.EXPERIMENTS)
+
+
+def test_the_recipe_s_defaults_are_the_methods():
+    """The positional arguments and keyword defaults the formulas read when a recorded call leaves them out are
+    Experiment's own (a default changed in the code must be changed here too)."""
+    import inspect
+    from lss_core.experiment import Experiment
+    for method, names in D.POSITIONAL.items():
+        sig = inspect.signature(getattr(Experiment, method)).parameters
+        assert tuple(list(sig)[1:len(names) + 1]) == names, method
+        own = getattr(Experiment, {'gisaxs_cut': 'gisaxs', 'gisaxs_track': 'gisaxs'}.get(method, method))
+        params = dict(inspect.signature(own).parameters, **sig)
+        for key, value in D.DEFAULTS.get(method, {}).items():
+            assert params[key].default == value, (method, key)
 
 
 def test_every_reduction_named_goes_to_an_experiment_of_the_chains():
@@ -129,13 +147,17 @@ def test_a_record_of_parts_gives_a_derivation_of_parts():
 
 def test_a_background_part_goes_through_the_whole_chain_and_no_further():
     """#961 row 4: B is made by the whole chain (Experiment._background_image) whatever the experiment, so a GID map's
-    background part has every Pilatus step and none of GID's own; the frames' part leaves at GID's Gain as before."""
-    frames, back = D.derive(prereduce.with_background(
+    background part has every Pilatus step and none of GID's own; the frames' part leaves at GID's Gain as before.
+    GID's own steps act on both parts' results: since #960 item 5 they are written once, after the parts (before,
+    the frames' part and the whole each had them)."""
+    whole = D.derive(prereduce.with_background(
         _prov('pilatus', reduction='Experiment.gid'),
-        _prov('pilatus', reduction='background', background_factor=1.0))).parts
+        _prov('pilatus', reduction='background', background_factor=1.0)))
+    frames, back = whole.parts
     assert [o.step for o in back.operations] == [s.name for s in chains.CHAINS['pilatus']]
     assert 'Normalise the frame' not in [o.step for o in frames.operations if o.kind == 'pilatus']
-    assert any(o.kind == 'GID' for o in frames.operations) and not any(o.kind == 'GID' for o in back.operations)
+    assert not any(o.kind == 'GID' for o in frames.operations) and not any(o.kind == 'GID' for o in back.operations)
+    assert [o.step for o in whole.operations] == [s.name for s in chains.EXPERIMENTS['GID'].steps]
 
 
 # ---------------------------------------------------------------- the mathematics is the code's
@@ -228,20 +250,38 @@ def test_the_flow_charts_have_a_node_per_step_and_dash_the_steps_that_did_not_ap
     assert g.count('style=dashed, fontcolor') == sum(not o.math.applied for o in d.operations)
 
 
+def _compiles(tmp_path, d, name='derivation'):
+    src = tmp_path / ('%s.tex' % name)
+    src.write_text(d.to_latex(standalone=True), encoding='utf-8')
+    r = subprocess.run(['pdflatex', '-interaction=nonstopmode', '-halt-on-error', src.name], cwd=str(tmp_path),
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout[-2000:]
+    assert (tmp_path / ('%s.pdf' % name)).stat().st_size > 1000
+
+
 @pytest.mark.skipif(shutil.which('pdflatex') is None, reason='no pdflatex here')
 def test_the_latex_compiles(tmp_path):
-    """Every chain's words and formulas, in a record of parts of all three kinds of data."""
+    """Every chain's words and formulas, in a record of parts of all three kinds of data; and each experiment's own
+    formulas written so far (#960 item 5), under the settings that choose each of their forms."""
     rows = (Factors.of(4, 0, 1.0e5, 1.0, absorber=0, absorber_factor=1.0, real_live=1.1),)
     whole = Provenance.combined([_prov('pilatus', P(bad_pixel_iterations=1), errors='budget',
                                        flat_field_reading='exact'),
                                  _prov('vortex', rows=rows), _prov('columns', P(by='time'), rows=rows)],
                                 'Experiment.dynamics')
-    src = tmp_path / 'derivation.tex'
-    src.write_text(D.derive(whole).to_latex(standalone=True), encoding='utf-8')
-    r = subprocess.run(['pdflatex', '-interaction=nonstopmode', '-halt-on-error', src.name], cwd=str(tmp_path),
-                       capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0, r.stdout[-2000:]
-    assert (tmp_path / 'derivation.pdf').stat().st_size > 1000
+    _compiles(tmp_path, D.derive(whole))
+    for k, record in enumerate(_own_records()):
+        _compiles(tmp_path, D.derive(record), 'own%d' % k)
+
+
+def _own_records():
+    """Records of each experiment written (#960 item 5) under the settings that choose each form of its formulas."""
+    fits = "\nfits = cut.fit(FitOptions(shape='pseudo-voigt'))"
+    return [_cut_record(summed=True, fit=fits), _cut_record(summed=False, ignore_negative=True),
+            _cut_record(summed=True, errors='legacy'), _cut_record(recipe=False),
+            _cut_record(background=False, direction='Q V', rng=(-0.01, 0.01), axes='beta-alpha'),
+            _cut_record(background=False, direction='Pix H', rng=(50, 56), axes='Qxy'),
+            _cut_record(background=False, direction='Q H', rng=(0.02, 0.03), axes='Qxy'),
+            _cut_record(background=False, direction='Q H', rng=(0.02, 0.03))]
 
 
 def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_path, capsys):
@@ -255,3 +295,159 @@ def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_
     assert open(tex).read().startswith('\\documentclass') and open(mmd).read().startswith('flowchart TD')
     assert open(dot).read().startswith('digraph')
     assert D.main([path]) == 0 and 'How Experiment.cut was made' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- the experiments' own formulas (#960 item 5)
+def _with_recipe(prov, *recipes):
+    """``prov`` with the recipe File › Export… records (``expgui.madewith.recipe_record``)."""
+    import dataclasses
+    from expgui import madewith
+    return dataclasses.replace(prov, recipe=madewith.recipe_record(list(recipes), SPEC))
+
+
+def _cut_record(summed=True, background=True, factor=0.7, recipe=True, direction='Pix V', rng=(40, 52), **kw):
+    from lss_core import cuts
+    fit = kw.pop('fit', '')
+    prov = _prov('pilatus', reduction='Experiment.cut', errors=kw.pop('errors', 'budget'), flat_field_reading='exact')
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=factor))
+    if not recipe:
+        return prov
+    text = cuts.script(SPEC, [6], direction, rng, summed=summed, background={6: [1, 2]} if background else None,
+                       background_factor=factor, **kw)
+    return _with_recipe(prov, text + fit)
+
+
+def _own_ops(d, experiment):
+    return {o.step: o for o in d.operations if o.kind == experiment}
+
+
+def test_a_line_cut_s_formulas_follow_its_record():
+    """What the recipe and the background part record chooses each step's formula: the factor, summed or not, ignore
+    negative, the direction and range, a peak fit; without a recipe the formulas stay general and say so."""
+    fits = "\nfits = cut.fit(FitOptions(shape='lorentzian', background='quadratic'))"
+    summed = _own_ops(D.derive(_cut_record(summed=True, fit=fits)), 'Line cuts')
+    b, s, c, p = (summed[k] for k in ('Background subtracted', 'Sum All', 'Cut', 'Peak fits'))
+    assert b.math.applied and 'f = 0.7' in b.math.value and '\\sum_k n_k^2' in b.math.error
+    assert dict(b.values)['f'] == '0.7' and dict(b.values)['K_B'] == '2'
+    assert s.math.applied and s.math.value == 'R_{\\Sigma,ij} = \\frac{\\sum_k N_{k,ij}}{\\sum_k n_k}'
+    assert 'j_1 = 40,\\ j_2 = 52' in c.math.value and 'x_i = i' in c.math.value and 'a_{q,ij}' in c.math.error
+    assert p.math.applied and '4\\,(x-c)^2' in p.math.value and 'quadratic' in dict(p.math.symbols)['b_k']
+    assert 'not scaled' in p.math.why and p.math.refs == (D.BEVINGTON,)
+    one = _own_ops(D.derive(_cut_record(summed=False)), 'Line cuts')
+    assert not one['Sum All'].math.applied and not one['Peak fits'].math.applied
+    assert one['Background subtracted'].math.value.count("R'_{k,ij} = \\frac{N_{k,ij}}{n_k} - f\\,B_{ij}") == 1
+    clipped = _own_ops(D.derive(_cut_record(summed=True, ignore_negative=True)), 'Line cuts')
+    assert '\\max(R' in clipped['Background subtracted'].math.value
+    assert 'weighted by their n' in clipped['Sum All'].math.why
+    legacy = _own_ops(D.derive(_cut_record(summed=False, errors='legacy')), 'Line cuts')
+    assert 'M_l^3' in legacy['Background subtracted'].math.error and 'a_{q' not in legacy['Cut'].math.error
+    none = _own_ops(D.derive(_cut_record(background=False)), 'Line cuts')
+    nothing = none['Background subtracted'].math
+    assert not nothing.applied and 'no background part' in nothing.why
+    bare = _own_ops(D.derive(_cut_record(recipe=False)), 'Line cuts')
+    assert all(o.math.applied and o.math.value for o in bare.values())
+    assert all(D.NOT_RECORDED in bare[k].math.why for k in ('Sum All', 'Cut', 'Peak fits'))
+    assert 'or, frames summed' in bare['Background subtracted'].math.value
+
+
+def _frame_counts(exp, scan):
+    """{point: (counts, σ)} of the frames of ``scan`` as the reductions read them (the flat field as the record
+    resolved it, no bad-pixel pass): the formulas' N and σ."""
+    from TwoDDetector import TwoDDetector
+    reading = prereduce.flat_field_reading(P())
+    out = {}
+    for f in exp.frames([scan]):
+        det = TwoDDetector('Pilatus')
+        det.exact_flat_field = reading == 'exact'
+        det.openFile(f.path, bad_pix=0, bad_fac=1)
+        out[f.index] = (np.array(det.imageData, float), np.array(det.errorData, float))
+    return out
+
+
+def _u_m(monitor):
+    """u_M, the monitor's relative error in the default error model (the chain's Monitor error model)."""
+    from lss_core import errors
+    return float(errors.DEFAULT.monitor.relative(monitor))
+
+
+def _same(got, want, scale, rtol=1e-12):
+    """|got − want| ≤ rtol × scale wherever both are finite (the scale: the sum of the magnitudes that go into want,
+    so that a difference of two large terms is judged by them); at least 100 points compared."""
+    got, want, scale = (np.asarray(a, float) for a in (got, want, scale))
+    ok = np.isfinite(got) & np.isfinite(want)
+    assert ok.sum() >= 100
+    assert np.all(np.abs(got[ok] - want[ok]) <= rtol * scale[ok]), np.max(np.abs(got[ok] - want[ok]) / scale[ok])
+
+
+@needs_nx
+@pytest.mark.parametrize('summed', [False, True], ids=['per frame', 'summed'])
+def test_a_line_cut_s_numbers_are_its_formulas(summed):
+    """A line cut of NX scan 6 ('Pix V', columns 40 to 52, where the specular spot is) with two of its frames taken
+    off as the background at f = 0.7: each point times n is the counts in its band less f n times B's, B the
+    background frames' counts over their n, averaged (per frame: I_k n_k = Σ N_k − f n_k Σ B; summed:
+    I Σn = Σ_k Σ N_k − f Σn Σ B), and its σ is the Background subtracted, Sum All and Cut steps' error formulas
+    (counting parts, each frame's monitor amplitude summed over the band, B's at f). To 1e-12 of the terms' size."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    lo, hi, fac = 40, 52, 0.7
+    res = exp.cut([6], 'Pix V', (lo, hi), points={6: [0, 3, 5]}, summed=summed, background={6: [1, 2]},
+                  background_factor=fac, pre=P())
+    frames, back = res.provenance.parts
+    assert back.reduction == 'background' and back.background_factor == fac
+    counts = _frame_counts(exp, 6)
+    band = np.s_[:, lo:hi + 1]
+    K = len(back.rows)
+    B = sum(counts[r.point][0] / r.n for r in back.rows) / K
+    var_B = sum(counts[r.point][1] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    amp_B = sum((fac * _u_m(r.divisor) * counts[r.point][0][band].sum(axis=1) / (K * r.n)) ** 2 for r in back.rows)
+    sB, aB = B[band].sum(axis=1), np.abs(B[band]).sum(axis=1)
+    if summed:
+        n = np.array([r.n for r in frames.rows])
+        N = [counts[r.point][0][band] for r in frames.rows]
+        I, sigma = res.cuts[0][:, 1], res.cuts[0][:, 2]
+        _same(I * n.sum(), sum(x.sum(axis=1) for x in N) - fac * n.sum() * sB,
+              sum(np.abs(x).sum(axis=1) for x in N) + fac * n.sum() * aB)
+        var = (sum((counts[r.point][1][band] ** 2).sum(axis=1) for r in frames.rows) / n.sum() ** 2
+               + fac ** 2 * (n ** 2).sum() / n.sum() ** 2 * var_B[band].sum(axis=1)
+               + sum((_u_m(r.divisor) * x.sum(axis=1) / n.sum()) ** 2 for r, x in zip(frames.rows, N)) + amp_B)
+        _same(sigma, np.sqrt(var), np.sqrt(var))
+        return
+    for cut, r in zip(res.cuts, frames.rows):
+        N, s = counts[r.point][0][band], counts[r.point][1][band]
+        _same(cut[:, 1] * r.n, N.sum(axis=1) - fac * r.n * sB, np.abs(N).sum(axis=1) + fac * r.n * aB)
+        var = ((s ** 2).sum(axis=1) / r.n ** 2 + (_u_m(r.divisor) * N.sum(axis=1) / r.n) ** 2
+               + fac ** 2 * var_B[band].sum(axis=1) + amp_B)
+        _same(cut[:, 2], np.sqrt(var), np.sqrt(var))
+
+
+@needs_nx
+def test_a_peak_fit_s_errors_are_its_covariance_not_scaled():
+    """The Peak fits step: a Gaussian on a linear background fitted to NX scan 6's specular spot (a cut through one
+    frame, whose spot is sharper than a Gaussian: χ²/ν in the thousands). At the fitted θ the reported χ²/ν is
+    Σ ((I − F)/s)² / ν, and each error is √ of the diagonal of (Jᵀ S⁻² J)⁻¹ from the model's own derivatives, to
+    1e-12: the covariance's own, not scaled by √(χ²/ν) (which would make them about 57 times larger here)."""
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    exp = Experiment(SPEC)
+    res = exp.cut([6], 'Pix V', (41, 51), points={6: [0]}, pre=P())
+    fit = res.fit(peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1))[0][0]
+    x, y, s = res.cuts[0].T
+    s = peaks.noise_sigma(y, s)                              # the fit's s_i
+    use = (x >= fit.window[0]) & (x <= fit.window[1]) & np.isfinite(y) & np.isfinite(s)
+    x, y, s = x[use], y[use], s[use]
+    assert len(x) == fit.points
+    pk = fit.peaks[0]
+    h, c, w = pk.height, pk.centre, pk.fwhm
+    u = (x - fit.x0) / fit.xs
+    prof = np.exp(-4 * np.log(2) * (x - c) ** 2 / w ** 2)
+    F = h * prof + fit.background[0] + fit.background[1] * u
+    nu = len(x) - 5
+    assert np.sum(((y - F) / s) ** 2) / nu == pytest.approx(fit.chi2_dof, rel=1e-12) and fit.chi2_dof > 1000
+    J = np.column_stack([prof, h * prof * 8 * np.log(2) * (x - c) / w ** 2,
+                         h * prof * 8 * np.log(2) * (x - c) ** 2 / w ** 3, np.ones_like(x), u])
+    err = np.sqrt(np.diag(np.linalg.inv((J / s[:, None] ** 2).T @ J)))
+    assert np.allclose(err[:3], [pk.height_err, pk.centre_err, pk.fwhm_err], rtol=1e-12, atol=0)
+    area = h * w * np.sqrt(np.pi / (4 * np.log(2)))
+    assert pk.area == pytest.approx(area, rel=1e-12)
+    assert pk.area_err == pytest.approx(area * np.hypot(err[0] / h, err[2] / w), rel=1e-12)

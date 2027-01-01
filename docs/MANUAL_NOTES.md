@@ -4075,3 +4075,21 @@ exported run's files could not say about how it was made. No number in any data 
   without a header (by the old window before 2026-12-01, by the layout before today) is refused in words that say
   so and that reducing it again and saving, in either window, gives it one. How: `expgui.refl.orso_header` in
   `ReflModel.save`; `lss_core.export` unchanged but for its message.
+
+## The derivation writes four experiments' formulas (2027-01-01, #960)
+
+A result's derivation (`result.provenance.derivation()`, and the `derivation` a `.provenance.json` sidecar holds)
+now gives the mathematics of the experiments' own steps, after the pre-reduction's: what each computes and how σ goes
+through it, under the settings the recipe recorded. Where the record holds no recipe (a script's own result), the
+formulas stay general and say so. An experiment not written yet says "formula to come". No number in any data file
+moves: these are records.
+
+- **Line cuts.** The background (B, the Background frames each over its n, averaged) taken off at its factor; Sum
+  All as Σ N / Σ n (or the old mean, or the frames weighted by their n where a background is clipped or the model is
+  the legacy one); the cut's band summed, both ends included, and its x axis; the peak fits' weighted least squares,
+  their errors from the fit's covariance, never scaled by √(χ²/dof). Checked on NX: a cut's points are the formulas
+  of the frames' counts, to 1e-12.
+- **Where the steps are written.** For a result with a background, the experiment's steps now come once, after the
+  frames' and the background's chains (before, they were written twice).
+- **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is
+  version 2.

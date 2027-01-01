@@ -10,8 +10,9 @@ leaves its chain for steps of its own). Each step of the chain says its mathemat
 
 - ``Math``: the value's equation and σ's propagation (LaTeX, amsmath), the symbols, whether it applied and, where
   not, why; ``by`` says who did it ('reader', or upstream: 'camserver', 'Xspress3');
-- ``MATH``: {(kind, step name): function(Context) -> Math}, one for every step of ``chains.CHAINS``
-  (tests/test_derivation.py keeps them together, as tests/test_chains.py keeps the chains and the code);
+- ``MATH``: {(kind, step name): function(Context) -> Math}, one for every step of ``chains.CHAINS``, and, keyed
+  (experiment, step name), for the own steps of each experiment written (``DONE``; tests/test_derivation.py keeps
+  them together, as tests/test_chains.py keeps the chains and the code);
 - ``Operation``: one step of a result: the chain step, its ``Math``, the settings that chose it and the values it used
   (from the rows: the divisors, gains, absorber factors, normalisation numbers);
 - ``Derivation``: a result's operations (its parts' for a result of several kinds of data) and notes, rendered by
@@ -20,22 +21,25 @@ leaves its chain for steps of its own). Each step of the chain says its mathemat
 
 ``derive(provenance)`` makes one; ``Provenance.derivation()`` calls it, and ``Provenance.save`` writes it into the
 ``.provenance.json`` sidecar. ``python -m lss_core.derivation NAME.provenance.json --latex OUT.tex --mermaid OUT.mmd
---dot OUT.dot`` renders a sidecar's. An experiment's own steps after its chain carry no formula yet ("formula to
-come"): they get theirs one experiment at a time (#960 item 5), each with a test tying its formula to its numbers.
+--dot OUT.dot`` renders a sidecar's. An experiment's own steps after its chain get their formulas one experiment at a
+time (#960 item 5), each with a test tying its formula to its numbers (``DONE``); they read the recipe's call where
+the record keeps it and the background part's factor (``own_context``), and the others say "formula to come". In a
+record of parts the own steps are written once, after the parts, where they act on what the parts' chains gave.
 
 The check that the mathematics is the code's: on real frames, a value times the normalisation number the derivation
-writes down is the frame's counts (tests/test_derivation.py; the invariant table of docs/physics_notes.md).
+writes down is the frame's counts, and each experiment's values are its formulas of the frames' counts, n and the
+recipe's settings (tests/test_derivation.py; the invariant table of docs/physics_notes.md).
 """
 import argparse
 import dataclasses
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from . import chains
+from . import chains, prereduce
 
 DERIVATION_FORMAT = 'lss_reader-derivation'
-DERIVATION_VERSION = 1
+DERIVATION_VERSION = 2       # 2 (2027-01-01, #960 item 5): the experiments' own formulas, each step's ``refs``
 TO_COME = 'formula to come (#960 item 5)'
 
 # a result's reduction -> the experiment of lss_core.chains.EXPERIMENTS whose steps follow its chain
@@ -62,21 +66,29 @@ EXPERIMENT_OF = {
 class Math:
     """One step's mathematics under one setting: ``value`` (LaTeX of what it computes, amsmath, no $), ``error`` (how
     σ goes through it; '' where σ is untouched), ``symbols`` ((symbol, meaning), ...), ``applied`` (False where the
-    settings make it the identity or leave it out), ``why`` (the setting that chose this, or why it did not apply) and
-    ``by`` (who does it: 'reader', or upstream 'camserver' or 'Xspress3')."""
+    settings make it the identity or leave it out), ``why`` (the setting that chose this, or why it did not apply),
+    ``by`` (who does it: 'reader', or upstream 'camserver' or 'Xspress3') and ``refs`` (the sources of the formula, a
+    book or paper each, given only where the formula is theirs; #960 item 5)."""
     value: str = ''
     error: str = ''
     symbols: tuple = ()
     applied: bool = True
     why: str = ''
     by: str = 'reader'
+    refs: tuple = ()
 
 
 @dataclass(frozen=True)
 class Context:
     """What a step's mathematics depends on: the resolved ``pre`` (a PreReduction), the ``kind`` of data, its ``rows``
     (Factors), the flat-field ``reading`` resolved at reduction time ('exact', 'stored', '' not recorded), the error
-    ``model`` ('budget', 'legacy', '' not recorded), what it was ``divided_by`` and whether a gain was applied."""
+    ``model`` ('budget', 'legacy', '' not recorded), what it was ``divided_by`` and whether a gain was applied.
+
+    An experiment's own steps (#960 item 5) also read: the ``reduction`` that made the result; ``call``, the recipe's
+    call that made it (a dict of 'method', 'args' and 'kwargs' as ``Provenance.recipe`` keeps it; None where no recipe
+    is recorded, as in a script's own result); ``background_factor``, the factor of the record's background part
+    (None: nothing subtracted) and ``background_rows`` its rows; ``error_terms``, the error model's terms where the
+    record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used."""
     pre: object
     kind: str
     rows: tuple = ()
@@ -84,6 +96,12 @@ class Context:
     model: str = ''
     divided_by: str = ''
     gain_applied: bool = True
+    reduction: str = ''
+    call: object = field(default=None, compare=False, hash=False)
+    background_factor: object = None
+    background_rows: tuple = ()
+    error_terms: object = field(default=None, compare=False, hash=False)
+    left_out: tuple = ()
 
 
 MATH = {}
@@ -398,6 +416,359 @@ def _c_absorbers(ctx):
     return dataclasses.replace(m, value=r'Y_k \leftarrow Y_k\,A(n_k),\qquad ' + m.value)
 
 
+# ---------------------------------------------------------------- the experiments' own steps (#960 item 5)
+#
+# "One experiment at a time, each with a test tying its formula to its numbers": each written step is registered as
+# the chains' are, keyed (experiment, step name), and tests/test_derivation.py recomputes the values the reduction
+# gives from the formula's ingredients on the public NX file (the invariants table of docs/physics_notes.md). A
+# step's mathematics reads the recipe's call where the record keeps it (``Provenance.recipe``: File › Export… and the
+# saves record it, a script's own result does not) and the factor of the record's background part; where a value is
+# not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
+# (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
+
+DONE = ('Line cuts',)          # the experiments whose own steps have their formulas; the others' are "to come"
+# the recipe calls that make each reduction's result (lss_core.live's methods)
+CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
+         'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
+         'Experiment.gisaxs_frame': ('gisaxs', 'gisaxs_cut'), 'Experiment.gisaxs_track': ('gisaxs_track',),
+         'Experiment.reflectivity': ('reflectivity',)}
+# each method's positional arguments by name, and the defaults of the keywords the formulas read: the signatures of
+# lss_core.experiment.Experiment's methods (tests/test_derivation.py checks them against the code)
+POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diffuse_track': ('scans', 'band'),
+              'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
+              'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',)}
+DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
+                        background_factor=1.0, ignore_negative=False)}
+NOT_RECORDED = 'not recorded (the record holds no recipe)'
+BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
+             '3rd ed., McGraw-Hill, 2003 (least squares and its error matrix)')
+
+
+def call_of(prov):
+    """The recipe's call that made ``prov`` (``Provenance.recipe``'s 'calls', #961 row 2): the first whose method makes
+    its reduction (``CALLS``), a dict of 'method', 'args' and 'kwargs' as JSON keeps it; None where none is
+    recorded."""
+    rec = getattr(prov, 'recipe', None)
+    if not isinstance(rec, dict):
+        return None
+    want = CALLS.get(prov.reduction, ())
+    for c in rec.get('calls') or ():
+        if isinstance(c, dict) and c.get('method') in want:
+            return c
+    return None
+
+
+def _arg(ctx, name):
+    """(recorded, value) of the recipe call's argument ``name``: as given (by position or keyword), else the method's
+    default (``DEFAULTS``); (False, None) where the record holds no call."""
+    c = ctx.call
+    if not isinstance(c, dict):
+        return False, None
+    method = c.get('method')
+    args, kwargs = c.get('args') or [], c.get('kwargs') or {}
+    pos = POSITIONAL.get(method, ())
+    if name in kwargs:
+        return True, kwargs[name]
+    if name in pos and pos.index(name) < len(args):
+        return True, args[pos.index(name)]
+    return True, DEFAULTS.get(method, {}).get(name)
+
+
+def _rows(*pieces):
+    """LaTeX pieces on lines of their own in the align* a step's formula is set in (the empty ones left out)."""
+    return r' \\ '.join(p for p in pieces if p)
+
+
+def _num(v):
+    """A number as LaTeX: '%g', its exponent as a power of ten."""
+    s = '%g' % float(v)
+    if 'e' in s:
+        m, e = s.split('e')
+        return r'%s\times 10^{%d}' % (m, int(e))
+    return s
+
+
+def _span(xs, fmt='%.6g'):
+    """The range of ``xs`` as text ('a' or 'a to b'), None for none."""
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return None
+    lo, hi = min(xs), max(xs)
+    return fmt % lo if lo == hi else '%s to %s' % (fmt % lo, fmt % hi)
+
+
+def _said(v):
+    """A recorded argument as text."""
+    if isinstance(v, (list, tuple)):
+        return '(%s)' % ', '.join(_said(x) for x in v)
+    if isinstance(v, float):
+        return '%g' % v
+    return str(v)
+
+
+# the recipe's arguments each step shows among its values, where recorded
+SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
+         ('Line cuts', 'Sum All'): ('summed', 'sum_mode', 'reject'),
+         ('Line cuts', 'Cut'): ('direction', 'range', 'axes')}
+BACKGROUND_STEPS = {('Line cuts', 'Background subtracted')}
+
+
+def _own_values(experiment, step, ctx):
+    """((name, text), ...): the values an experiment's step used: the background's factor and frames where it takes
+    them, and the recipe's arguments it reads (``SHOWN``) where recorded."""
+    out = []
+    if (experiment, step) in BACKGROUND_STEPS and ctx.background_factor is not None:
+        out += [('f', '%g' % ctx.background_factor), ('K_B', str(len(ctx.background_rows)))]
+        s = _span([r.n for r in ctx.background_rows])
+        if s:
+            out.append(('n^B', s))
+    for name in SHOWN.get((experiment, step), ()):
+        known, v = _arg(ctx, name)
+        if known:
+            out.append((name, _said(v)))
+    return tuple(out)
+
+
+def _legacy(ctx):
+    return ctx.model == 'legacy'
+
+
+def _background_image(ctx):
+    """(B's value, its variance, its monitor amplitude: '' in the legacy model) in LaTeX, as
+    ``Experiment._background_image`` makes B (TwoDDetector.sumFiles of the Background frames)."""
+    value = r'B_{ij} = \frac{1}{K_B}\sum_{l=1}^{K_B} \frac{N^{B}_{l,ij}}{n^{B}_{l}}'
+    if _legacy(ctx):
+        return value, (r'\sigma^2_{B,ij} = \frac{1}{K_B^2}\sum_{l} \Big(\frac{(\sigma^{B}_{l,ij})^2}{M_l^2} + '
+                       r'\frac{(N^{B}_{l,ij})^2}{M_l^3}\Big)\big(A(n_l)\,g_l\big)^2'), ''
+    return (value, r'\sigma^2_{B,ij} = \frac{1}{K_B^2}\sum_{l} \frac{(\sigma^{B}_{l,ij})^2}{(n^{B}_{l})^2}',
+            r'a^{B}_{l} = \frac{u_M}{K_B\,n^{B}_{l}}\sum N^{B}_{l}')
+
+
+_B_SYMBOLS = ((r'B_{ij}', "the Background frames' image: each frame over its n, their absorbers at the first "
+                          "background scan's factor, averaged (Experiment._background_image)"),
+              (r'K_B', 'the Background frames'),
+              (r'n^{B}_{l}', "background frame l's normalisation number (the background part's rows)"),
+              (r'f', 'the background factor'),
+              (r'a^{B}_{l}', "background frame l's monitor amplitude on a sum of B's pixels (budget model)"))
+
+
+# ---- Line cuts (Experiment.cut)
+CUT_DIRECTIONS = ('Q H', 'Q V', 'Pix H', 'Pix V')     # lss_core.cuts.DIRECTIONS
+
+
+def _cut_paths(ctx):
+    """(recorded, summed, clipped, per-pixel) of a cut: whether the recipe is recorded, whether the frames were summed
+    and a background clipped by ignore negative, and whether ``Experiment.cut`` took its per-pixel path
+    (``_cut_pixels``: the legacy model, the legacy mean, a clipped background) rather than the counts form."""
+    known, summed = _arg(ctx, 'summed')
+    _, clip = _arg(ctx, 'ignore_negative')
+    _, mode = _arg(ctx, 'sum_mode')
+    clip = bool(clip) and ctx.background_factor is not None
+    return known, summed, clip, _legacy(ctx) or clip or (bool(summed) and mode == 'mean')
+
+
+@_math('Line cuts', 'Background subtracted')
+def _lc_background(ctx):
+    f = ctx.background_factor
+    if f is None:
+        return Math(r"R'_{k,ij} = R_{k,ij}", '', (), applied=False,
+                    why='no Background frames subtracted (the record has no background part)')
+    known, summed, clip, per_pixel = _cut_paths(ctx)
+    bval, bvar, bamp = _background_image(ctx)
+    fv = r'f = %s' % _num(f)
+    amp = bamp + r',\ \text{taken at } -f' if bamp else ''
+    if per_pixel:              # B off each normalised frame, pixel by pixel (normalise.subtract_background)
+        value = _rows(bval, r"R'_{k,ij} = R_{k,ij} - f\,B_{ij}",
+                      r"R'_{k,ij} \leftarrow \max(R'_{k,ij},\,0)" if clip else '', fv)
+        error = _rows(r"\sigma'^2_{k,ij} = \sigma^2_{R,k,ij} + f^2\,\sigma^2_{B,ij}", bvar, amp)
+        why = ('B taken off each normalised frame before any sum%s (%s)'
+               % (', its negative pixels then set to 0 (ignore negative)' if clip else '',
+                  'the legacy error model' if _legacy(ctx) else
+                  'ignore negative' if clip else "the legacy mean"))
+    else:                      # the counts form (Experiment._cut_counts, cuts.CountSum.result)
+        one = r"R'_{k,ij} = \frac{N_{k,ij}}{n_k} - f\,B_{ij}"
+        one_e = r"\sigma'^2_{k,ij} = \frac{\sigma^2_{k,ij}}{n_k^2} + f^2\,\sigma^2_{B,ij}"
+        many = r"D_{ij} = \frac{\sum_k N_{k,ij}}{\sum_k n_k} - f\,B_{ij}"
+        many_e = (r'\sigma^2_{D,ij} = \frac{\sum_k \sigma^2_{k,ij}}{\big(\sum_k n_k\big)^2} + f^2\,'
+                  r'\frac{\sum_k n_k^2}{\big(\sum_k n_k\big)^2}\,\sigma^2_{B,ij}')
+        if known and summed:
+            value, error = many, many_e
+        elif known:
+            value, error = one, one_e
+        else:
+            value, error = _rows(one, r'\text{or, frames summed: }' + many), _rows(one_e, many_e)
+        value = _rows(bval, value, fv)
+        error = _rows(bvar, error, amp)
+        why = ('factor × B off each frame (its cut off each frame\'s cut, by linearity)' if known and not summed else
+               'factor × B off the frames\' sum (cuts.CountSum.result)' if known else
+               'factor × B off each frame, or off the frames\' sum where they were summed (whether they were is %s;'
+               ' with ignore negative, also not recorded, B comes off each normalised frame and its negative pixels'
+               ' are set to 0 first)' % NOT_RECORDED)
+    return Math(value, error, _B_SYMBOLS + ((r'R_{k,ij}', "frame k's normalised value, N/n, with its σ in the "
+                                                          "error model"),),
+                why='the record\'s background part at f = %g: %s' % (f, why))
+
+
+@_math('Line cuts', 'Sum All')
+def _lc_sum(ctx):
+    known, summed, clip, per_pixel = _cut_paths(ctx)
+    if known and not summed:
+        return Math(r'R_{k,ij}\ \text{cut frame by frame}', '', (), applied=False, why='each frame cut alone '
+                                                                                       '(summed=False)')
+    _, mode = _arg(ctx, 'sum_mode')
+    _, reject = _arg(ctx, 'reject')
+    syms = ((r'K', 'the frames summed'),)
+    if known and mode == 'mean':
+        value = r'\bar R_{ij} = \frac{1}{K}\sum_{k=1}^{K} R_{k,ij}'
+        error = r'\sigma_{\bar R,ij} = \frac{1}{K}\sqrt{\sum_k \sigma^2_{R,k,ij}}'
+        why = "the old GUI's mean of the normalised frames (sum_mode='mean'; cuts.mean_frame)"
+    elif per_pixel:
+        value = r'R_{\Sigma,ij} = \frac{\sum_k n_k\,R_{k,ij}}{\sum_k n_k}'
+        error = r'\sigma_{R_\Sigma,ij} = \frac{\sqrt{\sum_k n_k^2\,\sigma^2_{R,k,ij}}}{\sum_k n_k}'
+        why = ('the normalised frames weighted by their n (cuts.sum_frames), Σ N / Σ n before a background: '
+               + ('the legacy error model' if _legacy(ctx) else 'a background clipped by ignore negative'))
+    else:
+        value = r'R_{\Sigma,ij} = \frac{\sum_k N_{k,ij}}{\sum_k n_k}'
+        error = _rows(r'\sigma_{R_\Sigma,ij} = \frac{\sqrt{\sum_k \sigma^2_{k,ij}}}{\sum_k n_k}',
+                      r'a_{k,ij} = \frac{u_M\,N_{k,ij}}{\sum_{l} n_{l}}')
+        syms += ((r'a_{k,ij}', "frame k's monitor amplitude on pixel (i, j) (budget model)"),)
+        why = "the owner's Sum All (F91): the counts summed and divided once by Σ n (cuts.CountSum)"
+    if reject:
+        value += r',\qquad k \in \mathcal{K}_{ij}'
+        syms += ((r'\mathcal{K}_{ij}', "the frames whose pixel (i, j) Poisson can explain from the others "
+                                       "(stack.find): the sums are over them, pixel by pixel"),)
+        why += '; with reject, the pixels Poisson cannot explain left out first'
+    if not known:
+        why = 'whether the frames were summed is %s; where they were: %s' % (NOT_RECORDED, why)
+    return Math(value, error, syms, why=why)
+
+
+def _axis_tex(direction, axes):
+    """The x of a cut's points (cuts.frame_cut, cuts.axis_values; TwoDDetector.plotHint and plotVint): a row i or
+    column j, or its angle or Q at the frame's geometry."""
+    beta = r'\beta_i = \arctan\frac{(i - i_0)\,p}{D} + \arcsin(2\sin\alpha - \sin\alpha_t)'
+    tth = r'2\theta_j = \Delta + \arctan\frac{(j - j_0)\,p}{D_h}'
+    if direction in ('Pix V', 'Q V'):
+        if axes == 'Pixels' and direction == 'Pix V':
+            return r'x_i = i'
+        if axes in ('Angles', 'beta'):
+            return r'x_i = \beta_i\ (\mathrm{deg}),\quad ' + beta
+        if axes == 'beta-alpha':
+            return r'x_i = \beta_i - \alpha\ (\mathrm{deg}),\quad ' + beta
+        return r'x_i = Q_{z,i} = \frac{2\pi}{\lambda}\big(\sin\beta_i + \sin\alpha_t\big),\quad ' + beta
+    if axes == 'Pixels' and direction == 'Pix H':
+        return r'x_j = j'
+    if axes == 'Angles' and direction == 'Pix H':
+        return r'x_j = 2\theta_j\ (\mathrm{deg}),\quad ' + tth
+    if axes == 'Qxy':
+        return (r'x_j = \mathrm{sgn}(2\theta_j)\,\frac{2\pi}{\lambda}\sqrt{\cos^2\alpha_t + \cos^2\beta - '
+                r'2\cos\alpha_t\cos\beta\cos 2\theta_j},\quad ' + tth + r",\ \beta\ \text{at the band's middle row}")
+    return r'x_j = \frac{4\pi}{\lambda}\sin\frac{2\theta_j}{2},\quad ' + tth
+
+
+_GEOMETRY_SYMBOLS = ((r'i_0, j_0', "the direct beam's row and column"), (r'p', 'the pixel size (mm)'),
+                     (r'D', 'the sample-detector distance S2D_Dist (mm)'),
+                     (r'D_h', 'the distance of the horizontal angle: S2D_Dist, or the S4-detector (pinhole) distance '
+                              'above Det_Th 1° on the angle and Q axes'),
+                     (r'\alpha, \alpha_t', 'the incidence from Qz and the true incidence'),
+                     (r'\Delta', 'Det_Th'), (r'\lambda', 'the wavelength'))
+
+
+@_math('Line cuts', 'Cut')
+def _lc_cut(ctx):
+    known, direction = _arg(ctx, 'direction')
+    _, rng = _arg(ctx, 'range')
+    _, axes = _arg(ctx, 'axes')
+    budget = not _legacy(ctx)
+    mon = r' + \sum_{q}\Big(\sum_{y} a_{q,xy}\Big)^2' if budget else ''
+    syms = ((r'R_{ij}', 'the value the cut is made of: a frame (background subtracted), or the frames summed'),)
+    if budget:
+        syms += ((r'a_{q,xy}', 'the monitor amplitudes of frame (or background frame) q on the band\'s pixels: '
+                               'each frame\'s summed linearly over the band, then in quadrature'),)
+    if not known or direction not in CUT_DIRECTIONS:
+        return Math(r'I_x = \sum_{y\,\in\,[y_1,\,y_2]} R_{xy}', r'\sigma^2_{I_x} = \sum_{y} \sigma^2_{xy}' + mon,
+                    syms + ((r'x, y', 'along the cut and across its band'),),
+                    why='a band of pixels summed across, both ends included; the direction and the range are %s'
+                        % NOT_RECORDED)
+    lo, hi = (float(rng[0]), float(rng[1])) if isinstance(rng, (list, tuple)) and len(rng) == 2 else (None, None)
+    vertical = direction in ('Pix V', 'Q V')
+    sumover = 'j' if vertical else 'i'
+    if direction.startswith('Pix'):
+        ends = (r'%s_1 = %d,\ %s_2 = %d' % (sumover, int(lo), sumover, int(hi))) if lo is not None else ''
+        band = r'\sum_{%s=%s_1}^{%s_2}' % (sumover, sumover, sumover)
+    elif vertical:
+        ends = (r'j(Q) = \operatorname{int}\Big(\big(2\arcsin\frac{Q\lambda}{4\pi} - \Delta\big)\frac{D_h}{p}\Big) + '
+                r'j_0,\ Q \in [%s,\ %s]' % (_num(lo), _num(hi)))
+        band = r'\sum_{j=j(Q_1)}^{j(Q_2)}'
+    else:
+        ends = (r'i(Q) = \operatorname{int}\Big(\tan\big(\arcsin(\tfrac{Q\lambda}{2\pi} - \sin\alpha) - '
+                r'\arcsin(2\sin\alpha - \sin\alpha_t)\big)\frac{D}{p}\Big) + i_0,\ Q_z \in [%s,\ %s]'
+                % (_num(lo), _num(hi)))
+        band = r'\sum_{i=i(Q_1)}^{i(Q_2)}'
+    idx = 'i' if vertical else 'j'
+    value = _rows(r'I_{%s} = %s R_{ij}' % (idx, band), ends, _axis_tex(direction, axes))
+    error = (r'\sigma^2_{I_{%s}} = %s \sigma^2_{ij}' % (idx, band)) + (
+        r' + \sum_{q}\Big(%s a_{q,ij}\Big)^2' % band if budget else '')
+    on = axes if axes in ('beta', 'beta-alpha', 'Qz', 'Qxy') or direction.startswith('Pix') else 'Q'
+    return Math(value, error, syms + _GEOMETRY_SYMBOLS,
+                why="the recipe's %r over %s, both ends included (their int, clipped to the detector), x on %r"
+                    % (direction, _said(rng), on))
+
+
+_SHAPES = {'gaussian': r'P(x;c,w) = \exp\!\Big(-4\ln 2\,\frac{(x-c)^2}{w^2}\Big)',
+           'lorentzian': r'P(x;c,w) = \Big(1 + \frac{4\,(x-c)^2}{w^2}\Big)^{-1}',
+           'pseudo-voigt': (r'P(x;c,w,\eta) = \eta\Big(1 + \frac{4\,(x-c)^2}{w^2}\Big)^{-1} + (1-\eta)\,'
+                            r'\exp\!\Big(-4\ln 2\,\frac{(x-c)^2}{w^2}\Big)')}
+_AREAS = {'gaussian': r'A = h\,w\sqrt{\pi/(4\ln 2)}', 'lorentzian': r'A = \pi h\,w/2',
+          'pseudo-voigt': r'A = \eta\,\pi h\,w/2 + (1-\eta)\,h\,w\sqrt{\pi/(4\ln 2)}'}
+
+
+def _fit_options(text):
+    """(shape, background words) of a recorded ``FitOptions(...)`` text (its repr), read, never executed."""
+    import re
+    shape = re.search(r"shape='([^']*)'", str(text or ''))
+    back = re.search(r"background='([^']*)'", str(text or ''))
+    terms = re.search(r'terms=(\([^)]*\)|\[[^\]]*\])', str(text or ''))
+    return ((shape.group(1) if shape else 'gaussian'),
+            ('terms %s' % terms.group(1) if terms else (back.group(1) if back else 'linear')))
+
+
+def peak_fit_math(shape, background, why, values='I_i'):
+    """The mathematics of ``fitcore.peaks.fit_all`` (a cut's or a GID cut's peaks): weighted least squares, the errors
+    from the fit's covariance, never scaled by √(χ²/ν) (#739, the owner 2026-12-18)."""
+    shape = shape if shape in _SHAPES else 'gaussian'
+    value = _rows(r'\hat\theta = \arg\min_{\theta}\ \chi^2(\theta),\qquad \chi^2(\theta) = \sum_{i\,\in\,w} '
+                  r'\frac{\big(%s - F(x_i;\theta)\big)^2}{s_i^2}' % values,
+                  r'F(x;\theta) = \sum_m h_m\,P(x;c_m,w_m) + \sum_k b_k\,u^k,\quad u = \frac{x - x_0}{x_s}',
+                  _SHAPES[shape])
+    error = _rows(r'\mathrm{Cov}(\hat\theta) = \big(J^{\top} S^{-2} J\big)^{-1},\quad J_{im} = \frac{\partial F(x_i;'
+                  r'\hat\theta)}{\partial\theta_m},\quad S = \mathrm{diag}(s_i),\qquad \sigma_{\theta_m} = '
+                  r'\sqrt{\mathrm{Cov}_{mm}}',
+                  _AREAS[shape] + r',\qquad \sigma_A = |A|\sqrt{(\sigma_h/h)^2 + (\sigma_w/w)^2}')
+    syms = ((r's_i', "point i's σ where it is positive, else the median of the positive ones (peaks.noise_sigma)"),
+            (r'w', "the window: each peak's centre ± 3 FWHM (at least 6 points), or the window given; peaks "
+                   "closer than that share one window and one background"),
+            (r'h_m, c_m, w_m', 'height (at least 0), centre (inside the window) and FWHM (between half the points\' '
+                               'spacing and twice the window) of peak m'),
+            (r'b_k', 'the background\'s coefficients: %s' % background),
+            (r'x_0, x_s', "the window's middle and half width"),
+            (r'\sigma_A', "the area's error from those of h and w, their covariance left out"))
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math('Line cuts', 'Peak fits')
+def _lc_fits(ctx):
+    c = ctx.call
+    if isinstance(c, dict) and not c.get('fitted'):
+        return Math(r'\text{no peak fitted}', '', (), applied=False, why='the recipe fits no peaks')
+    shape, background = _fit_options(c.get('fit') if isinstance(c, dict) else None)
+    how = ("weighted least squares (scipy's curve_fit with the σ absolute, started from an unweighted fit); the "
+           "errors are the covariance's own, not scaled by √(χ²/ν) (#739)")
+    why = ("the recipe's %s: %s" % (c.get('fit') or 'FitOptions()', how) if isinstance(c, dict) else
+           'whether peaks were fitted is %s; where they were (CutResult.fit): %s' % (NOT_RECORDED, how))
+    return peak_fit_math(shape, background, why)
+
+
 # ---------------------------------------------------------------- the records
 @dataclass(frozen=True)
 class Operation:
@@ -421,6 +792,7 @@ class Operation:
     def from_dict(cls, d):
         m = dict(d['math'])
         m['symbols'] = tuple(tuple(s) for s in m.get('symbols', ()))
+        m['refs'] = tuple(m.get('refs', ()))                 # a derivation of version 1 has none
         return cls(d['kind'], d['step'], d['function'], d['gives'], Math(**m),
                    tuple(tuple(s) for s in d.get('settings', ())), tuple(tuple(v) for v in d.get('values', ())))
 
@@ -473,6 +845,8 @@ class Derivation:
                 lines.append('   %s' % o.math.value)
             for name, text in o.values:
                 lines.append('   %s: %s' % (name, text))
+            for ref in o.math.refs:
+                lines.append('   source: %s' % ref)
         lines += ['Note: %s' % n for n in self.notes]
         return '\n'.join(lines)
 
@@ -536,6 +910,8 @@ def _latex_item(o):
         out.append(r'\\ where ' + '; '.join(r'$%s$ %s' % (s, tex(m)) for s, m in o.math.symbols) + '.')
     if o.values:
         out.append(r'\\ Values used: ' + '; '.join(r'%s: %s' % (tex(n), tex(v)) for n, v in o.values) + '.')
+    if o.math.refs:
+        out.append(r'\\ Source: ' + '; '.join(tex(r) for r in o.math.refs) + '.')
     return out
 
 
@@ -695,35 +1071,62 @@ def _chain_steps(kind, experiment):
     return steps[:names.index(red.after) + 1]
 
 
-def derive(prov, experiment=None):
+def derive(prov, experiment=None, own=True):
     """The ``Derivation`` of a result from its ``Provenance``: each step of its chain with its mathematics under the
-    resolved settings and the values its rows used, then the experiment's own steps (``EXPERIMENT_OF``; their
-    formulas to come). A record of parts gives one Derivation per part."""
+    resolved settings and the values its rows used, then the experiment's own steps (``EXPERIMENT_OF``; ``_own``:
+    their formulas where written, #960 item 5, else "formula to come"). A record of parts gives one Derivation per
+    part, each its chain only, and the experiment's own steps once, after them, where they act on what the parts'
+    chains gave (the frames' and the background's, #961 row 4). ``own``: False leaves the own steps out."""
     experiment = experiment or EXPERIMENT_OF.get(prov.reduction, '')
     if prov.parts:
-        parts = tuple(derive(p, experiment) for p in prov.parts)
-        return Derivation(prov.reduction, '', prov.describe(), _own(experiment, prov), parts, tuple(prov.notes),
-                          sum(p.rows for p in parts))
+        parts = tuple(derive(p, experiment, own=False) for p in prov.parts)
+        return Derivation(prov.reduction, '', prov.describe(), _own(experiment, prov) if own else (), parts,
+                          tuple(prov.notes), sum(p.rows for p in parts))
     ctx = Context(prov.pre, prov.kind, tuple(prov.rows), getattr(prov, 'flat_field_reading', '') or '',
                   getattr(prov, 'errors', '') or '', prov.divided_by, prov.gain_applied)
     ops = []
     # a background part (#961 row 4): B is made by the whole chain (Experiment._background_image), and no more
-    background = prov.reduction == 'background'
+    background = prov.reduction == prereduce.BACKGROUND
     for step in chains.CHAINS[prov.kind] if background else _chain_steps(prov.kind, experiment):
         m = MATH[(prov.kind, step.name)](ctx)
         ops.append(Operation(prov.kind, step.name, step.function, step.gives, m, _settings(step, prov.pre),
                              _values(prov.kind, step.name, prov.rows)))
-    if not background:
+    if not background and own:
         ops += _own(experiment, prov)
     return Derivation(prov.reduction, prov.kind, prov.describe(), tuple(ops), (), tuple(prov.notes), len(prov.rows))
 
 
+def own_context(prov):
+    """The ``Context`` of an experiment's own steps for the record ``prov``: the settings, rows, reading and error
+    model of its frames (its first part that is not a background, or itself), the factor and rows of its background
+    part, and the recipe's call that made it (``call_of``), the error model's terms and the rows left out."""
+    parts = prov.parts or (prov,)
+    back = next((p for p in parts if p.reduction == prereduce.BACKGROUND), None)
+    main = next((p for p in parts if p.reduction != prereduce.BACKGROUND), prov)
+    em = prov.error_model if isinstance(prov.error_model, dict) else main.error_model
+    return Context(main.pre, main.kind, tuple(main.rows), getattr(main, 'flat_field_reading', '') or '',
+                   getattr(main, 'errors', '') or '', main.divided_by, main.gain_applied, prov.reduction,
+                   call_of(prov), None if back is None else back.background_factor,
+                   () if back is None else tuple(back.rows),
+                   (em or {}).get('terms') if isinstance(em, dict) else None,
+                   tuple(x for p in parts for x in p.left_out))
+
+
 def _own(experiment, prov):
+    """The experiment's own steps (``chains.EXPERIMENTS``) for the record ``prov``: each with its mathematics where
+    ``MATH`` holds it, keyed (experiment, step), and the values it used (``_own_values``); "formula to come" for the
+    experiments not written yet (#960 item 5)."""
     red = chains.EXPERIMENTS.get(experiment)
     if red is None:
         return ()
-    return tuple(Operation(experiment, s.name, s.function, s.gives, Math(why=TO_COME), _settings(s, prov.pre))
-                 for s in red.steps)
+    ctx = own_context(prov)
+    out = []
+    for s in red.steps:
+        fn = MATH.get((experiment, s.name))
+        m = fn(ctx) if fn is not None else Math(why=TO_COME)
+        vals = _own_values(experiment, s.name, ctx) if fn is not None else ()
+        out.append(Operation(experiment, s.name, s.function, s.gives, m, _settings(s, prov.pre), vals))
+    return tuple(out)
 
 
 # ---------------------------------------------------------------- the command line
