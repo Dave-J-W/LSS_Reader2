@@ -6,8 +6,10 @@ relative efficiencies. The absorbers dialog needs a tab with information on the 
 
 The switch (``absorbers`` of the global normalisation, ``expgui.divide``) is the badge's checkbox and the one at the top
 here. Two tabs: Correction (what the switch divides, for each kind of data, and what it never touches) and Foils (the
-six foils' calibrated thicknesses with their errors and where they come from, and T(n) at an energy,
-``lss_core.absorbers.transmission``). A change applies at once (``valueChanged``: the whole global value).
+six foils' calibrated thicknesses with their errors and where they come from, whether the factors take them
+(``calibrated_foils`` of the global value, #961 batch C: on by default, what the layout always did; off, 50 µm Al per
+unit), and T(n) at an energy, ``lss_core.absorbers.transmission``). A change applies at once (``valueChanged``: the
+whole global value).
 """
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDoubleSpinBox, QHBoxLayout, QHeaderView, QLabel,
@@ -152,6 +154,18 @@ class AbsorbersDialog(QDialog):
                      % (ab.CAL_ENERGY_KEV, ab.AL_MAX_KEV, 100 * ab.CAL_STEP_SCATTER), w)
         prov.setObjectName('absorbersProvenanceLabel')
         lay.addWidget(prov)
+        # #961 batch C: whether the factors take them, the one absorber setting that had no control in the layout
+        self.calibratedCheck = QCheckBox('Calibrated foils where known', w)
+        self.calibratedCheck.setObjectName('absorbersCalibratedFoilsCheckBox')
+        addendumtip.tip(self.calibratedCheck, 'Every absorber factor from these calibrated thicknesses where known; '
+                                              'off, 50 µm Al per unit.', 'exp.absorbers.calibrated-foils')
+        self.calibratedCheck.toggled.connect(self._calibrated_toggled)
+        lay.addWidget(self.calibratedCheck)
+        lo, hi = ab.CAL_RANGE_KEV
+        known = _note('Known at every energy of the aluminium table, %g to %g keV, the default; off, every experiment '
+                      'takes 50 µm of aluminium per unit at the scan\'s energy, and its recipe says so.' % (lo, hi), w)
+        known.setObjectName('absorbersCalibratedFoilsLabel')
+        lay.addWidget(known)
         calc = QHBoxLayout()
         calc.addWidget(QLabel('Setting n', w))
         self.settingSpin = QSpinBox(w)
@@ -194,9 +208,10 @@ class AbsorbersDialog(QDialog):
     def set_value(self, value):
         """Show ``value`` (None: the default) without saying it."""
         self._value = D.value_of(value)
-        self.outCheck.blockSignals(True)
-        self.outCheck.setChecked(self._value['absorbers'])
-        self.outCheck.blockSignals(False)
+        for box, key in ((self.outCheck, 'absorbers'), (self.calibratedCheck, 'calibrated_foils')):
+            box.blockSignals(True)
+            box.setChecked(self._value[key])
+            box.blockSignals(False)
 
     def set_energy(self, energy_kev):
         """The calculator at the open file's energy (keV; None: left as it is)."""
@@ -204,7 +219,13 @@ class AbsorbersDialog(QDialog):
             self.energySpin.setValue(float(energy_kev))
 
     def _toggled(self, on):
-        new = D.value_of(dict(self._value, absorbers=bool(on)))
+        self._changed(absorbers=bool(on))
+
+    def _calibrated_toggled(self, on):
+        self._changed(calibrated_foils=bool(on))
+
+    def _changed(self, **kw):
+        new = D.value_of(dict(self._value, **kw))
         if new == self._value:
             return
         self._value = new

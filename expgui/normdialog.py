@@ -483,8 +483,9 @@ class NormDialog(QDialog):
     def restore(self):
         """Restore defaults: what every experiment divides by and the gains, the monitor rule (#961 batch C), the
         Pilatus tab's flat field (the default reading) and bad-pixel pass (off), the SDD/Vortex tab's dead time; the
-        absorbers' switch, the absorbers badge's, as it is."""
-        self.set_value(dict(D.DEFAULT, absorbers=self._value['absorbers']), emit=True)
+        absorbers' switch, the absorbers badge's, and the Absorbers dialog's calibrated foils as they are."""
+        self.set_value(dict(D.DEFAULT, absorbers=self._value['absorbers'],
+                            calibrated_foils=self._value['calibrated_foils']), emit=True)
         self._rule_changed(MR.DEFAULT)
 
     # ---- the monitor rule (#961 batch C): the preference monitor_doubt, apart from the value ----

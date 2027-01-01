@@ -107,11 +107,14 @@ ROWS = {
     # ---- dialogs.yaml ----
     'preferencesDialog': ('hosted', ['expPreferencesAction'],
         'File › Preferences… opens the same dialog on the shared preferences'),
-    'prefCalibratedCheckBox': ('gap', ['prefs-follow'],
-        "greyed: the layout's reductions always take the calibrated foils where they apply"),
+    'prefCalibratedCheckBox': ('hosted', ['absorbersCalibratedFoilsCheckBox'],
+        "Absorbers › Foils: Calibrated foils where known, the layout's own setting (#961 batch C); the row stays "
+        "greyed in the layout's Preferences"),
     'prefFoilTable': ('hosted', ['expPreferencesAction'],
         'the foil table of File › Preferences…, read-only as in the old GUI'),
-    'prefFoilRangeLabel': ('gap', ['prefs-follow'], "greyed with the calibrated foils, whose energy range it is"),
+    'prefFoilRangeLabel': ('hosted', ['absorbersCalibratedFoilsLabel'],
+        "Absorbers › Foils says where the calibrated foils are known; the row stays greyed in the layout's "
+        "Preferences"),
     'prefPatchAutoCheckBox': ('gap', ['prefs-follow'],
         "greyed: the layout's patch never switches to the known ratio by itself"),
     'prefPatchThresholdSpinBox': ('gap', ['prefs-follow'],

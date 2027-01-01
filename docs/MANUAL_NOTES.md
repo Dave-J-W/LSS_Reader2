@@ -3963,3 +3963,12 @@ who touches nothing.
   ("monitor rule at level 2 (drifts)"). Restore defaults puts it back too. Which experiments take it, and how it meets
   the SDD/Vortex tab's Slow points tick, are unchanged: both are the owner's decisions (#961, decision 3). Addendum:
   `exp.norm.monitor-rule`.
+- **Absorbers › Foils: Calibrated foils where known.** Whether every absorber factor takes the six foils' calibrated
+  thicknesses (at every energy of the aluminium table, 2 to 15 keV) or 50 µm of aluminium per unit. On by default,
+  which is what the layout always did; it is kept with the rest of the global setting (`exp_normalisation`, nothing at
+  the default) and reaches every experiment through `PreReduction.calibrated_foils`, where the absorbers are taken
+  out. Off, the absorbers badge reads "absorbers out, 50 µm Al", Messages says so and every recipe names
+  `pre=PreReduction(calibrated_foils=False)`; on NX scan 6 (setting 41) GIXOS's profile moves by the ratio of the two
+  factors, 0.318. Restore defaults of Monitors and detectors leaves it, as it leaves the absorbers' switch. The old
+  GUI's preference of that name stays the old GUI's: its row, greyed in the layout's Preferences, and the foils' energy
+  range now point to Absorbers › Foils. Addendum: `exp.absorbers.calibrated-foils`.

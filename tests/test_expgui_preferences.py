@@ -194,7 +194,9 @@ def test_greyed_rows_are_disabled_and_every_tooltip_stays_one_short_sentence(qap
                 assert c.isEnabled(), row.key
                 if row.key in P.NOTES:
                     assert short.endswith(P.NOTES[row.key] + '.'), row.key
-        assert not d.prefFoilRangeLabel.isEnabled() and _short(d.prefFoilRangeLabel).endswith(P.NOT_YET + '.')
+        # #961 batch C: the foils' range greyed with the calibrated foils, both the layout's on Absorbers › Foils
+        assert not d.prefFoilRangeLabel.isEnabled() and _short(d.prefFoilRangeLabel).endswith(P.FOILS_RANGE + '.')
+        assert _short(d.prefCalibratedCheckBox).endswith(P.FOILS_TAB + '.')
         lay = d.prefMapDisplayComboBox.parentWidget().layout()
         assert not lay.labelForField(d.prefMapDisplayComboBox).isEnabled()                 # its label greyed too
         d.prefPatchAutoCheckBox.setEnabled(True)

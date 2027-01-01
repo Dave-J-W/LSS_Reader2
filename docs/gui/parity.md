@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 305 |
-| gap | 308 |
+| hosted | 307 |
+| gap | 306 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,7 +24,7 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| prefs-follow | 13 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
+| prefs-follow | 11 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
 | plot-options | 96 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
@@ -87,9 +87,9 @@ No write-out button is left on a layout page: File › Export… writes them all
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
 | `preferencesDialog` | Preferences | Preferences | hosted | `expPreferencesAction` — File › Preferences… opens the same dialog on the shared preferences |
-| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | prefs-follow — greyed: the layout's reductions always take the calibrated foils where they apply |
+| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | hosted | `absorbersCalibratedFoilsCheckBox` — Absorbers › Foils: Calibrated foils where known, the layout's own setting (#961 batch C); the row stays greyed in the layout's Preferences |
 | `prefFoilTable` |  | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foil table of File › Preferences…, read-only as in the old GUI |
-| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | prefs-follow — greyed with the calibrated foils, whose energy range it is |
+| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | hosted | `absorbersCalibratedFoilsLabel` — Absorbers › Foils says where the calibrated foils are known; the row stays greyed in the layout's Preferences |
 | `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
 | `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
 | `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox`, `expPreferencesAction` — Patch method combo of Reflectivity > Patching; File › Preferences… sets it for each file opened |

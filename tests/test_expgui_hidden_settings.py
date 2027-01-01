@@ -167,3 +167,124 @@ def test_a_monitor_rule_change_is_kept_and_reaches_the_experiments_that_take_it(
     finally:
         w.close()
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- 2. the calibrated foils on Absorbers › Foils
+
+OFF = {'calibrated_foils': False}
+
+
+def test_the_calibrated_foils_are_on_by_default_and_reach_every_experiment_as_the_object(exact):
+    from lss_core.addendum import too_long
+    from lss_core.prereduce import PreReduction as P
+    from expgui import divide as D
+    from expgui import refl as R
+    v = D.value_of(None)
+    assert v['calibrated_foils'] is True and D.pre(None).calibrated_foils is True and D.pre(None) == P()
+    old = {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True}          # kept before the key existed
+    assert D.value_of(old)['calibrated_foils'] is True and D.stored(old) is None
+    assert D.stored({'calibrated_foils': True}) is None and D.stored(OFF) == dict(D.DEFAULT, calibrated_foils=False)
+    assert D.pre(OFF) == P(calibrated_foils=False) and not D.pre(OFF).keywords_say_all()
+    for exp in D.TAKES:                       # the absorbers act on every detector's data: every experiment takes it
+        assert D.for_experiment(OFF, exp) == dict(D.DEFAULT, calibrated_foils=False), exp
+        assert D.for_experiment(None, exp) is None, exp
+    assert D.apply({'absfac': None}, OFF) == {'pre': P(calibrated_foils=False)} and D.apply({}, None) == {}
+    assert D.pre(OFF).call_kw('reflectivity') == {'pre': P(calibrated_foils=False)}
+    assert "pre=PreReduction(calibrated_foils=False)" in R.script_line([6, 7], dict(R.DEFAULTS, divide=OFF))
+    assert 'pre=' not in R.script_line([6, 7], dict(R.DEFAULTS))                       # the default: as before
+    # said where the absorbers are out; with them in no factor is taken, so the foils are not named
+    assert D.absorbers_text(None) == 'absorbers out' and D.absorbers_text(OFF) == 'absorbers out, 50 µm Al'
+    assert D.absorbers_text(dict(OFF, absorbers=False)) == 'absorbers in'
+    assert '50 µm Al per unit' in D.absorbers_tip(OFF) and '50 µm' not in D.absorbers_tip(None)
+    assert D.describe(OFF).endswith("over the absorbers' transmission, 50 µm Al per unit.")
+    assert D.frame_label(OFF, 'gid', gain_known=False) == 'counts / Monc / gain, absorbers out, 50 µm Al'
+    for by in D.BYS:
+        for val in (dict(OFF, by=by), dict(OFF, by=by, flat_field='stored')):
+            assert len(D.absorbers_text(val)) <= 24 and not too_long(D.absorbers_tip(val))
+            assert not too_long(D.describe(val)), val
+
+
+def test_the_foils_tab_shows_the_tick_and_says_each_change(qapp, recorder):
+    from expgui import divide as D
+    from expgui.absorbersdialog import AbsorbersDialog
+    d = AbsorbersDialog()
+    got = []
+    d.valueChanged.connect(got.append)
+    c = d.calibratedCheck
+    assert c.objectName() == 'absorbersCalibratedFoilsCheckBox' and c.text() == 'Calibrated foils where known'
+    assert c.isChecked() and c.property('addendum') == 'exp.absorbers.calibrated-foils'
+    assert '2 to 15 keV' in d.findChild(type(d.transmissionLabel), 'absorbersCalibratedFoilsLabel').text()
+    d.set_value(OFF)                                                       # the stored value shown, not said
+    assert not c.isChecked() and got == []
+    d.set_value(None)
+    assert c.isChecked() and got == []
+    c.setChecked(False)
+    assert got == [dict(D.DEFAULT, calibrated_foils=False)] and d.outCheck.isChecked()
+    d.outCheck.setChecked(False)                                           # the switch keeps the foils' choice
+    assert got[-1] == dict(D.DEFAULT, calibrated_foils=False, absorbers=False)
+    d.outCheck.setChecked(True)
+    c.setChecked(True)
+    assert got[-1] == D.DEFAULT and D.stored(got[-1]) is None
+    d.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_the_foils_tick_is_kept_and_reaches_every_experiment(qapp, recorder, tmp_path, prefs, exact):
+    from lss_core import preferences
+    from expgui import divide as D
+    w = _window(qapp, tmp_path)
+    try:
+        w.open_absorbers_dialog()
+        w.absorbersDialog.calibratedCheck.setChecked(False)
+        qapp.processEvents()
+        want = dict(D.DEFAULT, calibrated_foils=False)
+        assert w.divide == want and preferences.load()[D.PREF] == want
+        for exp in D.TAKES:
+            assert w.models[exp].settings['divide'] == want, exp
+        assert '50 µm Al per unit' in w.statusBar().currentMessage()
+        w.goto('fluorescence', 'reduce')
+        qapp.processEvents()
+        assert w.badgeBar.labels['absorbers'].text() == 'absorbers out, 50 µm Al'
+        w.normDialog.restoreButton.click()                                 # Monitors and detectors' restore: kept
+        qapp.processEvents()
+        assert w.divide == want and w.absorbersDialog.calibratedCheck.isChecked() is False
+        w.absorbersDialog.calibratedCheck.setChecked(True)                 # the default: nothing kept
+        qapp.processEvents()
+        assert w.divide is None and D.PREF not in preferences.load()
+        for exp in D.TAKES:
+            assert w.models[exp].settings.get('divide') is None, exp
+        assert w.badgeBar.labels['absorbers'].text() == 'absorbers out'
+        w.absorbersDialog.hide()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.skipif(not __import__('os').path.exists('sample_data/NX_school/2026sep/20260923'),
+                    reason='NX_school data not present')
+def test_the_foils_tick_moves_a_reduction_by_the_two_factors_ratio_and_its_recipe_remakes_it():
+    """On NX scan 6 (absorber setting 41, at the file's energy), GIXOS's profile with 50 µm Al per unit is the one
+    with the calibrated foils times the ratio of the two factors, point by point; its recipe names the object and
+    remakes it. At the default the recipe is as before."""
+    import numpy as np
+    from lss_core import absorbers as ab
+    from lss_core import live
+    from lss_core.experiment import Experiment
+    from expgui import gixos as X
+    exp = Experiment('sample_data/NX_school/2026sep/20260923')
+    base = X.gixos_job(exp, [6], dict(X.DEFAULTS))
+    off = X.gixos_job(exp, [6], dict(X.DEFAULTS, divide=OFF))
+    assert 'pre=' not in base.gioxs_recipe
+    assert 'pre=PreReduction(calibrated_foils=False)' in off.gioxs_recipe
+    n = 41
+    assert exp.frames([6])[0].absorber == n
+    ratio = ab.attenuation(exp.absorber_model(6, False), n) / ab.attenuation(exp.absorber_model(6, True), n)
+    assert 0.2 < ratio < 0.5                                               # the calibrated foils are thicker
+    (_n, a), (_m, b) = base.gioxs.profiles[0], off.gioxs.profiles[0]
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    ok = np.isfinite(a[:, 1]) & (a[:, 1] != 0)
+    assert ok.sum() > 100
+    assert np.allclose(b[ok, 1], ratio * a[ok, 1], rtol=1e-12, atol=0)
+    assert np.array_equal(b[:, 0], a[:, 0], equal_nan=True)
+    _call, again, _scans, _points = live.remake(off.gioxs_recipe, [6], exp)
+    assert np.array_equal(np.asarray(again.profiles[0][1], float), b, equal_nan=True)
