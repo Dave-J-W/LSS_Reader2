@@ -127,6 +127,11 @@ class ElementSpectra:
     energy: np.ndarray          #: (P,) ``#Energy``
     mca_point: np.ndarray       #: (P,) 0-based point number in the (selected) file, file order
     frame: np.ndarray           #: (P,) the reader's 1-based frame: mca_point + 1
+    real: np.ndarray = None     #: (P, E) ``#@CTIME`` second value: the real (clock) time; NaN where it is not written
+    live: np.ndarray = None     #: (P, E) ``#@CTIME`` third value: the live time; NaN where it is not written. Kept
+    #                             beside ``ctime`` (#890): a single-element processor writes real > live as its rate
+    #                             rises, and ``fluorescence.normalise_spectrum`` divides by real / live; the
+    #                             seven-element Xspress3X writes the preset three times. ``ctime`` stays the preset.
 
     def indices(self, elements):
         """Slot indices of ``elements`` (None or empty: all); numbers the file does not have drop."""
@@ -230,6 +235,8 @@ def read(path, scan=None):
     present = np.zeros((P, E), bool)
     calib = np.full((P, E, 3), np.nan)
     ctime = np.full((P, E), np.nan)
+    real = np.full((P, E), np.nan)
+    live = np.full((P, E), np.nan)
     good = np.full((P, E), np.nan)
     allev = np.full((P, E), np.nan)
     fac = np.full((P, E), np.nan)
@@ -248,6 +255,10 @@ def read(path, scan=None):
                 calib[p, e] = cal[:3]
             if pr.get('Time'):
                 ctime[p, e] = pr['Time'][0]
+                if len(pr['Time']) > 1:
+                    real[p, e] = pr['Time'][1]
+                if len(pr['Time']) > 2:
+                    live[p, e] = pr['Time'][2]
             fac[p, e] = 1.0
             rec = dct[j]
             if rec is not None:
@@ -267,7 +278,7 @@ def read(path, scan=None):
     return ElementSpectra(elements=elements, counts=counts, present=present, calib=calib, ctime=ctime,
                           good_events_cps=good, all_events_cps=allev, dt_factor=_fill_factor(fac, present),
                           dtc=dtc, dct_raw=raw.astype(str), monc=monc, monp=monp, q=q, energy=energy,
-                          mca_point=np.arange(P), frame=np.arange(P) + 1)
+                          mca_point=np.arange(P), frame=np.arange(P) + 1, real=real, live=live)
 
 
 def _fill_factor(fac, present):
