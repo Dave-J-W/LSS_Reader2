@@ -148,9 +148,14 @@ def complete(page, prov, part=(), spec=''):
     """``prov``, the provenance of the run ``page`` writes (its write-out ``part``), with what it lacks of how the run
     was made (``page.export_made(*part)``): the recipe (``recipe_record``, ``spec`` the SPEC file), the error model
     (``errors_record``; its name also where ``prov`` and its parts recorded none) and the monitor rule
-    (``rule_record``). A record already there is kept; one that cannot be made is left out, and a note says so."""
+    (``rule_record``). A record already there is kept; one that cannot be made is left out, and a note says so (all
+    three where the page cannot say how its run was made: the sidecar is still written)."""
     get = getattr(page, 'export_made', None)
-    made = get(*part) if callable(get) else None
+    try:
+        made = get(*part) if callable(get) else None
+    except Exception as e:                     # noqa: BLE001 (the sidecar is written as before, and says so)
+        log.exception('Export: how the run was made could not be had')
+        return dataclasses.replace(prov, notes=tuple(prov.notes) + ('how it was made could not be recorded: %s' % e,))
     if not made:
         return prov
     notes, new = list(prov.notes), {}

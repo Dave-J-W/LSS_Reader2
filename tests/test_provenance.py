@@ -462,3 +462,8 @@ def test_each_page_says_how_its_run_was_made(qapp):
     assert dyn['recipes'] == [dynamics.recipe([6, 7], fit=kw['fit'], dose='photons', errors=errmod.DEFAULT)]
     assert madewith.rule_record(dyn)['taken'] is False and 'GID Dynamics' in madewith.rule_record(dyn)['why']
     assert madewith.recipe_record(dyn['recipes'])['calls'][0]['method'] == 'dynamics'
+
+    def broken():
+        raise RuntimeError('no recipe')
+    out = madewith.complete(ns(export_made=broken), prov)                  # the sidecar is still written, and says so
+    assert out.recipe is None and out.notes[-1] == 'how it was made could not be recorded: no recipe'
