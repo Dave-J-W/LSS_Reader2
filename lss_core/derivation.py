@@ -22,7 +22,8 @@ leaves its chain for steps of its own). Each step of the chain says its mathemat
 ``derive(provenance)`` makes one; ``Provenance.derivation()`` calls it, and ``Provenance.save`` writes it into the
 ``.provenance.json`` sidecar. ``python -m lss_core.derivation NAME.provenance.json --latex OUT.tex --mermaid OUT.mmd
 --dot OUT.dot`` renders a sidecar's. An experiment's own steps after its chain get their formulas one experiment at a
-time (#960 item 5), each with a test tying its formula to its numbers (``DONE``); they read the recipe's call where
+time (#960 item 5), each with a test tying its formula to its numbers (``DONE``; ``PARTLY`` holds one being written,
+step by step); they read the recipe's call where
 the record keeps it and the background part's factor (``own_context``), and the others say "formula to come". In a
 record of parts the own steps are written once, after the parts, where they act on what the parts' chains gave.
 
@@ -427,16 +428,19 @@ def _c_absorbers(ctx):
 # (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
 
 DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity')     # with formulas; the others' to come
+# an experiment being written step by step: the steps that have their formulas so far (the others say "formula to
+# come"; tests/test_derivation.py keeps MATH to DONE's steps and these)
+PARTLY = {'GID': ('Frame scale', 'Background in counts', 'Per-frame weights', 'Pinhole map', 'Raw data view')}
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
          'Experiment.gisaxs_frame': ('gisaxs', 'gisaxs_cut'), 'Experiment.gisaxs_track': ('gisaxs_track',),
-         'Experiment.reflectivity': ('reflectivity',)}
+         'Experiment.reflectivity': ('reflectivity',), 'Experiment.gid': ('gid',)}
 # each method's positional arguments by name, and the defaults of the keywords the formulas read: the signatures of
 # lss_core.experiment.Experiment's methods (tests/test_derivation.py checks them against the code)
 POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diffuse_track': ('scans', 'band'),
               'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
-              'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',)}
+              'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',), 'gid': ('scans',)}
 DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
                         background_factor=1.0, ignore_negative=False),
             'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
@@ -448,6 +452,7 @@ DEFAULTS['reflectivity'] = dict(slit=(21, 11), bg_offset=0.5, direction='H', qc=
                                 rrf=True, drops=None, factors=None, method='joint', foil_prior=True, between_scans=None,
                                 output=None, step_error=None, rf_smear=None, low_qz_slit=False)
 DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
+DEFAULTS['gid'] = dict(params=None, axes='Q', relax=False, background=None, background_factor=1.0)
 DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
 BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
@@ -533,7 +538,12 @@ SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
 BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
                     ('GIXOS and the diffuse track', 'Background and neighbours'),
                     ('GIXOS and the diffuse track', 'Diffuse track'), ('GISAXS', 'Frames summed'),
-                    ('GISAXS', 'Track')}
+                    ('GISAXS', 'Track'), ('GID', 'Background in counts')}
+# GID's settings each step shows among its values, read from the recipe's params (GIDParams), where recorded
+GID_SHOWN = {'Per-frame weights': ('area_correction', 'polarisation', 'angles', 'footprint', 'arm_correction',
+                                   'row_min', 'row_max'),
+             'Pinhole map': ('response', 'beam_levels', 'distance', 'pinhole_distance_mm', 'join_estimator',
+                             'join_method', 'apply_joins', 'min_frames', 'transverse', 'qz_decimals')}
 
 
 def _own_values(experiment, step, ctx):
@@ -548,6 +558,16 @@ def _own_values(experiment, step, ctx):
     if (experiment, step) == ('Reflectivity', 'Absorbers out') and ctx.rows:
         by_scan = {r.scan: r.absorber_factor for r in ctx.rows}
         out.append(('A(n)', ', '.join('scan %s: %.6g' % (k, v) for k, v in sorted(by_scan.items()))))
+    if (experiment, step) == ('GID', 'Frame scale') and ctx.rows:
+        spans = (('s_k', _span([r.scale for r in ctx.rows])), ('n_k', _span([r.n for r in ctx.rows])))
+        out += [(k, s) for k, s in spans if s]
+    if experiment == 'GID' and step in GID_SHOWN and ctx.call is not None:
+        try:                           # a recipe is a file a user can edit: its values never stop a derivation
+            p = _gd_params(ctx)[1]
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+            p = None
+        if p is not None:
+            out += [(k, _said(getattr(p, k))) for k in GID_SHOWN[step]]
     for name in SHOWN.get((experiment, step), ()):
         known, v = _arg(ctx, name)
         if known:
@@ -1274,6 +1294,352 @@ def _rf_finish(ctx):
     return Math(value, error, ((r'y_i, \sigma_i', 'the patched curve and its error column'),
                                (r'N_f', 'a typed norm factor (1 where none)')),
                 why=why, refs=(ALS_NIELSEN,) if made else ())
+
+
+# ---- GID (Experiment.gid; lss_core.gid, lss_core.pinhole)
+GD = 'GID'
+COWAN = ('G. Cowan, Statistical Data Analysis, Oxford University Press, 1998, ch. 6 (the method of maximum '
+         'likelihood: a Poisson rate shared by cells, and an estimator\'s variance from the curvature)')
+
+
+def _gd_params(ctx):
+    """(recorded, GIDParams) the map was made with: the recipe's ``params`` read, never executed (a GIDParams' text
+    through lss_core.live.value; a dict of settings on the defaults, as Experiment.gid takes one), GIDParams' defaults
+    where the call gives none; (False, the defaults) where the record holds no recipe."""
+    from .gid import GIDParams
+    known, p = _arg(ctx, 'params')
+    if not known or p is None:
+        return known, GIDParams()
+    if isinstance(p, dict):
+        return True, GIDParams(**p)
+    from .live import value
+    got = value(p)
+    if not isinstance(got, GIDParams):
+        raise ValueError('params %r is not a GIDParams' % (p,))
+    return True, got
+
+
+def _gd_legacy(ctx, value, words):
+    """The Math of a pinhole step when the map is the legacy (slit) patch (GIDParams.pinhole False)."""
+    return Math(value, '', (), applied=False, why='the legacy (slit) patch (pinhole False, gid.legacy_patch): %s'
+                                                  % words)
+
+
+_GD_FRAME_SYMBOLS = ((r'N_{k,ij}', "frame k's counts at row i, column j as read (the flat field applied; camserver's "
+                                   "masked pixels −2)"),
+                     (r'M_k', "frame k's divisor (the record's rows)"),
+                     (r'n_k', "frame k's normalisation number, the record's n = M / s"))
+
+
+@_math(GD, 'Frame scale')
+def _gd_scale(ctx):
+    pre = ctx.pre
+    if pre.by == 'photons':
+        s = r's_k = A(n_k)\,\pi_k' if pre.absorbers else r's_k = \pi_k'
+        why = ("per incident photon ('photons'): %s × Monc's counts per incident photon, its gain in it, Monc's dark "
+               "rate %s" % ('A(n)' if pre.absorbers else 'the absorbers kept in (A = 1)',
+                            'subtracted at the scan\'s rate (photons_dark)' if pre.photons_dark else
+                            'not subtracted'))
+    elif pre.absorbers:
+        s = r's_k = A(n_k)\,g_k' if pre.gain else r's_k = A(n_k)'
+        why = "the absorbers out ('absorbers')" + (", with the divisor's gain" if pre.gain else ', no gain')
+    else:
+        s = r's_k = g_k' if pre.gain else r's_k = 1'
+        why = ("per monitor count ('monitor'), the absorbers kept in" +
+               (", with the divisor's gain" if pre.gain else ', as collected (no gain)'))
+    value = _rows(s, r'R_{k,ij} = \frac{N_{k,ij}}{M_k}\,s_k = \frac{N_{k,ij}}{n_k},\qquad n_k = \frac{M_k}{s_k}')
+    syms = _GD_FRAME_SYMBOLS + (
+        (r's_k', "what frame k over its divisor is multiplied by (gid.frame_scale; the record's rows: A(n) × gain "
+                 "× per photon)"),
+        (r'g_k', "the divisor's gain S_ref/S (GIDParams.gain, Experiment._scan_gain)"),
+        (r'A(n_k)', "the absorbers' factor 1/T(n, E) at the frame's setting and energy (absorbers.model_for, the "
+                    "calibrated foils as preferred)"),
+        (r'\pi_k', "Monc's counts per incident photon at the scan's energy (flux.photon_factor)"))
+    return Math(value, '', syms, why=why + "; the map's counts are not divided: n_k enters the weights (Per-frame "
+                                           "weights), so the map's σ stays in counts")
+
+
+_GD_B_SYMBOLS = ((r'\tilde N_{k,ij}, V_{k,ij}', 'the counts the map bins and their variance'),
+                 (r'\kappa_k', "frame k's raw counts per unit of B, the factor included: f M_k / (A'(n_k) g'_k), its "
+                               "divisor, absorber factor and gain as the reduction's PreReduction gives them "
+                               "(normalise.counts_per_unit)"))
+
+
+@_math(GD, 'Background in counts')
+def _gd_background(ctx):
+    known, p = _gd_params(ctx)
+    if known and not p.pinhole:
+        return _gd_legacy(ctx, r'\tilde N_{k,ij} = N_{k,ij} - \kappa_k B_{ij}',
+                          'gid.net_frame takes κB off the counts in the same way')
+    f = ctx.background_factor
+    if f is None:
+        value = r'\tilde N_{k,ij} = \max(N_{k,ij},\,0),\qquad V_{k,ij} = \tilde N_{k,ij}'
+        return Math(value, '', _GD_FRAME_SYMBOLS[:1] + _GD_B_SYMBOLS[:1],
+                    why="no Background frames (the record has no background part): the counts as read, a masked "
+                        "pixel (< 0) counting nothing; their variance the counts themselves (Poisson), not the chain's "
+                        "pixel errors (pinhole.frame_counts)")
+    bval, bvar, _ = _background_image(ctx)
+    value = _rows(bval, r'\tilde N_{k,ij} = N_{k,ij} - \kappa_k B_{ij},\qquad V_{k,ij} = N_{k,ij} + \kappa_k^2\,'
+                        r'\sigma^2_{B,ij}\qquad (N_{k,ij} \ge 0;\ \ \tilde N_{k,ij} = V_{k,ij} = 0\ \text{where } '
+                        r'N_{k,ij} < 0)',
+                  r"\kappa_k = f\,\frac{M_k}{A'(n_k)\,g'_k},\qquad f = %s" % _num(f))
+    return Math(value, bvar, _GD_FRAME_SYMBOLS[:2] + _GD_B_SYMBOLS + _B_SYMBOLS[:4],
+                why="the record's background part at f = %g: κB taken off each frame's counts, not clipped at 0 (a "
+                    "cell with no signal averages to zero), its variance N + κ²σ_B² on the pixels counted (#466, "
+                    "pinhole.frame_counts); the response is fitted to the counts as measured, N (#467), and the "
+                    "distance calibrated on the frames without the background" % f)
+
+
+_GD_ANGLES = _rows(
+    r'w_x = -(j - c_0)\,p,\quad w_y = (i - r_0)\,p,\quad D_v = D_s + g_{l3}\Big(\frac{1}{\cos\beta_0} - 1\Big),\quad '
+    r'\beta_0 = \arcsin(2\sin\alpha - \sin\alpha_t)',
+    r"w_y \leftarrow w_y - (D_v - D'_p)\,\frac{w_x\sin\beta_0\cos\delta_k + w_y\sin\delta_k}{D_v\sin\delta_k - w_x"
+    r"\cos\beta_0\cos\delta_k},\qquad D'_p = D_p\ \ (|\delta_k| > 1^{\circ},\ D_p > 0;\ \text{else } D_v)",
+    r"u = w_x,\quad v = D'_p\cos\beta_0 - w_y\sin\beta_0,\quad w = D'_p\sin\beta_0 + w_y\cos\beta_0,\qquad "
+    r"2\theta_{k,ij} = \delta_k - \operatorname{atan2}(u, v),\quad \beta_{k,ij} = \operatorname{atan2}\big(w,\ "
+    r"\sqrt{u^2 + v^2}\big)")
+_GD_GEOMETRY = ((r'\delta_k', "frame k's Det_Th"), (r'c_0, r_0', "the direct beam's column and row"),
+                (r'p', 'the pixel size (0.172 mm)'),
+                (r'D_p', 'the S4–detector distance the map is made at (Pinhole map)'),
+                (r'D_s, g_{l3}', "the sample–detector distance (#B1 3rd number) and the arm's g_l3 (#G0 8th; 0 "
+                                 "without the arm correction)"),
+                (r'\alpha, \alpha_t', 'the incidence from Qz and the true incidence'))
+
+
+@_math(GD, 'Per-frame weights')
+def _gd_weights(ctx):
+    known, p = _gd_params(ctx)
+    if known and not p.pinhole:
+        return _gd_legacy(ctx, r'W_{k}', "its profiles are normalised frame by frame (monitor, footprint "
+                                         "(cal_area) and polarisation) with no weights")
+    phys = p.response.startswith('physical')
+    area = p.area_correction and not phys
+    pol = p.polarisation
+    exact = p.angles != 'per_axis'
+    value = _rows(
+        r'W_{k,ij} = n_k\,%s%s,\qquad i_{\min} \le i \le i_{\max},\ \ j \in J_k'
+        % (r'A_k(2\theta^{c}_{k,j})' if area else '', r'\,P(2\theta_{k,ij},\,\beta_{k,ij})' if pol else ''),
+        r'2\theta^{c}_{k,j} = \delta_k + \arctan\frac{(j - c_0)\,p}{D_p}',
+        (r'A_k(\theta) = \frac{\big|F_k \cap S(|\theta|)\big|}{|F_k|},\qquad F_k = \Big[-\frac{S_{1v}}{2\sin\alpha_t},'
+         r'\ \frac{S_{1v}}{2\sin\alpha_t}\Big]\times\Big[-\frac{S_{1h}}{2},\ \frac{S_{1h}}{2}\Big]' if area else ''),
+        (r'S(\theta) = \big\{(x, y):\ y\cos(\theta - \phi) - x\sin(\theta - \phi) \ge -d,\ \ x\sin(\theta + \phi) - '
+         r'y\cos(\theta + \phi) \ge -d\big\},\quad \phi = \arcsin\frac{(S_{4h} + p)/2}{\Lambda},\quad d = \frac{S_{4h}'
+         r'\,D_s + p\,(D_s - D_p)}{2\Lambda},\quad \Lambda = \sqrt{\tfrac{1}{4}(S_{4h} + p)^2 + D_p^2}' if area
+         else ''),
+        r'P(2\theta, \beta) = 1 - (\sin 2\theta\,\cos\beta)^2' if pol else '',
+        _GD_ANGLES if exact else r'2\theta_{k,ij} = 2\theta^{c}_{k,j},\quad \beta_{k,ij} = \beta_0 + \arctan\frac{(i - '
+                                 r'r_0)\,p}{D_v}',
+        r'J_k = \big[\lceil\max(c_0 - S_{5L}\,\tfrac{\rho}{p},\ j_F^{-},\ 0)\rceil,\ \lfloor\min(c_0 + S_{5R}\,'
+        r'\tfrac{\rho}{p},\ j_F^{+},\ n_c - 1)\rfloor\big],\qquad \rho = \frac{D_p}{D_p - 32\ \mathrm{mm}}')
+    syms = ((r'W_{k,ij}', "pixel (i, j) of frame k's weight: what its counts are divided by in the map (before the "
+                          "response and the joins)"),
+            (r'i_{\min}, i_{\max}', "GIDParams' row_min and row_max (the rows used: %s to %s)"
+             % ((p.row_min, p.row_max) if known else ('row_min', 'row_max, the frames\' last by default'))),
+            (r'J_k', "frame k's usable columns (pinhole.frame_columns): those S5 passes from the pinhole and that see "
+                     "the footprint through all of S4's opening (footprint 'exact': j_F the inner edges of the S4 "
+                     "window, traced by pinhole.column_at_source, IDL's high edge kept with the arm raised above 1°; "
+                     "'idl': PD_PIN_RANGE's window); elsewhere nothing is binned"),
+            (r'S_{1h}, S_{1v}, S_{4h}, S_{5L}, S_{5R}', "the slits' openings (mm; S1 across and along, S4 across, S5 "
+                                                          "towards low and high columns)"),
+            (r'n_c', 'the columns of the frame')) + _GD_GEOMETRY
+    if area:
+        syms += ((r'A_k', "the fraction of the footprint F_k (S1v / sin α_t along the beam × S1h across) inside the "
+                          "strip of rays through S4 (S4h wide, D_s − D_p from the sample) and the pixel (p wide, at "
+                          "D_s), at the column's in-plane angle (pinhole.area_fractions, the window's calArea "
+                          "arithmetic: the exact clip to 1e-9, tests/test_pinhole_area_symmetry.py)"),)
+    words = ['n = M / s from the Frame scale']
+    words.append('the footprint fraction at the column\'s 2θ through the pinhole' if area else
+                 ('no footprint fraction (the physical response includes it)' if phys else
+                  'no footprint fraction (area_correction False)'))
+    words.append('the polarisation of a horizontally polarised beam at each pixel\'s angles' if pol else
+                 'no polarisation (polarisation False)')
+    words.append("each pixel's exact (2θ, β), IMG_COO_CONV ('exact')" if exact else
+                 "the column's 2θ and the row's β ('per_axis', as before 2026-11-19)")
+    if not known:
+        words.append('the settings are %s (the defaults written)' % NOT_RECORDED)
+    return Math(value, '', syms, why='; '.join(words) + "; the only place the normalisation enters the map")
+
+
+def _gd_distance(p, known):
+    """(LaTeX, words) of the S4–detector distance the map was made at (gid.patch_distance): typed (or the worksheet's
+    Fit), the header's, or calibrated from the set's single frames."""
+    if known and p.pinhole_distance_mm:
+        return (r'D_p = %s\ \mathrm{mm}' % _num(p.pinhole_distance_mm),
+                'D_p typed (pinhole_distance_mm, or a reliable Fit of the worksheet): every frame at it')
+    if known and p.distance == 'header':
+        return r'D_p = D_p^{\mathrm{hdr}}', "D_p the header's (#B1 4th number) of each frame (distance 'header')"
+    return (r'D_p = \hat D_p\ \ (\text{the set calibrated; } D_p^{\mathrm{hdr}} \text{ where no level calibrates '
+            r'reliably})',
+            "D_p calibrated from the set's single frames (distance 'calibrate', gid.set_distance: the first Qz level "
+            "that calibrates reliably, else the header's); its value is the result's info['join']['distance'], not "
+            "in the record" + ('' if known else '; the distance mode is %s (the default written)' % NOT_RECORDED))
+
+
+def _gd_response(p):
+    """(LaTeX, symbols, words) of the column response ``p.response`` (pinhole.level_map)."""
+    if p.response == 'beam':
+        shared = p.beam_levels == 'shared'
+        value = _rows(
+            r'W_{k,ij} \leftarrow W_{k,ij}\,R(x_{k,j}),\qquad x_{k,j} = \frac{\mathbf{m}\cdot\mathbf{L}}{m_x},\ \ '
+            r'\mathbf{m} = (\mathbf{P}_{k,j} - \mathbf{L})\times\mathbf{e}_v,\ \ \mathbf{L} = (D_v - D_p)\,\mathbf{n}',
+            r'R^{(t+1)}(x_m) = \frac{\sum_{x_{k,j}\in m} N^{\mathrm{m}}_{k,ij}}{\sum_{x_{k,j}\in m} W_{k,ij}\,'
+            r'F_{s(k)}\,S^{(t)}_{%sb(k,ij)}},\qquad S^{(t)}_{%sb} = \frac{\sum_{%sb} N^{\mathrm{m}}_{k,ij}}'
+            r'{\sum_{%sb} W_{k,ij}\,F_{s(k)}\,R^{(t)}(x_{k,j})},\qquad R^{(0)} = 1,\ \ t < 20'
+            % (('\\ell,', '\\ell ', '\\ell,', '\\ell,') if shared else ('', '', '', '')))
+        syms = ((r'x_{k,j}', "the point on the beam axis (mm) column j of frame k looks at through S4: the plane of "
+                             "its pixel at the direct-beam row and the S4 line meets the axis there "
+                             "(pinhole.source_positions, ray_geometry); P the pixel, n the arm, e_v the detector's "
+                             "vertical"),
+                (r'x_m', 'the beam axis in bins of 1 mm from the least x; R(x) scaled to mean 1 over its lit bins '
+                         'after each step, 1 where a column\'s x falls in none'),
+                (r'N^{\mathrm{m}}_{k,ij}', 'the counts as measured, max(N, 0) (with a background: not N − κB, #467)'),
+                (r'F_s', "each scan's scale in the same alternation (the first 1), so that R does not take up a scale "
+                         "between scans; not applied"))
+        if shared:
+            syms += ((r'S_{\ell b}', 'each Qz level its own S(2θ), one R(x) fitted over every level of the set at once '
+                                     '(pinhole.shared_beam, #500)'),)
+            words = "the response 'beam': one light R(x) along the beam axis for the whole set (beam_levels 'shared')"
+        else:
+            words = ("the response 'beam', each level its own R(x) (beam_levels 'each'), those after the first "
+                     "scaled to the first's mean over the stretch every level lights, less 2 mm at each end, where it "
+                     "is 5 mm or more (#489)")
+        return value, syms, words
+    if p.response in ('fit', 'physical+fit'):
+        fit = _rows(
+            r'W_{k,ij} \leftarrow W_{k,ij}\,R_j,\qquad R^{(t+1)}_j = \frac{\sum_{k,i} N^{\mathrm{m}}_{k,ij}}{\sum_{k,i} '
+            r'W_{k,ij}\,F_{s(k)}\,S^{(t)}_{b(k,ij)}},\qquad S^{(t)}_b = \frac{\sum_{b} N^{\mathrm{m}}_{k,ij}}{\sum_{b} '
+            r'W_{k,ij}\,F_{s(k)}\,R^{(t)}_j},\qquad R^{(0)} = 1,\ \ t < 20')
+        syms = ((r'R_j', 'one factor per column, scaled to mean 1 over the columns with light after each step; 1 '
+                         'where a column has none'),
+                (r'N^{\mathrm{m}}_{k,ij}', 'the counts as measured, max(N, 0) (with a background: not N − κB, #467)'),
+                (r'F_s', "each scan's scale in the same alternation (the first 1), so that R does not take up a scale "
+                         "between scans (P42); not applied"))
+        if p.response == 'fit':
+            return fit, syms, "the response 'fit': one factor per column, fitted by alternation (the review's §7.3)"
+    phys = _rows(
+        r'W_{k,ij} \leftarrow W_{k,ij}\,R^{\mathrm{ph}}_{k,j},\qquad R^{\mathrm{ph}}_{k,j} = L\,\big\langle B(x + y\cot '
+        r'2\theta_{k,j})\big\rangle,\qquad B(x) = \frac{\sin\alpha_t}{\Gamma\,\sigma_v\sqrt{2\pi}}\exp\Big(-\frac{((x '
+        r'- x_0)\sin\alpha_t)^2}{2\sigma_v^2}\Big)\ \ (|x| \le L/2)',
+        r'(\hat x_0, \hat\sigma_v) = \arg\min \sum_{k,j}\frac{\big(N^{\mathrm{m}}_{k,j} - W_{k,j} R^{\mathrm{ph}}_{k,j} '
+        r'F_{s(k)} S_{b(k,j)}\big)^2}{\max\big(W_{k,j} R^{\mathrm{ph}}_{k,j} F_{s(k)} S_{b(k,j)},\ 1\big)}')
+    psyms = ((r'\langle\cdot\rangle', "the mean over rays through 3 points across the pixel and 3 across S4's opening "
+                                      "(to the beam axis, pinhole.source_x) and 5 Gauss–Hermite points y of the "
+                                      "beam's horizontal profile (FWHM beam_h_fwhm_mm)"),
+             (r'L, \Gamma', 'the footprint S1v / sin α_t and the fraction of the vertical profile S1 passes'),
+             (r'x_0, \sigma_v', "the beam's centre on the sample and its vertical σ (FWHM / 2.355), fitted (Nelder–Mead, "
+                                "from three starts) unless given, the rows summed; no error is carried into σ"),
+             (r'N^{\mathrm{m}}_{k,j}, W_{k,j}', "the column's counts as measured and weights, its rows summed; S(2θ) "
+                                                 "and F_s worked out for each trial (8 alternations)"))
+    if p.response == 'physical':
+        return phys, psyms, ("the response 'physical': the light of a Gaussian beam on the footprint, in absolute "
+                             "terms (it includes the footprint fraction, and keeps the level's scale)")
+    if p.response == 'physical+fit':
+        return (_rows(phys, fit), psyms + syms,
+                "the response 'physical+fit': the physical light, then one factor per column on top (what physics "
+                "misses), its scale kept")
+    return r'R = 1', (), "no response ('none')"
+
+
+_GD_JOIN_SCORE = (r'\sum_{b}\Big(\frac{N_{a,b}}{f} - \frac{(N_{a,b} + N_{s,b})\,W_{a,b}}{f\,W_{a,b} + W_{s,b}}\Big) '
+                  r'= 0')
+
+
+@_math(GD, 'Pinhole map')
+def _gd_map(ctx):
+    known, p = _gd_params(ctx)
+    if known and not p.pinhole:
+        return Math(_rows(r"\text{each frame's } \texttt{columns} \text{ columns about } c_0 \text{ summed into one "
+                          r'profile at } \delta_k,\ \text{normalised, then the scans and the levels joined by '
+                          r'interpolated ratios}'), '', (),
+                    why="the legacy (slit) patch (pinhole False, gid.legacy_patch, the window's before 2026-11-18); "
+                        "no closed form is written here")
+    dist, dwords = _gd_distance(p, known)
+    resp, rsyms, rwords = _gd_response(p)
+    ml = p.join_estimator != 'ivw'
+    scan_fit = (r'\hat f_s:\ ' + _GD_JOIN_SCORE + r',\qquad W_{k\in s} \leftarrow W_{k}/\hat f_s' if ml else
+                r'\hat f_s = \frac{\sum_b w_b\,r_b}{\sum_b w_b},\ \ r_b = \frac{N_{a,b}/W_{a,b}}{N_{s,b}/W_{s,b}},\ \ w_b '
+                r'= \Big(r_b^2\big(\tfrac{1}{N_{a,b}} + \tfrac{1}{N_{s,b}}\big)\Big)^{-1},\qquad W_{k\in s} '
+                r'\leftarrow W_{k}/\hat f_s')
+    level_fit = (r'\hat\lambda_\ell:\ \sum_{\beta}\Big(\frac{N^{e}_{a,\beta}}{\lambda} - \frac{(N^{e}_{a,\beta} + '
+                 r'N^{e}_{\ell,\beta})\,W^{e}_{a,\beta}}{\lambda W^{e}_{a,\beta} + W^{e}_{\ell,\beta}}\Big) = 0,\quad '
+                 r'W^{e}_{\beta} = \frac{m_\beta^2}{\sum_{c} 1/\Sigma W_{c\beta}},\quad N^{e}_{\beta} = '
+                 r'\frac{W^{e}_{\beta}}{m_\beta}\sum_{c}\frac{\Sigma N_{c\beta}}{\Sigma W_{c\beta}}' if ml else
+                 r'\hat\lambda_\ell = \frac{\sum_\beta w_\beta\,r_\beta}{\sum_\beta w_\beta},\quad r_\beta = '
+                 r'\frac{\bar I_{a,\beta}}{\bar I_{\ell,\beta}},\ \ \bar I_\beta = \frac{1}{m_\beta}\sum_c \frac{\Sigma '
+                 r'N_{c\beta}}{\Sigma W_{c\beta}},\ \ w_\beta = 1/\sigma^2_{r_\beta}')
+    value = _rows(
+        resp,
+        scan_fit,
+        r'\Sigma N_{b\beta} = \sum_{(k,i,j)\in(b,\beta)} \tilde N_{k,ij},\quad \Sigma W_{b\beta} = \sum_{(k,i,j)\in'
+        r'(b,\beta)} W_{k,ij},\quad \Sigma V_{b\beta} = \sum_{(k,i,j)\in(b,\beta)} V_{k,ij},\qquad \Delta_{2\theta} = '
+        r'\frac{p}{D_p},\ \ \Delta_\beta = \frac{p}{D_v}',
+        level_fit if p.apply_joins else '',
+        r'I_{b\beta} = \bar M\,\frac{\sum_\ell \Sigma N^{\ell}_{b\beta}}{\sum_\ell \Sigma W^{\ell}_{b\beta}/\hat'
+        r'\lambda_\ell},\qquad \bar M = \frac{1}{|\mathcal{L}|}\sum_\ell \bar M_\ell',
+        r'I_{b\beta} \leftarrow I_{b\beta} - o_{b\beta}\,\frac{I_{b+1,\beta} - I_{b-1,\beta}}{x_{b+1,\beta} - '
+        r'x_{b-1,\beta}},\qquad o_{b\beta} = \frac{\sum_{(b,\beta)} W_{k,ij}\,(2\theta_{k,ij} - c_b)}{\sum_{(b,\beta)} '
+        r'W_{k,ij}},\quad x_{b\beta} = c_b + o_{b\beta}',
+        dist)
+    error = _rows(
+        r'\sigma^2_{b\beta} = \sigma^2_{\mathrm{c},b\beta} + \sigma^2_{1,b\beta} + \sigma^2_{\mathrm{j},b\beta},'
+        r'\qquad \sigma_{\mathrm{c},b\beta} = \bar M\,\frac{\sqrt{\sum_\ell \Sigma V^{\ell}_{b\beta}}}{\sum_\ell '
+        r'\Sigma W^{\ell}_{b\beta}/\hat\lambda_\ell},\qquad \sigma_{1,b\beta} = \frac{\bar M}{\sum_\ell \Sigma '
+        r'W^{\ell}_{b\beta}/\hat\lambda_\ell}\ \ \Big(\sum_\ell \Sigma V^{\ell}_{b\beta} < 3.5;\ \text{else } 0\Big)',
+        r'\sigma_{\mathrm{j},b\beta} = I_{b\beta}\sqrt{h_{b\beta}^{\top} C\,h_{b\beta}},\qquad C = \Psi\,'
+        r'\mathrm{diag}\big((\sigma_{\hat f}/\hat f)^2,\ (\sigma_{\hat\lambda}/\hat\lambda)^2\big)\,\Psi^{\top}'
+        if p.apply_joins else '',
+        r'\sigma_{\hat f} = \Big(\sum_b \frac{N_{a,b}}{\hat f^2} - \frac{(N_{a,b} + N_{s,b})\,W_{a,b}^2}{(\hat f W_{a,b} '
+        r'+ W_{s,b})^2}\Big)^{-1/2}\ \ \text{(and } \sigma_{\hat\lambda} \text{ likewise, on } N^{e}, W^{e})' if ml
+        and p.apply_joins else '',
+        r'\text{on the centres: } \sigma_{\mathrm{j}} \leftarrow \sigma_{\mathrm{j}}\,\frac{I^{\mathrm{new}}}'
+        r'{I^{\mathrm{old}}},\quad \sigma^2 \leftarrow \sigma^2 + \sigma^2_{\mathrm{j}}\Big(\Big(\frac{I^{\mathrm{new}}}'
+        r'{I^{\mathrm{old}}}\Big)^2 - 1\Big)')
+    syms = rsyms + (
+        (r'\ell', "a Qz level: the frames whose Qz rounded to qz_decimals (%s) agree" % (p.qz_decimals if known else
+                                                                                       'qz_decimals')),
+        (r'b, \beta', "a 2θ bin (one column wide at the first frame's D_p, the grid shared by every level, "
+                      "pinhole.shared_edges) and a β bin (one row at the direct beam); a pixel in the bin its angles "
+                      "fall in (no split pixels)"),
+        (r'a, s', "the scans of the level joined so far (their factors applied) and the scan being joined, taken in "
+                  "order of the bins they share; N, W their counts and weights in 2θ bin b, the rows summed"),
+        (r'c, m_\beta', 'the 2θ bins both the levels below and level ℓ have at β, and their number: each β bin of the '
+                        'overlap enters with the equal-weight mean of its cells (pinhole.level_factor_ml)'),
+        (r'\bar M_\ell', "the mean divisor of level ℓ's frames"),
+        (r'c_b', "bin b's centre: a cell's ΣN/ΣW is the intensity at its pixels' W-weighted mean 2θ; the first and last "
+                 "bins, and a cell beside NaN, keep theirs (#501)"),
+        (r'h_{b\beta}, \Psi', "the (level, scan) units' shares of the cell's weight, and each unit's log scale over the "
+                              "joins' own errors (pinhole.chain_sensitivity): the join part is common to a level's "
+                              "cells (#245)"),
+        (r'\sigma_1', "one count more where a cell's counting variance is under 3.5 counts² (#448)"))
+    words = [dwords, rwords]
+    words.append("the scans' and levels' factors by likelihood, each bin's counts split between the two binomially "
+                 "(join_estimator 'ml', P46), their errors from the curvature" if ml else
+                 "the factors as inverse-variance means of the bins' ratios (join_estimator 'ivw')")
+    if p.join_method == 'joint':
+        words.append("then every (level, scan) unit refitted at once on the (2θ, β) cells by one multinomial "
+                     "likelihood (join_method 'joint', pinhole.joint_scales), its covariance the fit's")
+    if not p.apply_joins:
+        words.append('the factors fitted and reported, not applied (apply_joins False: the data as collected)')
+    words.append("kept: the 2θ bins seen by %s frames or more and the β range every kept bin covers; the levels' rows "
+                 "rebinned to one β grid (the largest row step), the 2θ bins %s" % (
+                     p.min_frames, 'every level has' if p.transverse == 'intersection' else 'any level has'))
+    words.append("no monitor term: σ is the counting part (the counts' own, or N + κ²σ_B²), one count where faint, "
+                 "and the joins' part; the distance's error is not in σ (a centre's, GIDResult.distance_error)")
+    return Math(value, error, syms, why='; '.join(words), refs=(COWAN,))
+
+
+@_math(GD, 'Raw data view')
+def _gd_raw(ctx):
+    value = _rows(r"R_{ij} = \frac{N_{ij}}{M}\,g\,A(n),\qquad (2\theta, \beta)\ \text{at the pixels' corners } (i \pm "
+                  r'\tfrac{1}{2},\ j \pm \tfrac{1}{2})', _GD_ANGLES)
+    return Math(value, '', ((r'g', "the divisor's gain or Monc's counts per incident photon (Experiment._scan_gain), "
+                                   "1 without a PreReduction"),
+                            (r'A(n)', "the absorbers' factor with the absorbers out, 1 kept in or not known at the "
+                                      "scan's energy")) + _GD_FRAME_SYMBOLS[:2] + _GD_GEOMETRY,
+                applied=False,
+                why="%s: the Raw data page shows each frame alone (Experiment.gid_view_image): its counts over its "
+                    "divisor, times the gain and A(n), on its pixels' exact 2θ and β at the header's D_p unless the "
+                    "settings give one; no step of the map" % (ctx.reduction or 'this result'))
 
 
 # ---------------------------------------------------------------- the records

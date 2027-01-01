@@ -4106,3 +4106,19 @@ moves: these are records.
   frames' and the background's chains (before, they were written twice).
 - **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is
   version 2.
+
+## The derivation writes GID's formulas (2027-01-01, #960)
+
+A GID map's derivation (`result.provenance.derivation()`, and the `derivation` its `.provenance.json` sidecar holds)
+now gives the mathematics of GID's own steps, under the settings its recipe recorded. Where the record holds no
+recipe, it writes the defaults and says so. No number in any data file moves: these are records.
+
+- **The map.** Each frame's scale (per monitor, the absorbers out, or per incident photon) goes into its weights,
+  never into its counts. The background is taken off in counts, N − κB, with the variance N + κ²σ_B². Each pixel's
+  weight is n × the footprint fraction × the polarisation, at its exact 2θ and β (the transform written out). The map
+  then gives the response ('fit', 'beam' with one light for the set or per level, 'physical'), the scans' and the
+  levels' factors (the likelihood each maximises, and its error), the cells ΣN/ΣW times the mean monitor moved to
+  their bins' centres, and σ's three parts. The S4–detector distance is the header's, typed, or calibrated. Checked on
+  NX 11 + 12, with 'fit' and with 'beam': the map and its σ rebuilt from the frames' pixels agree to 1e-12.
+- **The Raw data view** is written as one frame over its divisor, times its gain and A(n), on its pixels' exact 2θ
+  and β. In a map's derivation it shows as no step of the map.

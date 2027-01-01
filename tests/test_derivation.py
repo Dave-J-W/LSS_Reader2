@@ -37,8 +37,10 @@ def test_every_step_of_every_chain_and_of_the_experiments_done_has_its_mathemati
     come (until 2027-01-01 only the chains' steps had any)."""
     want = {(k, s.name) for k, steps in chains.CHAINS.items() for s in steps}
     want |= {(e, s.name) for e in D.DONE for s in chains.EXPERIMENTS[e].steps}
+    want |= {(e, s) for e, steps in D.PARTLY.items() for s in steps}    # an experiment being written, step by step
     assert set(D.MATH) == want
-    assert set(D.DONE) <= set(chains.EXPERIMENTS)
+    assert set(D.DONE) <= set(chains.EXPERIMENTS) and not set(D.DONE) & set(D.PARTLY)
+    assert all(set(steps) < {s.name for s in chains.EXPERIMENTS[e].steps} for e, steps in D.PARTLY.items())
 
 
 def test_the_recipe_s_defaults_are_the_methods():
@@ -82,8 +84,11 @@ def test_a_chain_stops_where_its_experiment_leaves_it_and_the_experiments_steps_
     assert [o.step for o in g.operations if o.kind == 'pilatus'][-1] == 'Gain'
     own = [o for o in d.operations if o.kind == 'Reflectivity']
     assert all(o.math.value and o.math.why for o in own)                # written since #960 item 5
-    gid = [o for o in g.operations if o.kind == 'GID']
-    assert gid and all(not o.math.value and o.math.why == D.TO_COME for o in gid)   # GID's formulas are to come
+    gid = [o for o in g.operations if o.kind == 'GID']            # GID's steps written since #960 item 5, one by one
+    assert gid and all(bool(o.math.value) == (('GID', o.step) in D.MATH) for o in gid)
+    assert all(o.math.why == D.TO_COME for o in gid if ('GID', o.step) not in D.MATH)
+    flu = [o for o in D.derive(_prov('vortex', reduction='Experiment.fluorescence')).operations if o.kind != 'vortex']
+    assert flu and all(not o.math.value and o.math.why == D.TO_COME for o in flu)   # Fluorescence's are to come
 
 
 # ---------------------------------------------------------------- the settings choose the mathematics
@@ -299,7 +304,12 @@ def _own_records():
             _cut_record(background=False, direction='Q V', rng=(-0.01, 0.01), axes='beta-alpha'),
             _cut_record(background=False, direction='Pix H', rng=(50, 56), axes='Qxy'),
             _cut_record(background=False, direction='Q H', rng=(0.02, 0.03), axes='Qxy'),
-            _cut_record(background=False, direction='Q H', rng=(0.02, 0.03))]
+            _cut_record(background=False, direction='Q H', rng=(0.02, 0.03)),
+            _gd_record(), _gd_record(**gidmod_before_483()), _gd_record(background=True, pre=P()),
+            _gd_record(pinhole_distance_mm=265.9, response='physical', join_estimator='ivw', join_method='joint'),
+            _gd_record(pre=P(by='photons'), response='physical+fit', apply_joins=False, angles='per_axis',
+                       beam_levels='each'),
+            _gd_record(pinhole=False), _gd_record(recipe=False)]
 
 
 def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_path, capsys):
@@ -1003,3 +1013,495 @@ def test_r_and_r_over_rf_are_the_stitched_curve_normalised():
     assert np.allclose(res.rrf[:, 0], x, rtol=1e-12, atol=0)
     assert np.allclose(res.rrf[:, 1], yy / nu / rf, rtol=1e-12, atol=0)
     assert np.allclose(res.rrf[:, 2], sigma / nu / rf, rtol=1e-12, atol=0)
+
+
+# ---------------------------------------------------------------- GID (#960 item 5: GID's map and distance calibration)
+GD = 'GID'
+GD_ROWS = (Factors.of(11, 0, 2.2e6, 1.0, absorber=12, absorber_factor=1.0),
+           Factors.of(11, 1, 2.3e6, 1.0, absorber=12, absorber_factor=1.0))
+
+
+def _gd_record(recipe=True, background=False, pre=P(gain=False, gain_monp=False, absorbers=False), text=None,
+               **settings):
+    """A GID map's record (its frames, and its background's part) with the map's recipe as the layout writes it
+    (gid.script), the settings ``settings`` on GIDParams'."""
+    from lss_core import gid as gidmod
+    prov = _prov('pilatus', pre, 'Experiment.gid', rows=GD_ROWS)
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=0.5))
+    if not recipe:
+        return prov
+    more = ['background={12: [0, 1]}', 'background_factor=0.5'] if background else []
+    text = text or gidmod.script([11, 12], 'Q', gidmod.GIDParams(**settings), (487, 195), more=more)
+    return _with_recipe(prov, text)
+
+
+def test_gid_formulas_follow_its_record():
+    """GID's steps under its record: the frame scale the normalisation says (per monitor, the absorbers out, per
+    photon), the background in counts or the counts clipped, the weights with or without the footprint fraction
+    and the polarisation, the map's response ('beam' with one light for the set, 'fit', 'physical'), its joins
+    (likelihood, 'ivw', 'joint', not applied) and its distance (calibrated, the header's, typed); the legacy patch in
+    words; without a recipe the default formulas, saying so. The Raw data view is no step of the map."""
+    ops = _own_ops(D.derive(_gd_record()), GD)
+    assert [o.math.applied for o in ops.values()] == [True, True, True, True, True, False]
+    assert ops['Frame scale'].math.value.startswith('s_k = 1') and dict(ops['Frame scale'].values)['n_k'] == \
+        '2.2e+06 to 2.3e+06'
+    assert 'max(N_{k,ij}' in ops['Background in counts'].math.value
+    w = ops['Per-frame weights'].math
+    assert r'A_k(2\theta^{c}_{k,j})' in w.value and r'P(2\theta_{k,ij}' in w.value and 'atan2' in w.value
+    assert dict(ops['Per-frame weights'].values)['angles'] == 'exact'
+    m = ops['Pinhole map'].math
+    assert 'R(x_{k,j})' in m.value and r'S^{(t)}_{\ell,b(k,ij)}' in m.value and r'\hat D_p' in m.value
+    assert r'\hat\lambda_\ell:' in m.value and r'\sigma_{\hat f}' in m.error and m.refs == (D.COWAN,)
+    assert "beam_levels 'shared'" in m.why and 'no monitor term' in m.why
+    assert dict(ops['Pinhole map'].values)['response'] == 'beam' and 'Experiment.gid_view_image' in \
+        ops['Raw data view'].math.why
+    old = _own_ops(D.derive(_gd_record(**gidmod_before_483())), GD)['Pinhole map'].math
+    assert 'R_j' in old.value and r'D_p^{\mathrm{hdr}}' in old.value and "'fit'" in old.why
+    typed = _own_ops(D.derive(_gd_record(pinhole_distance_mm=265.9, response='physical')), GD)
+    assert 'D_p = 265.9' in typed['Pinhole map'].math.value and r'R^{\mathrm{ph}}' in typed['Pinhole map'].math.value
+    assert 'A_k' not in typed['Per-frame weights'].math.value and 'physical' in typed['Per-frame weights'].math.why
+    other = _own_ops(D.derive(_gd_record(join_estimator='ivw', join_method='joint', apply_joins=False,
+                                         polarisation=False, area_correction=False, beam_levels='each')), GD)
+    om = other['Pinhole map'].math
+    assert 'w_b' in om.value and r'\hat\lambda_\ell:' not in om.value and 'joint' in om.why and "'each'" in om.why
+    assert 'P(' not in other['Per-frame weights'].math.value and 'A_k' not in other['Per-frame weights'].math.value
+    back = _own_ops(D.derive(_gd_record(background=True)), GD)['Background in counts']
+    assert r'\kappa_k B_{ij}' in back.math.value and 'f = 0.5' in back.math.value and dict(back.values)['f'] == '0.5'
+    out = _own_ops(D.derive(_gd_record(pre=P())), GD)['Frame scale'].math
+    assert out.value.startswith(r's_k = A(n_k)\,g_k') and "'absorbers'" in out.why
+    photons = _own_ops(D.derive(_gd_record(pre=P(by='photons'))), GD)['Frame scale'].math
+    assert photons.value.startswith(r's_k = A(n_k)\,\pi_k') and 'dark' in photons.why
+    legacy = _own_ops(D.derive(_gd_record(pinhole=False)), GD)
+    assert not legacy['Per-frame weights'].math.applied and 'no closed form' in legacy['Pinhole map'].math.why
+    bare = _own_ops(D.derive(_gd_record(recipe=False)), GD)
+    assert all(bare[k].math.applied and bare[k].math.value for k in ('Per-frame weights', 'Pinhole map'))
+    assert D.NOT_RECORDED in bare['Pinhole map'].math.why and 'response' not in dict(bare['Pinhole map'].values)
+    odd = _own_ops(D.derive(_gd_record(text="gid = exp.gid([11, 12], params={'no_such_setting': 1})")), GD)
+    assert "could not be read" in odd['Pinhole map'].math.why and 'R(x_{k,j})' in odd['Pinhole map'].math.value
+
+
+def gidmod_before_483():
+    from lss_core import gid as gidmod
+    return dict(gidmod.BEFORE_483)
+
+
+def _gd_angles(g, rows, cols):
+    """(2θ, β) in radians of pixels (rows × cols) of a frame of geometry ``g``: the Per-frame weights step's transform
+    (IMG_COO_CONV's, as written there)."""
+    import math
+    from lss_core.images import PIXEL_MM
+    R, C = np.meshgrid(np.asarray(rows, float), np.asarray(cols, float), indexing='ij')
+    wx, wy = -(C - g.c0) * PIXEL_MM, (R - g.r0) * PIXEL_MM
+    dv = g.d_sample + g.g_l3 * (1 / math.cos(g.beta0) - 1)
+    dp = g.d_pinhole if (g.d_pinhole > 0 and abs(math.degrees(g.dth)) > 1) else dv
+    b, d = g.beta0, g.dth
+    if dv != dp:
+        wy = wy - (dv - dp) * (wx * math.sin(b) * math.cos(d) + wy * math.sin(d)) / (
+            dv * math.sin(d) - wx * math.cos(b) * math.cos(d))
+    u, v, w = wx, dp * math.cos(b) - wy * math.sin(b), dp * math.sin(b) + wy * math.cos(b)
+    return d - np.arctan2(u, v), np.arctan2(w, np.hypot(u, v))
+
+
+def _gd_clip(s1h, s1v, s4h, p, alpha, d_s, d_p, tt):
+    """The footprint fraction as the Per-frame weights step writes it: |F ∩ S(|2θ_c|)| / |F|, the footprint rectangle
+    cut by the two half-planes of the rays through S4 and the pixel (Sutherland-Hodgman)."""
+    s1x = s1v / np.sin(alpha)
+    lam = np.sqrt((s4h + p) ** 2 / 4.0 + d_p ** 2)
+    phi, dist = np.arcsin((s4h + p) / 2.0 / lam), (s4h * d_s + p * (d_s - d_p)) / (2 * lam)
+    b, g = abs(tt) - phi, abs(tt) + phi
+    sides = (lambda x, y: y * np.cos(b) - x * np.sin(b) + dist, lambda x, y: x * np.sin(g) - y * np.cos(g) + dist)
+    poly = [(-s1x / 2, -s1h / 2), (s1x / 2, -s1h / 2), (s1x / 2, s1h / 2), (-s1x / 2, s1h / 2)]
+    for f in sides:
+        out = []
+        for k in range(len(poly)):
+            a, c = poly[k], poly[(k + 1) % len(poly)]
+            fa, fc = f(*a), f(*c)
+            if fa >= 0:
+                out.append(a)
+            if (fa >= 0) != (fc >= 0):
+                t = fa / (fa - fc)
+                out.append((a[0] + t * (c[0] - a[0]), a[1] + t * (c[1] - a[1])))
+        poly = out
+        if not poly:
+            return 0.0
+    return abs(sum(poly[k][0] * poly[(k + 1) % len(poly)][1] - poly[k][1] * poly[(k + 1) % len(poly)][0]
+                   for k in range(len(poly)))) / 2 / s1x / s1h
+
+
+def _gd_pixels(level, gp, n_of, background=None):
+    """Per frame of a Qz level (gid.pinhole_frames' frames), rows row_min..row_max: each pixel's 2θ (degrees, NaN
+    outside the usable columns) and β as the code has them (the formula's checked against them, 1e-13 rad), the counts
+    binned Ñ and their variance V (Background in counts: max(N, 0) and Ñ, or N − κB and N + κ²σ_B² on the pixels
+    counted), the counts as measured N^m, and the weights W = n_k A(2θ_c) P(2θ, β) (Per-frame weights: n_k the record
+    row's, A the footprint fraction, checked against its clip form to 1e-12), before the response. ``background``:
+    (B, σ_B², κ per frame)."""
+    from lss_core import pinhole as ph
+    from lss_core.images import PIXEL_MM
+    r0, r1 = gp.row_min, gp.row_max
+    rows = np.arange(r0, r1 + 1)
+    out = dict(theta=[], beta=[], n=[], v=[], nm=[], w=[], a=[])
+    for k, f in enumerate(level):
+        g, ncols = f.geom, f.counts.shape[1]
+        tt, bb = ph.pixel_angles(g, rows, np.arange(ncols))
+        mt, mb = _gd_angles(g, rows, np.arange(ncols))
+        assert np.max(np.abs(mt - tt)) <= 1e-13 and np.max(np.abs(mb - bb)) <= 1e-13
+        use = np.zeros(ncols, bool)
+        use[ph.frame_columns(f, ncols)] = True
+        theta = np.where(use[None, :], np.degrees(tt), np.nan)
+        N = np.asarray(f.counts, float)[r0:r1 + 1]
+        on = np.isfinite(theta)
+        nm = np.where(on, np.clip(N, 0, None), 0.0)
+        if background is None:
+            n, v, a = nm, nm, nm
+        else:
+            B, VB, kappa = background
+            n = np.where(on & (N >= 0), N - kappa[k] * B[r0:r1 + 1], 0.0)
+            v = np.where(on & (N >= 0), N + kappa[k] ** 2 * VB[r0:r1 + 1], 0.0)
+            a = np.where(on & (N >= 0), N + kappa[k] * np.abs(B[r0:r1 + 1]), 0.0)     # the size of Ñ's terms
+        tc = g.dth + np.arctan((np.arange(ncols) - g.c0) * PIXEL_MM / g.d_pinhole)
+        s1h, s1v, s4h, alpha, d_s, d_p = f.areainfo
+        A = ph.area_fractions(s1h, s1v, s4h, PIXEL_MM, alpha, d_s, d_s - d_p, tc)
+        clip = np.array([_gd_clip(s1h, s1v, s4h, PIXEL_MM, alpha, d_s, d_p, x) for x in tc[use]])
+        assert np.max(np.abs(A[use] - clip)) <= 1e-12
+        w = n_of[k] * A[None, :] * (1 - (np.sin(tt) * np.cos(bb)) ** 2)
+        for key, x in zip(('theta', 'beta', 'n', 'v', 'nm', 'w', 'a'), (theta, np.degrees(bb), n, v, nm, w, a)):
+            out[key].append(x)
+    return {k: np.array(a) for k, a in out.items()}
+
+
+def _gd_column_response(px, edges):
+    """The response 'fit' as the Pinhole map step writes it: 20 alternations from R = 1, each R scaled to mean 1 over
+    the columns with light (one scan)."""
+    nb, ncols = len(edges) - 1, px['nm'].shape[2]
+    idx = np.digitize(px['theta'], edges) - 1
+    ok = np.isfinite(px['theta']) & (idx >= 0) & (idx < nb)
+    col = np.broadcast_to(np.arange(ncols), px['nm'].shape)[ok]
+    n, w, i = px['nm'][ok], px['w'][ok], idx[ok]
+    num, sn, r = np.bincount(col, n, ncols), np.bincount(i, n, nb), np.ones(ncols)
+    for _ in range(20):
+        sw = np.bincount(i, w * r[col], nb)
+        den = np.bincount(col, w * np.where(sw > 0, sn / np.where(sw > 0, sw, 1), 0.0)[i], ncols)
+        r = np.where(den > 0, num / np.where(den > 0, den, 1), 1.0)
+        r = r / r[den > 0].mean()
+        r[den <= 0] = 1.0
+    return np.broadcast_to(r, (len(px['w']), ncols))
+
+
+def _gd_beam_response(levels_px, xs, scans, edges):
+    """The response 'beam' with one light for the set as the Pinhole map step writes it: R(x) in 1 mm bins of the beam
+    axis from the least x, 20 alternations from R = 1 with an S(2θ) per level and a scale per scan, R scaled to mean 1
+    over its lit bins; (bin centres, R(x))."""
+    th = np.concatenate([p['theta'] for p in levels_px])
+    n, w = np.concatenate([p['nm'] for p in levels_px]), np.concatenate([p['w'] for p in levels_px])
+    grp = np.concatenate([np.full(len(p['w']), k) for k, p in enumerate(levels_px)])
+    x = np.concatenate(xs)
+    nb = len(edges) - 1
+    idx = np.digitize(th, edges) - 1
+    fin = np.isfinite(x)
+    x0 = np.nanmin(x[fin])
+    xb = np.where(fin, np.floor((np.where(fin, x, x0) - x0)).astype(int), -1)
+    nx = int(xb.max()) + 1
+    xpix = np.broadcast_to(xb[:, None, :], n.shape)
+    ok = np.isfinite(th) & (idx >= 0) & (idx < nb) & (xpix >= 0)
+    i = np.broadcast_to(grp[:, None, None], n.shape)[ok] * nb + idx[ok]
+    sc = np.broadcast_to(np.unique(scans, return_inverse=True)[1][:, None, None], n.shape)[ok]
+    n, w, xp = n[ok], w[ok], xpix[ok]
+    nscan, num, fs, r = np.bincount(sc, n), np.bincount(xp, n, nx), np.ones(sc.max() + 1), np.ones(nx)
+    nbl = nb * (grp.max() + 1)
+    for _ in range(20):
+        sn, sw = np.bincount(i, n, nbl), np.bincount(i, w * r[xp] * fs[sc], nbl)
+        s = np.where(sw > 0, sn / np.where(sw > 0, sw, 1), 0.0)
+        fs = nscan / np.maximum(np.bincount(sc, w * r[xp] * s[i]), 1e-300)
+        fs = fs / fs[0]
+        den = np.bincount(xp, w * fs[sc] * s[i], nx)
+        r = np.where(den > 0, num / np.where(den > 0, den, 1), 0.0)
+        r = r / r[den > 0].mean()
+    return x0 + np.arange(nx) + 0.5, r
+
+
+def _gd_cells(px, r, edges, level0, info, check=True):
+    """A level's cells as the Pinhole map step writes them, on its kept β rows: ΣÑ, ΣW (the response applied), ΣV
+    and Σ W (2θ − c_b), the β bins one row (p / D_v) wide from the least β of the usable pixels; each checked against
+    the map's own (the level info), to 1e-12 of the sum of the magnitudes (``check``)."""
+    import math
+    from lss_core.images import PIXEL_MM
+    g0 = level0.geom
+    w = px['w'] * r[:, None, :]
+    th, fin = px['theta'], np.isfinite(px['theta'])
+    bstep = math.degrees(PIXEL_MM / (g0.d_sample + g0.g_l3 * (1 / math.cos(g0.beta0) - 1)))
+    bl, bh = np.nanmin(np.where(fin, px['beta'], np.nan)), np.nanmax(np.where(fin, px['beta'], np.nan))
+    bedges = bl - bstep / 2 + bstep * np.arange(int(math.ceil((bh - bl) / bstep)) + 2)
+    assert np.allclose(bedges, info['beta_edges'], rtol=0, atol=1e-12)
+    nb, nbb = len(edges) - 1, len(bedges) - 1
+    i, j = np.digitize(th, edges) - 1, np.digitize(px['beta'], bedges) - 1
+    ok = fin & (i >= 0) & (i < nb) & (j >= 0) & (j < nbb)
+    flat = (i * nbb + j)[ok]
+    centres = 0.5 * (edges[1:] + edges[:-1])
+    rel = np.where(fin, th - centres[np.clip(i, 0, nb - 1)], 0.0)
+    bc = 0.5 * (bedges[1:] + bedges[:-1])
+    kb = np.array([int(np.argmin(np.abs(bc - b))) for b in info['beta']])
+    assert np.allclose(bc[kb], info['beta'], rtol=0, atol=1e-12)
+
+    def cell(a):
+        return np.bincount(flat, a[ok], nb * nbb).reshape(nb, nbb)[:, kb]
+    got = dict(n=cell(px['n']), w=cell(w), v=cell(px['v']), o=cell(w * rel), a=cell(px['a']))
+    if not check:
+        return got
+    for key, mine, size in (('all_counts', got['n'], got['a']), ('all_weights', got['w'], got['w']),
+                            ('all_offset_weights', got['o'], cell(np.abs(w * rel)))):
+        _same(info[key], mine, size + 1e-300)
+    if info.get('all_var') is not None:
+        _same(info['all_var'], got['v'], got['v'] + 1e-300)
+    return got
+
+
+def _gd_joined(res, cells):
+    """The map and its σ as the Pinhole map step writes them, from the levels' cells: the levels' rows rebinned to one
+    β grid (the largest row step), W of level ℓ over its factor λ_ℓ, I = M̄ ΣÑ/ΣW on the 2θ bins every level keeps,
+    each interior cell moved to its bin's centre, σ² = counting² + one count² + join² (the join part the second
+    level's share of the cell's weight times σ_λ/λ, as with one scan per level)."""
+    import math
+    from lss_core import gid as gidmod
+    infos = res.info['levels']
+    ji = res.info['join']
+    lam = [ji['factors'][gidmod.LEVEL_NAMES[k]] for k in range(len(infos))]
+    edges = np.asarray(infos[0]['edges'])
+    nb = len(edges) - 1
+    bstep = max(float(np.max(np.abs(np.diff(lv['beta'])))) for lv in infos)
+    bl, bh = min(float(lv['beta'].min()) for lv in infos), max(float(lv['beta'].max()) for lv in infos)
+    bedges = bl - bstep / 2 + bstep * np.arange(int(math.ceil((bh - bl) / bstep)) + 2)
+    reb = []
+    for lv, c in zip(infos, cells):
+        j = np.clip(np.digitize(lv['beta'], bedges) - 1, 0, len(bedges) - 2)
+        out = {k: np.zeros((nb, len(bedges) - 1)) for k in c}
+        for r_ in range(len(j)):
+            for k in c:
+                out[k][lv['keep'], j[r_]] += c[k][lv['keep'], r_]
+        reb.append(out)
+    nc, vc, ac = sum(r_['n'] for r_ in reb), sum(r_['v'] for r_ in reb), sum(r_['a'] for r_ in reb)
+    wc = sum(r_['w'] / l[0] for r_, l in zip(reb, lam))
+    oc = sum(r_['o'] / l[0] for r_, l in zip(reb, lam))
+    sel = np.logical_and.reduce([lv['keep'] for lv in infos])
+    rows = (wc[sel] > 0).any(axis=0)
+    m = float(np.mean([lv['mean_monitor'] for lv in infos]))
+
+    def on(a):
+        return a[sel][:, rows]
+    with np.errstate(invalid='ignore', divide='ignore'):
+        I = on(np.where(wc > 0, nc / wc, np.nan)) * m
+        size = on(np.where(wc > 0, ac / wc, np.nan)) * m          # the value's terms' size: Ñ may be a difference
+        o = on(np.where(wc > 0, oc / wc, 0.0))
+        x = (0.5 * (edges[:-1] + edges[1:]))[sel][:, None] + o
+        moved, scale = I.copy(), size.copy()
+        moved[1:-1] = I[1:-1] - o[1:-1] * (I[2:] - I[:-2]) / (x[2:] - x[:-2])
+        scale[1:-1] = size[1:-1] + np.abs(o[1:-1] * (size[2:] + size[:-2]) / (x[2:] - x[:-2]))
+        moved = np.where(np.isfinite(moved), moved, I)
+        ratio = np.where(np.isfinite(moved) & (I != 0), moved / I, 1.0)
+        counting = on(np.sqrt(vc) / wc) * m
+        one = on(np.where(vc < 3.5, 1.0 / wc, 0.0)) * m
+        share = on(np.where(wc > 0, reb[-1]['w'] / lam[-1][0] / wc, 0.0)) if len(infos) > 1 else 0.0
+    join = I * share * (lam[-1][1] / lam[-1][0] if len(infos) > 1 else 0.0)
+    sigma = np.sqrt(counting ** 2 + one ** 2 + (join * ratio) ** 2)
+    _same(res.data.T, moved, scale)
+    _same(res.err.T, sigma, sigma)
+    return dict(reb=reb, nc=nc, wc=wc, I=I)
+
+
+def _gd_level_keys(frames, gp):
+    """The (scan, point) of each frame of each Qz level, in gid.pinhole_frames' order (the frames' Qz rounded to
+    qz_decimals, levels by Qz, frames in their order)."""
+    groups = {}
+    for f in frames:
+        groups.setdefault(float(format(f.qz, '.%df' % gp.qz_decimals)), []).append((int(f.scan), f.point))
+    return [groups[q] for q in sorted(groups)]
+
+
+def _gd_check_map(res, frames, background=None):
+    """The map ``res`` rebuilt from its frames' pixels through the GID steps' formulas: each level's cells, the response
+    ('fit', or 'beam' with one light for the set), the levels joined at the recorded factors, the map on the bins'
+    centres and its σ, each to 1e-12; n_k each frame's record row's. ``background``: (B, σ_B², {(scan, point): κ})."""
+    from lss_core import gid as gidmod, pinhole as ph
+    gp = res.params
+    byqz = gidmod.pinhole_frames(frames, gp)
+    keys = _gd_level_keys(frames, gp)
+    edges = np.asarray(res.info['levels'][0]['edges'])
+    n_of = {(r.scan, r.point): r.n for r in res.provenance.rows}
+    pxs = [_gd_pixels(lv, gp, [n_of[k] for k in ks], None if background is None else
+                      (background[0], background[1], [background[2][k] for k in ks])) for lv, ks in zip(byqz, keys)]
+    if gp.response == 'fit':
+        resp = [_gd_column_response(px, edges) for px in pxs]
+        for r_, lv in zip(resp, res.info['levels']):
+            assert np.allclose(lv['response'], r_[0], rtol=1e-12, atol=0)
+    else:
+        assert gp.response == 'beam' and gp.beam_levels == 'shared'
+        xs = [np.where(np.isfinite(px['theta']).any(axis=1), ph.source_positions(lv, lv[0].counts.shape[1]), np.nan)
+              for lv, px in zip(byqz, pxs)]
+        centres, light = _gd_beam_response(pxs, xs, [f.scan for lv in byqz for f in lv], edges)
+        beam = res.info['levels'][0]['beam']
+        assert beam['shared'] and np.allclose(beam['x_mm'], centres, rtol=0, atol=1e-12)
+        assert np.allclose(beam['response'], light, rtol=1e-12, atol=0)
+        step = centres[1] - centres[0]
+        resp = []
+        for x in xs:
+            fin = np.isfinite(x)
+            xb = np.where(fin, np.floor((np.where(fin, x, 0.0) - (centres[0] - step / 2)) / step), -1).astype(int)
+            inside = (xb >= 0) & (xb < len(light))
+            resp.append(np.where(inside, light[np.clip(xb, 0, len(light) - 1)], 1.0))
+    cells = [_gd_cells(px, r_, edges, lv[0], info) for px, r_, lv, info in zip(pxs, resp, byqz, res.info['levels'])]
+    return _gd_joined(res, cells), pxs, resp
+
+
+GD_FIT = dict(response='fit', distance='header')                     # the map as before #483: fast, no calibration
+GD_BEAM = dict(response='beam', beam_levels='shared', pinhole_distance_mm=265.9)     # the defaults' response, typed D_p
+
+
+@needs_nx
+@pytest.mark.parametrize('settings', [GD_FIT, GD_BEAM], ids=['fit at the header', 'beam at a typed distance'])
+def test_a_gid_map_is_its_pixels_binned(settings):
+    """The Per-frame weights and Pinhole map steps on NX scans 11 + 12 (two Qz levels, one scan each; the absorbers
+    out, the gain on): each level's cells are its pixels' counts and weights summed, W = n_k A(2θ_c) P(2θ, β) R, the
+    pixels' (2θ, β) from IMG_COO_CONV's transform (to 1e-13 rad), A the footprint fraction (its clip form to 1e-12),
+    R the response re-fitted by the written alternation ('fit': one factor per column; 'beam': one light R(x) for the
+    set, its bins of the beam axis), n_k the record's; the map is M̄ ΣÑ / Σ (W/λ) over the levels at the recorded
+    λ, each interior cell moved to its bin's centre by its pixels' W-weighted 2θ, and σ² = counting² + one count² +
+    join². To 1e-12 of the size of the sums (measured 5e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    res = exp.gid([11, 12], params=dict(settings), pre=P())
+    frames, _ = exp.gid_frames([11, 12], pre=P())
+    joined, pxs, _ = _gd_check_map(res, frames)
+    assert len(pxs) == 2 and res.info['join']['factors']['middle Qz'][0] > 1.05
+    assert np.isfinite(joined['I']).sum() > 50000
+
+
+@needs_nx
+def test_a_gid_level_join_is_its_likelihood_root():
+    """The Pinhole map's level join on NX 11 + 12 ('fit' at the header): at the recorded factor λ̂ the binomial score
+    Σ_β (N_a/λ − (N_a + N_ℓ) W_a/(λ W_a + W_ℓ)) is zero, each β bin of the overlap entering with the equal-weight mean
+    of its common cells (W^e = m²/Σ 1/ΣW, N^e = W^e/m Σ ΣN/ΣW), to 1e-12 of the size of its terms (brentq's
+    tolerance, measured 2e-15), and σ_λ is the curvature's, (Σ N_a/λ² − (N_a + N_ℓ) W_a²/(λ W_a + W_ℓ)²)^(−1/2),
+    to 1e-12."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    res = exp.gid([11, 12], params=dict(GD_FIT), pre=P())
+    frames, _ = exp.gid_frames([11, 12], pre=P())
+    joined, _, _ = _gd_check_map(res, frames)
+    (a, b), infos = joined['reb'], res.info['levels']
+    cells = (infos[0]['keep'] & infos[1]['keep'])[:, None] & (a['w'] > 0) & (b['w'] > 0)
+    m = cells.sum(axis=0)
+
+    def effective(part):
+        with np.errstate(invalid='ignore', divide='ignore'):
+            W = m ** 2 / np.where(cells, 1.0 / np.where(cells, part['w'], 1.0), 0.0).sum(axis=0)
+            N = W / np.maximum(m, 1) * np.where(cells, part['n'] / np.where(cells, part['w'], 1.0), 0.0).sum(axis=0)
+        return N, W
+    (Na, Wa), (Nb, Wb) = effective(a), effective(b)
+    use = (m > 0) & np.isfinite(Wa) & np.isfinite(Wb) & (Na + Nb > 0) & (Wa > 0) & (Wb > 0)
+    Na, Wa, Nb, Wb = Na[use], Wa[use], Nb[use], Wb[use]
+    lam, err = res.info['join']['factors']['middle Qz']
+    split = (Na + Nb) * Wa / (lam * Wa + Wb)
+    assert use.sum() > 10 and abs(np.sum(Na / lam - split)) <= 1e-12 * np.sum(Na / lam + split)
+    curv = np.sum(Na / lam ** 2 - (Na + Nb) * Wa ** 2 / (lam * Wa + Wb) ** 2)
+    assert err == pytest.approx(curv ** -0.5, rel=1e-12)
+
+
+def test_a_gid_scan_join_is_its_likelihood_root(tmp_path):
+    """The Pinhole map's scan join within a level (a synthetic set, tests/synthetic/gid_pinhole: one level of two
+    scans over overlapping Det_Th, the second at 0.8 of the first's scale, Poisson counts; response 'none'): at the
+    recorded factor f̂ the binomial score Σ_b (N_a/f − (N_a + N_s) W_a/(f W_a + W_s)) over the 2θ bins both scans
+    have, their rows summed, is zero (1e-12 of its terms), σ_f is the curvature's (1e-12), the level's weights are
+    the first scan's plus the second's over f̂, and the scans' part of a cell's relative error is the second scan's
+    share of its weight times σ_f/f̂ (1e-12)."""
+    from synthetic import gid_pinhole as gsyn
+    from lss_core import gid as gidmod
+    from lss_core.experiment import Experiment
+    spec, truth = gsyn.make_set(str(tmp_path), levels=1, scans_per_level=2, points=11, dth=(15.0, 17.0), seed=1,
+                                scan_scales=[1.0, 0.8])
+    exp = Experiment(spec)
+    pre = P(absorbers=False, gain=False, gain_monp=False)
+    res = exp.gid(truth.scan_numbers(), params=dict(response='none', distance='header'), pre=pre)
+    frames, _ = exp.gid_frames(truth.scan_numbers(), pre=pre)
+    gp, info = res.params, res.info['levels'][0]
+    (level,), (keys,) = gidmod.pinhole_frames(frames, gp), _gd_level_keys(frames, gp)
+    n_of = {(r.scan, r.point): r.n for r in res.provenance.rows}
+    px = _gd_pixels(level, gp, [n_of[k] for k in keys])
+    edges = np.asarray(info['edges'])
+    nb = len(edges) - 1
+    s1, s2 = truth.scan_numbers()
+    f, err = info['factors'][s2]
+    one = np.ones((len(level), px['w'].shape[2]))
+    prof = {}
+    for s in (s1, s2):
+        sel = np.array([k[0] == s for k in keys])
+        part = {k: v[sel] for k, v in px.items()}
+        i = np.digitize(part['theta'], edges) - 1
+        ok = np.isfinite(part['theta']) & (i >= 0) & (i < nb)
+        prof[s] = (np.bincount(i[ok], part['n'][ok], nb), np.bincount(i[ok], part['w'][ok], nb))
+    (Na, Wa), (Ns, Ws) = prof[s1], prof[s2]
+    ok = (Wa > 0) & (Ws > 0) & (Na > 0) & (Ns > 0)
+    Na, Wa, Ns, Ws = Na[ok], Wa[ok], Ns[ok], Ws[ok]
+    split = (Na + Ns) * Wa / (f * Wa + Ws)
+    assert ok.sum() > 20 and abs(np.sum(Na / f - split)) <= 1e-12 * np.sum(Na / f + split)
+    assert err == pytest.approx(np.sum(Na / f ** 2 - (Na + Ns) * Wa ** 2 / (f * Wa + Ws) ** 2) ** -0.5, rel=1e-12)
+    assert 1.15 < f < 1.35                                # the truth: 1 / 0.8
+    scaled = np.where(np.array([k[0] == s2 for k in keys])[:, None], 1.0 / f, 1.0) * one
+    cells = _gd_cells(px, scaled, edges, level[0], info)
+    in_s2 = np.array([k[0] == s2 for k in keys])[:, None, None]
+    second = _gd_cells(dict(px, w=np.where(in_s2, px['w'], 0.0)), scaled, edges, level[0], info, check=False)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        rel = second['w'] / cells['w'] * err / f
+    assert np.allclose(info['scan_join_rel'][info['keep']], rel[info['keep']], rtol=1e-12, atol=1e-15)
+
+
+@needs_nx
+def test_a_gid_background_is_taken_out_in_counts():
+    """The Frame scale and Background in counts steps on NX 11 + 12 with scan 12's frames 0 and 1 as the background at
+    f = 0.5 (the absorbers out, the gain on): each frame's scale is A(n_k) g_k and its n M_k / s_k (1e-12); B is the
+    background frames' counts each over its n, averaged, σ_B² their σ² over n², averaged over K²; each frame bins
+    N − κB with the variance N + κ²σ_B² on the pixels counted, κ = f M / (A(n) g), while the response is fitted to
+    the counts as measured; the cells, the map and its σ follow, to 1e-12 (measured 5e-16)."""
+    from lss_core import absorbers
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.5
+    res = exp.gid([11, 12], params=dict(GD_FIT), background={12: [0, 1]}, background_factor=fac, pre=P())
+    part, back = res.provenance.parts
+    assert back.reduction == 'background' and back.background_factor == fac
+    kappa = {}
+    for r in part.rows:
+        A = float(absorbers.attenuation(exp.absorber_model(r.scan, True), r.absorber))
+        g = float(exp._scan_gain(r.scan, P()))
+        assert A > 50 and r.scale == pytest.approx(A * g, rel=1e-12) and r.n == pytest.approx(r.divisor / (A * g),
+                                                                                              rel=1e-12)
+        kappa[(r.scan, r.point)] = fac * r.divisor / (A * g)
+    counts = _frame_counts(exp, 12)
+    K = len(back.rows)
+    B = sum(counts[r.point][0] / r.n for r in back.rows) / K
+    VB = sum(counts[r.point][1] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    frames, _ = exp.gid_frames([11, 12], pre=P())
+    res.provenance = part                              # the frames' rows (n_k) for the check
+    _, pxs, _ = _gd_check_map(res, frames, (B, VB, kappa))
+    assert any(np.any(px['n'] < 0) for px in pxs)      # not clipped: a cell with no signal averages to zero
+
+
+@needs_nx
+def test_the_gid_raw_view_is_a_frame_over_its_divisor():
+    """The Raw data view (NX scan 11, two frames, the absorbers out, the gain on): the image is N / M × g × A(n) pixel
+    by pixel (1e-12), on its pixels' corners' 2θ and β from the written transform at the header's distance (1e-12
+    degrees)."""
+    from lss_core import absorbers
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    views = exp.gid_views([11], pre=P())
+    counts = _frame_counts(exp, 11)
+    for view in (views[0], views[20]):
+        img, tth, beta = exp.gid_view_image(view, pre=P())
+        N = counts[view.point][0]
+        A = float(absorbers.attenuation(exp.absorber_model(11, True), int(view.absorber)))
+        g = float(exp._scan_gain(11, P()))
+        _same(img, N / view.monitor * g * A, np.abs(N) / view.monitor * g * A)
+        nrows, ncols = img.shape
+        t, b = _gd_angles(view.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
+        assert view.distance_mm == 271.0
+        assert np.max(np.abs(np.degrees(t) - tth)) <= 1e-12 and np.max(np.abs(np.degrees(b) - beta)) <= 1e-12
