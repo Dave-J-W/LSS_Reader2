@@ -107,11 +107,14 @@ ROWS = {
     # ---- dialogs.yaml ----
     'preferencesDialog': ('hosted', ['expPreferencesAction'],
         'File › Preferences… opens the same dialog on the shared preferences'),
-    'prefCalibratedCheckBox': ('gap', ['prefs-follow'],
-        "greyed: the layout's reductions always take the calibrated foils where they apply"),
+    'prefCalibratedCheckBox': ('hosted', ['absorbersCalibratedFoilsCheckBox'],
+        "Absorbers › Foils: Calibrated foils where known, the layout's own setting (#961 batch C); the row stays "
+        "greyed in the layout's Preferences"),
     'prefFoilTable': ('hosted', ['expPreferencesAction'],
         'the foil table of File › Preferences…, read-only as in the old GUI'),
-    'prefFoilRangeLabel': ('gap', ['prefs-follow'], "greyed with the calibrated foils, whose energy range it is"),
+    'prefFoilRangeLabel': ('hosted', ['absorbersCalibratedFoilsLabel'],
+        "Absorbers › Foils says where the calibrated foils are known; the row stays greyed in the layout's "
+        "Preferences"),
     'prefPatchAutoCheckBox': ('gap', ['prefs-follow'],
         "greyed: the layout's patch never switches to the known ratio by itself"),
     'prefPatchThresholdSpinBox': ('gap', ['prefs-follow'],
@@ -140,23 +143,24 @@ ROWS = {
         "greyed: the old GUI's only; the layout's GISAXS follows the norm badge and the absorbers badge (2027-01-01)"),
     'prefMcaFitLegacyCheckBox': ('gap', ['mca-fit-options'],
         "in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it"),
-    'prefMcaFitDataWeightsCheckBox': ('gap', ['mca-fit-options'],
-        "in the old window's Fit setup sub-tab since #738, not in Preferences; the layout's Fit lines takes it when "
-        'a file opens'),
+    'prefMcaFitDataWeightsCheckBox': ('hosted', ['interimDataWeightsCheckBox'],
+        "Settings › Experiment options (interim) › Fluorescence: Data weights, the same preference, which the "
+        "layout's Fit lines takes when a file opens (#961 batch C)"),
     'prefMcaPymcaCheckBox': ('gap', ['mca-fit-options'],
         "in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it"),
     'prefMcaPymcaEachCheckBox': ('gap', ['mca-fit-options'],
         "in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it"),
-    'prefMcaFitRecommendedCheckBox': ('hosted', ['fluoRecommendedCheckBox'],
-        'From the conditions box of Fluorescence > Reduce & fit'),
+    'prefMcaFitRecommendedCheckBox': ('hosted', ['fluoRecommendedCheckBox', 'interimRecommendedCheckBox'],
+        'From the conditions box of Fluorescence > Reduce & fit; the preference, each file\'s start, in Settings › '
+        'Experiment options (interim)'),
     'prefBurnLegacyCheckBox': ('gap', ['prefs-follow'], "greyed: the old burn dialog's Legacy tab"),
     'prefBadgesComboBox': ('hosted', ['expPreferencesAction'], "the layout's status-bar badges follow it, at once"),
-    'prefPatchFoilPriorCheckBox': ('hosted', ['expPreferencesAction'],
+    'prefPatchFoilPriorCheckBox': ('hosted', ['expPreferencesAction', 'interimFoilPriorCheckBox'],
         "Reflectivity's next reduction takes it; its recipe names it when off"),
     'prefPatchBetweenScansCheckBox': ('hosted', ['reflBetweenScansCheckBox', 'expPreferencesAction'],
         'between-scan step error box of Reflectivity > Patching; File › Preferences… sets it for each file opened'),
     'prefPatchOutputComboBox': ('gap', ['prefs-follow'], "greyed: the layout's patch gives the stitched curve"),
-    'prefLowBackgroundSpinBox': ('hosted', ['expPreferencesAction'],
+    'prefLowBackgroundSpinBox': ('hosted', ['expPreferencesAction', 'interimLowBackgroundSpinBox'],
         "Reflectivity's next reduction takes it; its recipe names it when not 3.5"),
     'prefMapDisplayComboBox': ('gap', ['prefs-follow'], "greyed: the layout's maps draw their pixels as they are"),
     'prefMapExportComboBox': ('gap', ['prefs-follow'], "greyed: the layout's maps draw their pixels as they are"),
@@ -164,7 +168,7 @@ ROWS = {
     'prefPilatusFfLegacyCheckBox': ('hosted', ['normFlatFieldStoredRadioButton'],
         "Monitors and detectors › Pilatus: Flat field, the layout's own setting, whose default follows this row; "
         "the row stays greyed in the layout's Preferences (#918)"),
-    'prefRefKeepSaturatedCheckBox': ('hosted', ['expPreferencesAction'],
+    'prefRefKeepSaturatedCheckBox': ('hosted', ['expPreferencesAction', 'interimKeepSaturatedCheckBox'],
         "Reflectivity's next reduction takes it; its recipe names it when on"),
     'prefWorkerProcessesCheckBox': ('hosted', ['expPreferencesAction'],
         "the layout's reductions use the program's worker processes, which the layout opened alone starts when it "
@@ -564,10 +568,13 @@ ROWS = {
         'MCA fit presets and pile-up settings cannot be edited in the layout'),
     'mcaPreset_background_scatter_other_lines': ('gap', ['mca-fit-options'],
         'MCA fit presets and pile-up settings cannot be edited in the layout'),
-    'prefMonitorDoubtLevelComboBox': ('hosted', ['fluoExafsLevelComboBox', 'expPreferencesAction'],
-        "Monitor rule level of the EXAFS box; File › Preferences…'s level, which every reduction of the layout takes"),
-    'prefMonitorDoubtTestsPushButton': ('hosted', ['expPreferencesAction'],
-        "the monitor rule's tests and thresholds of File › Preferences…, which every reduction of the layout takes"),
+    'prefMonitorDoubtLevelComboBox': ('hosted', ['normMonitorRuleLevelComboBox', 'fluoExafsLevelComboBox',
+                                                 'expPreferencesAction'],
+        "Monitors and detectors › Monitors: Monitor rule's level, the same preference (#961 batch C); the EXAFS box's "
+        "level; File › Preferences…'s level"),
+    'prefMonitorDoubtTestsPushButton': ('hosted', ['normMonitorRuleTestsPushButton', 'expPreferencesAction'],
+        "Monitors and detectors › Monitors: Monitor rule › Tests and thresholds…, the same preference (#961 batch C); "
+        "File › Preferences…'s"),
     # ---- dynamics.yaml ----
     'dynamicsTab': ('hosted', ['dynamicsTab'], 'GID > Dynamics & burn embeds the old Dynamics tab'),
     'dynamicsUsePushButton': ('hosted', ['dynamicsUsePushButton'],

@@ -14,8 +14,8 @@ hooks are the old window's. Each row of the dialog is in one of three buckets in
   (``expgui.refl.ReflModel``); Save every reduction automatically at once (each model's ``auto_save``). At their
   defaults nothing changes: every recipe and number is as before;
 - greyed, in ``GREYED``: what the layout does not do yet, what means something in the old GUI only, or what the
-  layout sets with a control of its own (the PILATUS3 reading: Monitors and detectors › Pilatus, #918). Such a row
-  still applies in the old GUI.
+  layout sets with a control of its own (the PILATUS3 reading: Monitors and detectors › Pilatus, #918; the calibrated
+  foils and their energy range: Absorbers › Foils, #961 batch C). Such a row still applies in the old GUI.
 """
 import logging
 
@@ -26,6 +26,8 @@ NOT_YET = '; the layout does not follow this yet'
 OLD_ONLY = '; the old GUI only'
 BADGES = '; the old GUI only (the layout follows the badges)'   # 2027-01-01: GISAXS's raw counts are the badges' counts
 PILATUS_TAB = '; in the layout, Monitors and detectors › Pilatus sets it'   # the layout's own control (#918)
+FOILS_TAB = '; in the layout, Absorbers › Foils sets it'           # the layout's own control (#961 batch C)
+FOILS_RANGE = '; in the layout, Absorbers › Foils gives it'
 AT_OPEN = '; the layout takes it when a file opens'
 AT_REDUCE = '; the layout takes it at the next reduction'
 AT_ONCE = '; the layout takes it at once'
@@ -40,7 +42,9 @@ FOLLOWED = ('state_badges', 'orso_owner_name', 'orso_owner_affiliation', 'monito
 # the rows the layout shows greyed: key -> the clause its tooltip gains
 GREYED = {
     'gisaxs_raw_counts': BADGES,           # 2027-01-01: GISAXS follows both badges, as every page does
-    'calibrated_foils': NOT_YET,           # the layout's reductions take the calibrated foils (absorber_model)
+    # the layout's own setting is the Absorbers dialog's Foils tick (expgui.divide's calibrated_foils, kept in
+    # exp_normalisation, on by default as the layout always was); the row is the old GUI's
+    'calibrated_foils': FOILS_TAB,
     'patch_auto_known_ratio': NOT_YET,     # the layout's patch never switches to the known ratio by itself
     'patch_threshold_percent': NOT_YET,
     'ref_patch_output': NOT_YET,           # the layout's patch gives the stitched curve
@@ -58,8 +62,8 @@ GREYED = {
     'burn_legacy_tab': OLD_ONLY,           # the old burn dialog's Legacy tab
 }
 
-# rows with no key greyed with them: the foils' energy range goes with the calibrated foils
-GREYED_NAMES = {'prefFoilRangeLabel': NOT_YET}
+# rows with no key greyed with them: the foils' energy range goes with the calibrated foils (Absorbers › Foils says it)
+GREYED_NAMES = {'prefFoilRangeLabel': FOILS_RANGE}
 
 # the rows wired in the layout: key -> the clause its tooltip gains (when the layout takes the change)
 NOTES = {

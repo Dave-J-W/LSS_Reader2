@@ -30,6 +30,11 @@ VARIABLE = {                              # (file, enclosing function, the key's
     # and every row's write, passed on to the old window's setPreference when the layout is its child (the fix
     # round of 2026-12-24: one source of truth): the dialog's keys
     ('expgui/prefs.py', 'setPreference', 'key'): tuple(sorted(prefsdialog.setting_names())),
+    # #961 batch C: the Monitors tab's monitor rule, and Settings › Experiment options (interim)'s ticks and its
+    # low-background count, each kept as File › Preferences… keeps it
+    ('expgui/window.py', 'monitor_rule_changed', 'MR.PREF'): ('monitor_doubt',),
+    ('expgui/interim.py', '_write', 'key'): ('mca_elements', 'mca_fit_data_weights', 'mca_fit_recommended',
+                                             'patch_foil_prior', 'ref_keep_saturated', 'ref_low_background'),
 }
 
 

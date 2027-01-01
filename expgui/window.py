@@ -518,6 +518,7 @@ class ExperimentWindow(QMainWindow):
         v.setObjectName('expViewMenu')
         v.setToolTipsVisible(True)
         self.viewMenu = v                          # its Data dock item is added with the dock
+        self.build_settings_menu()
         import framecopy                           # #581: the same action as the main window's Tools menu
         from lss_toolbox import menu as toolsmenu, studies
         from . import prefs as layout_prefs
@@ -604,6 +605,34 @@ class ExperimentWindow(QMainWindow):
         """File › Preferences…: the old window's dialog on the shared preferences (``expgui.prefs``), one at a time."""
         from . import prefs
         return prefs.open_dialog(self)
+
+    def build_settings_menu(self):
+        """The Settings menu (#961 batch C), between View and Tools: Experiment options (interim), the temporary home
+        of the settings that change one experiment's numbers and had no control in the layout (``expgui.interim``;
+        the owner, 2027-01-01, will choose between a preferences dialog, a new experiment subtab, or the existing
+        subtabs). The dialog is built here, hidden, and reads the preferences afresh when it shows."""
+        from .interim import TITLE, InterimDialog
+        s = self.menuBar().addMenu('&Settings')
+        s.setObjectName('expSettingsMenu')
+        s.setToolTipsVisible(True)
+        self.settingsMenu = s
+        a = QAction(TITLE + '…', self)
+        a.setObjectName('expInterimAction')
+        addendumtip.tip(a, 'One experiment\'s settings that had no control in the layout, in a temporary home.',
+                        'exp.interim')
+        a.triggered.connect(self.show_interim)
+        s.addAction(a)
+        self.interimAction = a
+        self.interimDialog = InterimDialog(self)
+
+    def show_interim(self):
+        """Settings › Experiment options (interim): the dialog, read afresh from the preferences, raised. Returns it."""
+        d = self.interimDialog
+        d.refresh()
+        d.show()
+        d.raise_()
+        d.activateWindow()
+        return d
 
     def follow_auto_save(self):
         """Every model's auto-save as Preferences' "Save every reduction automatically" holds it (on by default), read
@@ -1348,8 +1377,9 @@ class ExperimentWindow(QMainWindow):
                 model.settings['divide'] = given
         if self.divide is not None and 'alignment' in self.models:
             self.models['alignment'].settings.update(D.pre(self.divide).curve_kw())
-        self.normDialog = NormDialog(self, self.divide)
+        self.normDialog = NormDialog(self, self.divide, self.monitor_rule())
         self.normDialog.valueChanged.connect(self.divide_changed)
+        self.normDialog.monitorRuleChanged.connect(self.monitor_rule_changed)     # #961 batch C
         self.normDialog.errorsRequested.connect(lambda: self.panes.show_pane('errors', True))
         self.normDialog.absorbersRequested.connect(self.open_absorbers_dialog)
         self.absorbersDialog = AbsorbersDialog(self, self.divide)
@@ -1429,6 +1459,7 @@ class ExperimentWindow(QMainWindow):
         exp = next((m.exp for m in self.models.values() if getattr(m, 'exp', None) is not None), None)
         self.normDialog.set_monp_gain_known(D.monp_gain_known(exp))
         self.normDialog.set_value(self.divide)
+        self.normDialog.set_monitor_rule(self.monitor_rule())     # the old GUI or Preferences may have changed it
         self.normDialog.set_error_text(self.errorsPanel.monitor_model().describe())
         self.normDialog.show()
         self.normDialog.raise_()
@@ -1473,6 +1504,38 @@ class ExperimentWindow(QMainWindow):
         if err:
             self.say('What every experiment divides by was not kept in the preferences: %s' % err, warning=True)
 
+    def monitor_rule(self, prefs=None):
+        """The monitor rule as the preference ``monitor_doubt`` holds it now, whole (``preferences.monitor_doubt``):
+        what the experiments that take it read as each reduction starts. ``prefs``: the preferences, else those of
+        the old window the layout was opened from, else the file (``prefs.LayoutPrefs``)."""
+        from lss_core import preferences
+        from . import prefs as layout_prefs
+        return preferences.monitor_doubt(layout_prefs.LayoutPrefs(self).prefs if prefs is None else prefs)
+
+    def monitor_rule_changed(self, rule):
+        """The Monitors tab's monitor rule changed (#961 batch C): the preference ``monitor_doubt`` keeps it (``{}`` at
+        the defaults), as File › Preferences…'s Monitor doubt row keeps it, through the old window when opened from it;
+        the experiments whose reductions take the rule (``MONITOR_DOUBT``) follow at once (``change``: the series on
+        show reduced again), the others never take it (the owner's decision, not changed here); the badges follow and
+        Messages says it. A rule that was not kept (a failed save, said as a warning) is shown back as it holds."""
+        from . import monitorrule as MR
+        from . import prefs as layout_prefs
+        host = layout_prefs.LayoutPrefs(self)
+        host.setPreference(MR.PREF, MR.stored(rule))
+        now = self.monitor_rule(host.prefs)
+        if now != MR.value_of(rule):
+            self.normDialog.set_monitor_rule(now)
+            return
+        self._hold_badges = True                    # one rebuild of the badges below, not one per experiment
+        try:
+            for model in self.models.values():
+                if getattr(model, 'MONITOR_DOUBT', False):
+                    model.change(monitor_doubt=dict(now))
+        finally:
+            self._hold_badges = False
+        self.update_badges()
+        self.say(MR.describe(now))
+
     # ---- the badges: a core set on every page, then the page's own (the owner, 2026-12-23, #679 idea 2) ----
 
     def build_badges(self):
@@ -1497,8 +1560,10 @@ class ExperimentWindow(QMainWindow):
             return
         exp = self.cell_shown()[0] if self.main is not None else 'session'
         model = self.models.get(exp)
-        mode = preferences.load().get('state_badges', 'on')
-        self.badgeBar.show_badges(B.page_badges(exp, model, self.monitor_model, self.shared_keys),
+        p = preferences.load()
+        mode = p.get('state_badges', 'on')
+        self.badgeBar.show_badges(B.page_badges(exp, model, self.monitor_model, self.shared_keys,
+                                                rule=preferences.monitor_doubt(p)),     # #961 batch C
                                   mode if mode in B.MODES else 'on')
 
     def badge_clicked(self, badge):

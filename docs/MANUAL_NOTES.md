@@ -3944,3 +3944,49 @@ did not follow a setting the layout shows; each has its before and after in the 
   from the default model, and a remake reads a GID recipe without it as Legacy (a recipe of before 2026-11-28). Now
   they always name it, as every other recipe does. No number moves today: the pinhole patch reads no frame errors, so
   NX 12's map remade the same to the bit either way; one would the day a legacy patch or a background reaches the page.
+
+## Hidden settings made visible (2027-01-01, #961 batch C)
+
+The owner, 2027-01-01: "on all the hidden options you are finding: make accessible in the detector GUI panels
+(pilatus, vortex, monitors) or if only applicable to a single experiment-type, find somewhere to put for now until we
+decide whether to make it a preferences dialog, a new experiment subtab, or to integrate into existing experiment
+subtabs." Each setting below changed the layout's numbers with no control where the data or the experiment is. Each
+control reads and writes the same stored setting or preference the code already read, so nothing changes for a user
+who touches nothing.
+
+- **Monitors and detectors › Monitors: Monitor rule.** The preference `monitor_doubt` (lss_core.monitordoubt), shared
+  with the old GUI and File › Preferences…'s Monitor doubt row: its level (0 none, 1 steps, the default, 2 drifts,
+  3 strict) in a box, its tests and thresholds behind "Tests and thresholds…", the old row's. A line says who takes
+  it: Reflectivity, the GID maps, the burn tests, XFNTR and EXAFS; not GIXOS, GISAXS, the tracks, GID Dynamics or
+  Fluorescence's burn. A change applies at once: those experiments reduce their series on show again, Messages says
+  the rule, and away from its defaults the norm badge's tooltip on Reflectivity, GID and Fluorescence names it
+  ("monitor rule at level 2 (drifts)"). Restore defaults puts it back too. Which experiments take it, and how it meets
+  the SDD/Vortex tab's Slow points tick, are unchanged: both are the owner's decisions (#961, decision 3). Addendum:
+  `exp.norm.monitor-rule`.
+- **Absorbers › Foils: Calibrated foils where known.** Whether every absorber factor takes the six foils' calibrated
+  thicknesses (at every energy of the aluminium table, 2 to 15 keV) or 50 µm of aluminium per unit. On by default,
+  which is what the layout always did; it is kept with the rest of the global setting (`exp_normalisation`, nothing at
+  the default) and reaches every experiment through `PreReduction.calibrated_foils`, where the absorbers are taken
+  out. Off, the absorbers badge reads "absorbers out, 50 µm Al", Messages says so and every recipe names
+  `pre=PreReduction(calibrated_foils=False)`; on NX scan 6 (setting 41) GIXOS's profile moves by the ratio of the two
+  factors, 0.318. Restore defaults of Monitors and detectors leaves it, as it leaves the absorbers' switch. The old
+  GUI's preference of that name stays the old GUI's: its row, greyed in the layout's Preferences, and the foils' energy
+  range now point to Absorbers › Foils. Addendum: `exp.absorbers.calibrated-foils`.
+- **Monitors and detectors › Pilatus: what the flat field's default reads.** At its default the flat field follows the
+  old GUI's preference "PILATUS3: as camserver stored" (`images.FLAT_FIELD_EXACT`); the tab said so only where that
+  preference is ticked. A line under the choice now always says which reading the default gives and why ("The
+  default reads Exact now: it follows the old GUI's preference … which is unticked"), or, with a choice made here,
+  what the default would read. What the default follows is unchanged: the owner's decision 4 of #961. Addendum:
+  `exp.norm.flat-field`.
+- **Settings › Experiment options (interim).** A new Settings menu, between View and Tools, opens one dialog for the
+  settings that change one experiment's numbers and had no control where the experiment is. Its first line says it
+  is a temporary home, until the owner chooses between a preferences dialog, a new experiment subtab, or the
+  existing subtabs. Reflectivity: Foil prior at each join, One count more per box below and Keep points with
+  saturated pixels (`patch_foil_prior`, `ref_low_background`, `ref_keep_saturated`, the rows File › Preferences…
+  also has), taken at its next reduction. GID: the line cuts' peak-fit options (`peak_fit`), shown, with a button to
+  GID › Map & cuts (classic), whose Fit options… edit them; taken when a file opens. Fluorescence: Data weights, not
+  Poisson; Method from the conditions; Per-element fits after the sum (`mca_fit_data_weights`,
+  `mca_fit_recommended`, `mca_elements`), and the preset, line fit and line options shown (`mca_preset`, `mca_fit`,
+  `mca_line_options`: the old GUI's MCA › Fit setup edits them); taken when a file opens, or at File › Reload. Each
+  control edits the preference the code already read, through the old window when the layout was opened from it, so
+  nothing changes until one is changed. Addendum: `exp.interim` and its three groups.

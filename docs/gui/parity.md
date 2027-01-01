@@ -13,8 +13,8 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 305 |
-| gap | 308 |
+| hosted | 308 |
+| gap | 305 |
 | to File › Export… | 9 |
 | old GUI only | 6 |
 | all | 628 |
@@ -24,13 +24,13 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 | gap | controls | what it lacks |
 |---|---|---|
 | patching | 7 | #882: Reflectivity's Patching tab, first in the tab order, with the join dialog as a join-by-join process (a prototype first) |
-| prefs-follow | 13 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
+| prefs-follow | 11 | preferences the Experiment layout shows greyed: it does not follow them yet, or they mean something only in the old GUI |
 | write-access | 3 | giving up or asking for the workbook's write access, and its read-only light |
 | live | 1 | Live: watching the SPEC file for new scans (the layout reloads by hand) |
 | plot-options | 96 | the plot options, scale and limits dialogs and the per-plot style ticks; the consistency table (#679 idea 1) says which plot type gets which |
 | movie | 1 | the frame movie's loop tick |
 | peak-fit | 20 | the peak fit panel, its limits and its options |
-| mca-fit-options | 41 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
+| mca-fit-options | 40 | the fluorescence line-fit options as settings: line width, noise, escapes, pile-up, presets |
 | mca-elements | 22 | choosing the MCA detector elements, and the Elements, Sum, Combined and Ratio views |
 | mca-input | 5 | typed or file energy calibration, and the monitor MCA spectra are divided by |
 | mca-integral | 7 | the MCA integral rows: edit, delete, and merge rows by an x window |
@@ -87,9 +87,9 @@ No write-out button is left on a layout page: File › Export… writes them all
 | control | label | old place | status | layout home or note |
 |---|---|---|---|---|
 | `preferencesDialog` | Preferences | Preferences | hosted | `expPreferencesAction` — File › Preferences… opens the same dialog on the shared preferences |
-| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | gap | prefs-follow — greyed: the layout's reductions always take the calibrated foils where they apply |
+| `prefCalibratedCheckBox` | Calibrated foils | Preferences > Absorber foils | hosted | `absorbersCalibratedFoilsCheckBox` — Absorbers › Foils: Calibrated foils where known, the layout's own setting (#961 batch C); the row stays greyed in the layout's Preferences |
 | `prefFoilTable` |  | Preferences > Absorber foils | hosted | `expPreferencesAction` — the foil table of File › Preferences…, read-only as in the old GUI |
-| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | gap | prefs-follow — greyed with the calibrated foils, whose energy range it is |
+| `prefFoilRangeLabel` | 9.70-10.30 keV | Preferences > Absorber foils | hosted | `absorbersCalibratedFoilsLabel` — Absorbers › Foils says where the calibrated foils are known; the row stays greyed in the layout's Preferences |
 | `prefPatchAutoCheckBox` | Known ratio when fit error > | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
 | `prefPatchThresholdSpinBox` | 3.0 % | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch never switches to the known ratio by itself |
 | `prefPatchMethodComboBox` |  | Preferences > Reduction options (moved from Ref Patch, 2026-11-23, F86) | hosted | `reflMethodComboBox`, `expPreferencesAction` — Patch method combo of Reflectivity > Patching; File › Preferences… sets it for each file opened |
@@ -110,21 +110,21 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `prefRepeatsLegacyCheckBox` | Ref Patch repeats: average (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout merges no repeated scans |
 | `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | hosted | `expPreferencesAction` — greyed: the old GUI's only; the layout's GISAXS follows the norm badge and the absorbers badge (2027-01-01) |
 | `prefMcaFitLegacyCheckBox` | Fluorescence fit: legacy Fit dialog | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
-| `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout's Fit lines takes it when a file opens |
+| `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | hosted | `interimDataWeightsCheckBox` — Settings › Experiment options (interim) › Fluorescence: Data weights, the same preference, which the layout's Fit lines takes when a file opens (#961 batch C) |
 | `prefMcaPymcaCheckBox` | Fit lines: PyMca beside (SNIP 15) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
 | `prefMcaPymcaEachCheckBox` | PyMca beside: each spectrum alone | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
-| `prefMcaFitRecommendedCheckBox` | Choose the fit method from the conditions (experimental) | Preferences > Reduction options | hosted | `fluoRecommendedCheckBox` — From the conditions box of Fluorescence > Reduce & fit |
+| `prefMcaFitRecommendedCheckBox` | Choose the fit method from the conditions (experimental) | Preferences > Reduction options | hosted | `fluoRecommendedCheckBox`, `interimRecommendedCheckBox` — From the conditions box of Fluorescence > Reduce & fit; the preference, each file's start, in Settings › Experiment options (interim) |
 | `prefBurnLegacyCheckBox` | Burn test: show the Legacy tab | Preferences > Reduction options | gap | prefs-follow — greyed: the old burn dialog's Legacy tab |
 | `prefBadgesComboBox` | State badges: on / when not default / off | Preferences > Layout | hosted | `expPreferencesAction` — the layout's status-bar badges follow it, at once |
-| `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when off |
+| `prefPatchFoilPriorCheckBox` | Foil prior | Preferences > Ref Patch | hosted | `expPreferencesAction`, `interimFoilPriorCheckBox` — Reflectivity's next reduction takes it; its recipe names it when off |
 | `prefPatchBetweenScansCheckBox` | Between-scan error | Preferences > Ref Patch | hosted | `reflBetweenScansCheckBox`, `expPreferencesAction` — between-scan step error box of Reflectivity > Patching; File › Preferences… sets it for each file opened |
 | `prefPatchOutputComboBox` |  | Preferences > Ref Patch | gap | prefs-follow — greyed: the layout's patch gives the stitched curve |
-| `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when not 3.5 |
+| `prefLowBackgroundSpinBox` | One count more per box below … background counts per box | Preferences > Reflectivity errors | hosted | `expPreferencesAction`, `interimLowBackgroundSpinBox` — Reflectivity's next reduction takes it; its recipe names it when not 3.5 |
 | `prefMapDisplayComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
 | `prefMapExportComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's maps draw their pixels as they are |
 | `prefPlotLineWeightComboBox` |  | Preferences > Plotting | gap | prefs-follow — greyed: the layout's figures keep their own line widths |
 | `prefPilatusFfLegacyCheckBox` | PILATUS3: as camserver stored, sqrt errors (legacy) | Preferences > Reduction options | hosted | `normFlatFieldStoredRadioButton` — Monitors and detectors › Pilatus: Flat field, the layout's own setting, whose default follows this row; the row stays greyed in the layout's Preferences (#918) |
-| `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | hosted | `expPreferencesAction` — Reflectivity's next reduction takes it; its recipe names it when on |
+| `prefRefKeepSaturatedCheckBox` | Ref Patch: keep points with saturated pixels | Preferences > Reduction options | hosted | `expPreferencesAction`, `interimKeepSaturatedCheckBox` — Reflectivity's next reduction takes it; its recipe names it when on |
 | `prefWorkerProcessesCheckBox` | Fits on worker processes | Preferences > Reduction options | hosted | `expPreferencesAction` — the layout's reductions use the program's worker processes, which the layout opened alone starts when it is on; a change starts or stops them |
 | `prefOrsoNameLineEdit` | ORSO header: Name | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
 | `prefOrsoAffiliationLineEdit` | ORSO header: Affiliation | Preferences > ORSO header | hosted | `expPreferencesAction` — File › Export…'s ORSO files name it |
@@ -371,8 +371,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `mcaPreset_background_scatter_rate_blur` | rate blur | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPresetDetectorComboBox` | Detector | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPreset_background_scatter_other_lines` | Other lines | Fit options (MCA) > Background (per-element fits) | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
-| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `fluoExafsLevelComboBox`, `expPreferencesAction` — Monitor rule level of the EXAFS box; File › Preferences…'s level, which every reduction of the layout takes |
-| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | hosted | `expPreferencesAction` — the monitor rule's tests and thresholds of File › Preferences…, which every reduction of the layout takes |
+| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `normMonitorRuleLevelComboBox`, `fluoExafsLevelComboBox`, `expPreferencesAction` — Monitors and detectors › Monitors: Monitor rule's level, the same preference (#961 batch C); the EXAFS box's level; File › Preferences…'s level |
+| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | hosted | `normMonitorRuleTestsPushButton`, `expPreferencesAction` — Monitors and detectors › Monitors: Monitor rule › Tests and thresholds…, the same preference (#961 batch C); File › Preferences…'s |
 
 ## dynamics
 

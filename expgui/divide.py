@@ -23,6 +23,10 @@ The value (``settings['divide']``, pushed by the window into every experiment, a
 - ``absorbers``: every detector's data (Pilatus frames, Vortex spectra, a detector's SPEC column) over the absorbers'
   transmission, 1/T(n): the absorbers badge's checkbox, on by default (what GIXOS, GISAXS, Fluorescence and the cuts
   always did, and GID maps since #923). Never a monitor: Monc and Monp sit upstream of the absorbers;
+- ``calibrated_foils``: the absorbers' factors from the six foils' calibrated thicknesses where they are known (at
+  every energy of the aluminium table, 2 to 15 keV), else 50 µm Al per unit: the Absorbers dialog's Foils tab (#961
+  batch C), on by default, what the layout always did (the old GUI's preference of that name is its own, greyed in
+  the layout's Preferences). Every experiment takes it: the absorbers act on every detector's data;
 - **Pilatus frames** (the Pilatus tab): ``flat_field``, None for the default (camserver's flat field applied exactly,
   #390, unless the old GUI's preference "PILATUS3: as camserver stored" says otherwise: ``images.FLAT_FIELD_EXACT``,
   which only the old GUI sets), 'stored' for the legacy reading (the values as camserver stored them, sqrt(N)
@@ -47,7 +51,8 @@ from lss_core.prereduce import PreReduction
 PREF = 'exp_normalisation'
 DEFAULT = {'by': 'Monc', 'gain': True, 'gain_monp': True, 'absorbers': True,
            'flat_field': None, 'bad_pixel_iterations': 0, 'bad_pixel_factor': 1, 'dead_time': 'real/live',
-           'photons_dark': True, 'slow_points_out': True, 'empty_window_one_count': True}     # the last three: #936
+           'photons_dark': True, 'slow_points_out': True, 'empty_window_one_count': True,     # these three: #936
+           'calibrated_foils': True}                                                           # #961 batch C
 BYS = ('Monc', 'photons', 'Monp', 'time', 'none')
 LABELS = {'Monc': 'Monc', 'photons': 'Monc Photons (per incident photon)', 'Monp': 'Monp',
           'time': 'Count time (per second)', 'none': 'Nothing'}
@@ -95,7 +100,8 @@ def value_of(value):
             out[k] = v
     if out['by'] not in BYS:
         raise ValueError('by: one of %s, not %r' % (', '.join(BYS), out['by']))
-    for k in ('gain', 'gain_monp', 'absorbers', 'photons_dark', 'slow_points_out', 'empty_window_one_count'):
+    for k in ('gain', 'gain_monp', 'absorbers', 'photons_dark', 'slow_points_out', 'empty_window_one_count',
+              'calibrated_foils'):
         out[k] = bool(out[k])
     ff = out['flat_field']
     if not (ff is None or (isinstance(ff, str) and ff in FLAT_FIELDS)):
@@ -322,10 +328,13 @@ def divide_words(value, gain_known=True):
     return 'Every experiment divides by %s%s' % (words, gain)
 
 
-def badge_tip(value, exp, gain_known=True):
+def badge_tip(value, exp, gain_known=True, rule=None):
     """The norm badge's tooltip, one sentence (the badge's words may be long, its tooltip stays short); on a page of
     Pilatus frames with the Pilatus tab away from its defaults, its words in place of '(click to choose)'.
-    ``gain_known``: as for ``divide_words``."""
+    ``gain_known``: as for ``divide_words``. ``rule``: the monitor rule (the preference ``monitor_doubt``) on a page
+    whose reductions take it, None elsewhere (#961 batch C): away from its defaults its words follow too
+    (``monitorrule.word_forms``, the longest that keeps the tooltip one short sentence)."""
+    from lss_core.addendum import too_long
     v = value_of(value)
     if exp == 'reflectivity':
         words = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'the counting time',
@@ -334,19 +343,38 @@ def badge_tip(value, exp, gain_known=True):
     else:
         head = divide_words(v, gain_known)
     own = pilatus_words(v) if exp in PILATUS_PAGES else []
-    if own:
-        return '%s; Pilatus: %s.' % (head, ', '.join(own))
+    more = ['Pilatus: %s' % ', '.join(own)] if own else []
+    if rule is not None:
+        from . import monitorrule
+        for form in monitorrule.word_forms(rule):
+            tip = '%s; %s.' % (head, '; '.join(more + [form]))
+            if not too_long(tip):
+                return tip
+    if more:
+        return '%s; %s.' % (head, '; '.join(more))
     return '%s (click to choose).' % head
 
 
+NOMINAL_FOILS = '50 µm Al'             # the absorbers' factors without the calibrated foils: 50 µm Al per unit
+
+
 def absorbers_text(value):
-    """The absorbers badge's words: 'absorbers out' (every detector's data over T(n)) or 'absorbers in'."""
-    return 'absorbers %s' % ('out' if value_of(value)['absorbers'] else 'in')
+    """The absorbers badge's words: 'absorbers out' (every detector's data over T(n)) or 'absorbers in'; 'absorbers
+    out, 50 µm Al' where the factors are 50 µm Al per unit, the calibrated foils off (#961 batch C: a setting away from
+    its default is never silent; with the absorbers in no factor is taken, so the foils are not named)."""
+    v = value_of(value)
+    if v['absorbers'] and not v['calibrated_foils']:
+        return 'absorbers out, %s' % NOMINAL_FOILS
+    return 'absorbers %s' % ('out' if v['absorbers'] else 'in')
 
 
 def absorbers_tip(value):
     """The absorbers badge's tooltip, one sentence."""
-    if value_of(value)['absorbers']:
+    v = value_of(value)
+    if v['absorbers'] and not v['calibrated_foils']:
+        return ('Every detector\'s data is divided by the absorbers\' transmission, %s per unit, not the calibrated '
+                'foils (untick to keep them in).' % NOMINAL_FOILS)
+    if v['absorbers']:
         return 'Every detector\'s data is divided by the absorbers\' transmission (untick to keep them in).'
     return 'The absorbers are kept in: no data is divided by their transmission (tick to take them out).'
 
@@ -361,4 +389,6 @@ def describe(value, gain_known=True):
         return '%s; %s; %s.' % (divide_words(v, gain_known), absorbers_text(v), det)
     ab = ('every detector\'s data over the absorbers\' transmission' if v['absorbers'] else
           'the absorbers kept in')
+    if v['absorbers'] and not v['calibrated_foils']:          # #961 batch C
+        ab += ', %s per unit' % NOMINAL_FOILS
     return '%s; %s.' % (divide_words(v, gain_known), ab)
