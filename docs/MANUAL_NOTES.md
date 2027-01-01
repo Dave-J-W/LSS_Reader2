@@ -4012,3 +4012,8 @@ exported run's files could not say about how it was made. No number in any data 
   each scan's join factor and the normalisation to 1 below Qc are in the exported `_ref.cov.json`
   (`terms[stitch].provenance.fac`, `normalisation.norm`). Why a list and not a flag on every row: the rows stay what
   they were (each frame's own factors), and the list is short where little is left out.
+- **Exported figures say what they show** (row 12). Each figure File › Export… writes now carries, in the file
+  itself, the figure's title, the provenance sentence of the run on show (on a page that writes a run: Reduce & fit,
+  GID Dynamics) and the reader with its version: a PNG's Title, Description and Software text, a PDF's Title,
+  Subject and Creator, an SVG's Dublin Core title, description and creator. Any viewer's file properties show them.
+  How: `madewith.figure_metadata`, passed to Matplotlib's `savefig(metadata=)`.

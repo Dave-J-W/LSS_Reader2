@@ -21,6 +21,9 @@ A page says how its run was made with ``export_made()`` (``base.ExportsOnShow``;
 model's): a dict of ``what`` (the experiment's name), ``recipes``, ``settings``, ``errors`` (an ``ErrorModel``, None
 where none is taken), ``takes_rule``, ``rule_why`` (why not) and ``core`` (the core result whose provenance is
 written: its monitor rule's report and notes). Nothing here changes a number or a data file.
+
+A figure File › Export… writes carries its title, the provenance sentence of the run it shows and the program with
+its version in the file's own metadata (#961 row 12, ``figure_metadata``).
 """
 import dataclasses
 import logging
@@ -163,3 +166,29 @@ def complete(page, prov, part=(), spec=''):
     out = dataclasses.replace(prov, notes=tuple(notes), **new)
     name = (out.error_model or {}).get('name')
     return _named(out, name) if name in ('budget', 'legacy') else out
+
+
+def program():
+    """'LSS_Reader 2.1.8 (32c0f328 (2027-01-01 10:00))': the reader and its version, with the commit where it can be
+    told (``lss_core.buildinfo``, as a provenance sidecar's producer)."""
+    import lss_core
+    from lss_core import buildinfo
+    commit = buildinfo.describe()
+    return 'LSS_Reader %s%s' % (lss_core.__version__, ' (%s)' % commit if commit else '')
+
+
+# each figure format's keys for the title, the sentence and the program (Matplotlib's savefig metadata): PNG takes
+# free text keys (these are its standard ones), PDF only its info dictionary, SVG only Dublin Core
+FIGURE_KEYS = {'png': ('Title', 'Description', 'Software'), 'pdf': ('Title', 'Subject', 'Creator'),
+               'svg': ('Title', 'Description', 'Creator')}
+
+
+def figure_metadata(ext, title='', sentence='', by=None):
+    """Matplotlib's ``savefig(metadata=)`` for a figure written as ``ext`` (#961 row 12): its ``title``, the
+    provenance ``sentence`` of the run it shows (``Provenance.describe``) and the program with its version (``by``,
+    default ``program()``), each under the format's own key (``FIGURE_KEYS``), those empty left out; None for a
+    format not in ``FIGURE_KEYS``, which then keeps Matplotlib's own."""
+    keys = FIGURE_KEYS.get(str(ext).lower())
+    if keys is None:
+        return None
+    return {k: v for k, v in zip(keys, (title, sentence, program() if by is None else by)) if v}

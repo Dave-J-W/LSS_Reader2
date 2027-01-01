@@ -762,13 +762,15 @@ class ExperimentWindow(QMainWindow):
         with its provenance beside its files (``provenance_beside``, #938);
         the ticked saved results in the formats ticked (``lss_core.export.export_all`` with Export all's options, the
         ORSO owner; each export recorded in the workbook, saved once after, as ``MainWindow.exportAllRun`` does); the
-        figures of the page on show; a copy of the workbook. The folder is made just before the first write, and
-        taken away again when nothing went into it. Messages says one line per run, result, the figures and the copy
-        (naming a file of the same name replaced), and one for a folder made; a failure is said as a warning and never
-        raised, and one failure stops nothing else. The formats are kept in the preferences ('export_all_formats',
-        as Export all keeps them) when saved results were ticked. Returns the paths written."""
+        figures of the page on show, each with its title, the run's provenance sentence and the program in the file's
+        metadata (``madewith.figure_metadata``, #961 row 12); a copy of the workbook. The folder is made just before
+        the first write, and taken away again when nothing went into it. Messages says one line per run, result, the
+        figures and the copy (naming a file of the same name replaced), and one for a folder made; a failure is said
+        as a warning and never raised, and one failure stops nothing else. The formats are kept in the preferences
+        ('export_all_formats', as Export all keeps them) when saved results were ticked. Returns the paths written."""
         import shutil
         from lss_core import export, preferences, workbook
+        from . import madewith
         from .base import series_label
         from .exportdialog import workbook_copy_name
         written, lines = [], []                     # lines: (text, warning), said once the folder's fate is known
@@ -856,13 +858,20 @@ class ExperimentWindow(QMainWindow):
             stem = os.path.join(folder, '_'.join(p for p in (spec_part, export.slug(series)) if p))
             paths, replaced = [], []
             canvases = self.export_canvases(page) if page is not None else []
+            sentence, by = '', madewith.program() if canvases else ''
+            try:                                   # #961 row 12: the run's provenance sentence in each file
+                prov = page.export_provenance() if callable(getattr(page, 'export_provenance', None)) else None
+                sentence = prov.describe() if prov is not None else ''
+            except Exception:                      # noqa: BLE001 (the figures are written without it)
+                log.exception('Export: the provenance sentence of %s could not be had', what)
             for n, (canvas, title) in enumerate(canvases, 1):
                 for ext in exts:
                     path = '%s_%d_%s.%s' % (stem, n, export.slug(title) or 'figure', ext)
                     try:
                         ensure()
                         existed = os.path.exists(path)
-                        canvas.figure.savefig(path, format=ext)
+                        canvas.figure.savefig(path, format=ext,
+                                              metadata=madewith.figure_metadata(ext, title, sentence, by))
                     except Exception as e:         # noqa: BLE001 (said; the other figures go on)
                         lines.append(('Export: %s: figure %d (%s) was not written: %s' % (what, n, ext.upper(), e),
                                       True))
