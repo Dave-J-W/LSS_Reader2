@@ -34,7 +34,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBox
 
 from expgui import base
 from expgui import divide as _divide
-from expgui.errors import errors_kw, model_settings
+from expgui.errors import errors_kw, model_of as errors_model, model_settings
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -131,10 +131,12 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     if progress is not None:
         progress.check()
     name = spec or getattr(exp, 'specfile', '')
-    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None, absfac=dkw.get('absfac'),
+    em = errors_model(st)                  # #961: the page's error model, as both were made (None: the default, named)
+    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, em, absfac=dkw.get('absfac'),
                              monitor_gain=dkw.get('monitor_gain', True), per_photon=dkw.get('per_photon', False),
                              db_pos=None, divide_by=dkw.get('divide_by'), pre=dkw.get('pre'))
-    cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, monitor_gain=dkw.get('monitor_gain', True),
+    cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, errors=em,
+                              monitor_gain=dkw.get('monitor_gain', True),
                               per_photon=dkw.get('per_photon', False), divide_by=dkw.get('divide_by'),
                               absfac=dkw.get('absfac'), pre=dkw.get('pre'))
                   if cut is not None else '')

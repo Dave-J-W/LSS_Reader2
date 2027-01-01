@@ -3904,3 +3904,7 @@ did not follow a setting the layout shows; each has its before and after in the 
   or per photon: per photon it was still counts per Monc, 4.4e7 times the map's per-photon scale on NX 11. Now it is
   divided as every other Raw view's frame, and its title says what it is in ("counts / Monc photons, absorbers out");
   its tooltips no longer say "per Monc". At the default nothing moves on NX. Addendum: `exp.gid.raw-frame`.
+- **GIXOS's recipes name the Errors pane's model.** The profiles and the diffuse cut were made with the page's model,
+  but their recipes (the Script pane, the saved workbook items, Live) named the default, so a remake gave other error
+  bars (on NX scan 6, up to 12.7 % under Legacy). Now the recipes name the page's model and remake its error columns;
+  at the default they read as before.
