@@ -422,6 +422,12 @@ recorded; a script's own `Provenance` has none of them):
 `prereduce.error_record(errors)` gives the error model's record. `Provenance.from_dict(d)` reads back what
 `to_dict()` gives or `save` wrote (the settings from their script, read as a recipe's, never executed).
 
+Since version 4 (2027-01-01, #969 item 24) the record's `results` (`p.results`, the sidecar's `results`) keeps what
+the reduction found and then used: a pinhole GID map's S4–detector distance, `distance_mm`, `distance_error_mm` (null
+unless calibrated) and `distance_source` ('calibrated'; 'set', typed or the worksheet's Fit; 'header', the value where
+every frame's header agrees). It is the map's `info['join']['distance']` (`lss_core.gid.distance_results`), and the
+derivation's Pinhole map writes it. Every other record has `{}`, as has a record of version 3 read back.
+
 `p.left_out` (#961 row 9; the sidecar's `left_out`, each `scan`, `point`, `why`) names the rows read that the result
 does not use, with why. Reflectivity's rows are every frame read; its `left_out` holds those masked (`'masked'`),
 excluded for full counters (`'saturated'`), left out by the monitor rule (`'monitor rule (spike)'`, the test) or
@@ -464,7 +470,7 @@ settings as resolved, a `Factors` row per frame, spectrum or point) and the chai
   `derive(prov, own=False)` leaves them out. A step whose formula is a textbook's names it in `Math.refs`.
 - The provenance records what the derivation needs: `flat_field_reading` ('exact' or 'stored', as a flat field of
   None resolved when the result was made) and `errors` ('budget' or 'legacy'). `Provenance.save` writes the
-  derivation into the `.provenance.json` sidecar (version 2; 3 since #961 row 2, above).
+  derivation into the `.provenance.json` sidecar (version 2; 3 since #961 row 2; 4 since #969 item 24, above).
 - `python -m lss_core.derivation NAME.provenance.json --latex OUT.tex --mermaid OUT.mmd --dot OUT.dot` renders a
   sidecar's derivation; with no option it prints the text.
 

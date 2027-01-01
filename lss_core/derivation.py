@@ -93,7 +93,9 @@ class Context:
     (None: nothing subtracted) and ``background_rows`` its rows; ``error_terms``, the error model's terms where the
     record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used; ``calls``, every call of
     the recipe that makes the reduction (``calls_of``: a GID map's and those of its cut and rod); ``monitor_rule``,
-    the monitor rule as the reduction took it (``Provenance.monitor_rule``, a dict; None where not recorded)."""
+    the monitor rule as the reduction took it (``Provenance.monitor_rule``, a dict; None where not recorded);
+    ``results``, what the reduction found and used downstream (``Provenance.results``, #969 item 24: a GID map's
+    S4–detector distance; {} where the record keeps none)."""
     pre: object
     kind: str
     rows: tuple = ()
@@ -109,6 +111,7 @@ class Context:
     left_out: tuple = ()
     calls: tuple = field(default=(), compare=False, hash=False)
     monitor_rule: object = field(default=None, compare=False, hash=False)      # after calls: built positionally
+    results: object = field(default=None, compare=False, hash=False)           # last, given by keyword
 
 
 MATH = {}
@@ -600,6 +603,12 @@ def _own_values(experiment, step, ctx):
                     out.append(('fit', str(fit or 'FitOptions()')))
         except (TypeError, ValueError, KeyError, IndexError, AttributeError):
             pass
+    if (experiment, step) == ('GID', 'Pinhole map'):           # #969 item 24: the distance the map was made at
+        source, d_mm, d_err = _gd_recorded(ctx.results)
+        if source is not None:
+            said = "each frame's header" if d_mm is None else '%.6g%s mm' % (d_mm, '' if d_err is None else
+                                                                             ' ± %.3g' % d_err)
+            out.append(('D_p', '%s (%s)' % (said, source)))
     if experiment == 'GID' and step in GID_SHOWN and ctx.call is not None:
         try:                           # a recipe is a file a user can edit: its values never stop a derivation
             p = _gd_params(ctx)[1]
@@ -1560,18 +1569,41 @@ _GD_CALIBRATION_SYMBOLS = (
     (r'\chi^2_k/\nu_k', "frame k's fit's own χ²/dof"))
 
 
-def _gd_distance(p, known):
+def _gd_recorded(results):
+    """(source, value, error) of the S4–detector distance the record keeps (``Provenance.results``, #969 item 24;
+    gid.distance_results); (None, None, None) where it keeps none (a record made before it, or the legacy patch)."""
+    r = results if isinstance(results, dict) else {}
+    source = r.get('distance_source')
+    if source not in ('calibrated', 'set', 'header'):
+        return None, None, None
+    value, error = r.get('distance_mm'), r.get('distance_error_mm')
+    return source, None if value is None else float(value), None if error is None else float(error)
+
+
+def _gd_distance(p, known, results=None):
     """(value, error, symbols, words) of the S4–detector distance the map was made at (gid.patch_distance): typed (or
     the worksheet's Fit), the header's, or calibrated from the set's single frames (gid.set_distance, calibrate_level,
-    pinhole.calibrate_distance)."""
-    if known and p.pinhole_distance_mm:
-        return (r'D_p = %s\ \mathrm{mm}' % _num(p.pinhole_distance_mm), '', (),
+    pinhole.calibrate_distance). Where the record keeps the distance the map used (``results``, #969 item 24), its
+    value, and the calibration's error, are written; else it stays a symbol."""
+    source, d_mm, d_err = _gd_recorded(results)
+    if source == 'set' or (source is None and known and p.pinhole_distance_mm):
+        typed = d_mm if source == 'set' and d_mm is not None else p.pinhole_distance_mm
+        return (r'D_p = %s\ \mathrm{mm}' % _num(typed), '', (),
                 'D_p typed (pinhole_distance_mm, or a reliable Fit of the worksheet): every frame at it')
-    if known and p.distance == 'header':
-        return (r'D_p = D_p^{\mathrm{hdr}}', '', (),
-                "D_p the header's (#B1 4th number) of each frame (distance 'header')")
+    if source == 'header' or (source is None and known and p.distance == 'header'):
+        at = r' = %s\ \mathrm{mm}' % _num(d_mm) if d_mm is not None else ''
+        words = "D_p the header's (#B1 4th number) of each frame (distance 'header')"
+        if source == 'header' and not (known and p.distance == 'header'):
+            words = ("D_p the header's (#B1 4th number) of each frame: no Qz level calibrated reliably (distance "
+                     "'calibrate', gid.set_distance)")
+        if source == 'header' and d_mm is None:
+            words += "; the frames' headers differ"
+        return r'D_p = D_p^{\mathrm{hdr}}' + at, '', (), words
+    got = ''
+    if source == 'calibrated' and d_mm is not None:          # the value the map was made at, and its σ (#969 item 24)
+        got = r',\qquad \hat D_p = %s%s\ \mathrm{mm}' % (_num(d_mm), '' if d_err is None else r' \pm %s' % _num(d_err))
     value = _rows(r'D_p = \hat D_p\ \ (\text{the first Qz level that calibrates reliably; } D_p^{\mathrm{hdr}} '
-                  r'\text{ where none does})', _GD_CALIBRATION)
+                  r'\text{ where none does})' + got, _GD_CALIBRATION)
     options = []
     if getattr(p, 'distance_per_monc', False):
         options.append('each frame per its Monc count, whatever the map divides by (distance_per_monc, #937)')
@@ -1584,10 +1616,14 @@ def _gd_distance(p, known):
              "inside the range and σ < 5 mm (else the least grid point, σ 1 mm, where no parabola opens upwards inside it); "
              "both the code's misfit scalings: each frame's centre error by √(χ²/ν) of its fit (#799, kept until a "
              "statistics review decides) and the distance's error where the χ² scaled to 1 per dof rises by 1; "
-             "the value is the result's info['join']['distance'], not in the record"
-             % ('; ' + '; '.join(options) if options else ''))
+             "%s"
+             % ('; ' + '; '.join(options) if options else '',
+                "the value and its σ are the record's results (#969 item 24; the map's info['join']['distance'])"
+                if source == 'calibrated' else "the value is the result's info['join']['distance'], not in the "
+                                               "record (made before #969 item 24)"))
     if not known:
-        words += '; the distance mode is %s (the default written)' % NOT_RECORDED
+        words += '; the distance mode is %s (%s)' % (NOT_RECORDED, 'the results say it was calibrated'
+                                                     if source == 'calibrated' else 'the default written')
     return value, _GD_CALIBRATION_ERROR, _GD_CALIBRATION_SYMBOLS, words
 
 
@@ -1669,7 +1705,7 @@ def _gd_map(ctx):
                           r'interpolated ratios}'), '', (),
                     why="the legacy (slit) patch (pinhole False, gid.legacy_patch, the window's before 2026-11-18); "
                         "no closed form is written here")
-    dist, derr, dsyms, dwords = _gd_distance(p, known)
+    dist, derr, dsyms, dwords = _gd_distance(p, known, ctx.results)
     resp, rsyms, rwords = _gd_response(p)
     ml = p.join_estimator != 'ivw'
     scan_fit = (r'\hat f_s:\ ' + _GD_JOIN_SCORE + r',\qquad W_{k\in s} \leftarrow W_{k}/\hat f_s' if ml else
@@ -2727,7 +2763,8 @@ def own_context(prov):
     """The ``Context`` of an experiment's own steps for the record ``prov``: the settings, rows, reading and error
     model of its frames (its first part that is not a background, or itself), the factor and rows of its background
     part, and the recipe's call that made it (``call_of``) with all of its calls (``calls_of``), the error model's
-    terms, the rows left out and the monitor rule as the reduction took it (the record's, else its frames')."""
+    terms, the rows left out, the monitor rule as the reduction took it and what it found (``results``: each the
+    record's, else its frames')."""
     parts = prov.parts or (prov,)
     back = next((p for p in parts if p.reduction == prereduce.BACKGROUND), None)
     main = next((p for p in parts if p.reduction != prereduce.BACKGROUND), prov)
@@ -2739,7 +2776,8 @@ def own_context(prov):
                    () if back is None else tuple(back.rows),
                    (em or {}).get('terms') if isinstance(em, dict) else None,
                    tuple(x for p in parts for x in p.left_out), calls_of(prov),
-                   rule if isinstance(rule, dict) else None)
+                   rule if isinstance(rule, dict) else None,
+                   results=dict(getattr(prov, 'results', None) or getattr(main, 'results', None) or {}))
 
 
 def _written(fn, ctx):

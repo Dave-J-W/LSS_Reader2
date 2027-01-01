@@ -2903,7 +2903,8 @@ class Experiment:
         res.warnings = warnings
         res.doubt = doubt
         res.doubt_notes = doubt.notes() if doubt is not None else None
-        res.provenance = gidmod.provenance(frames, gp, pre if given is not None else gidmod.pre_of(gp, pre))   # #938
+        res.provenance = gidmod.provenance(frames, gp, pre if given is not None else gidmod.pre_of(gp, pre),  # #938
+                                           (info or {}).get('join', {}).get('distance'))   # #969 item 24: D_p
         if background:                                      # #961 row 4: the background's frames, as B was made
             res.provenance = prereduce.with_background(res.provenance, prereduce.background_part(
                 self, self._background_frames(background, pre), pre, background_factor,

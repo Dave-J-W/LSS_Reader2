@@ -4160,3 +4160,10 @@ so. No number in any data file moves.
   words); the per-element fits: each element's line by the Poisson likelihood with the 15 eV pull on its centre and
   width, the row the elements' areas added; the repeats merged as weighted means with the Qz jitter added. Checked on
   synthetic scans: each fit is at its optimum, its errors are the formulas', the rows and the merge are exact.
+
+## The derivation writes Alignment's, Dynamics' and the timeline's formulas (2027-01-01, #960)
+
+- **A GID map's record keeps its distance** (#969 item 24). A pinhole map's provenance, and its `.provenance.json`
+  sidecar (version 4), now keep the S4–detector distance the map was made at, under `results`: the calibrated value
+  and its error, a typed value, or the header's. The derivation's Pinhole map writes it (271.44 ± 0.42 mm on the
+  synthetic set drawn at 271 mm) where it wrote a symbol before. No number in any data file moves.

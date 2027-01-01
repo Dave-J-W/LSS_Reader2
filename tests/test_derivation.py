@@ -363,14 +363,18 @@ def _own_records():
             _gd_record(pinhole_distance_mm=265.9, response='physical', join_estimator='ivw', join_method='joint'),
             _gd_record(pre=P(by='photons'), response='physical+fit', apply_joins=False, angles='per_axis',
                        beam_levels='each'),
-            _gd_record(pinhole=False), _gd_record(recipe=False)]
+            _gd_record(pinhole=False), _gd_record(recipe=False),
+            dataclasses.replace(_gd_record(), results=dict(distance_mm=271.44, distance_error_mm=0.42,   # #969 item 24
+                                                           distance_source='calibrated')),
+            dataclasses.replace(_gd_record(recipe=False, background=True), results=dict(
+                distance_mm=276.0, distance_error_mm=None, distance_source='header'))]
 
 
 def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_path, capsys):
     prov = _prov('pilatus', P(by='time'), 'Experiment.cut', errors='budget', flat_field_reading='exact')
     path = prov.save(str(tmp_path / 'run'))
     saved = json.load(open(path, encoding='utf-8'))
-    assert saved['version'] == 3 and saved['flat_field_reading'] == 'exact' and saved['errors'] == 'budget'   # 3: #961
+    assert saved['version'] == 4 and saved['flat_field_reading'] == 'exact' and saved['errors'] == 'budget'   # 4: #969
     assert D.Derivation.from_dict(saved['derivation']) == prov.derivation()
     tex, mmd, dot = (str(tmp_path / n) for n in ('d.tex', 'd.mmd', 'd.dot'))
     assert D.main([path, '--latex', tex, '--mermaid', mmd, '--dot', dot]) == 0
@@ -1808,6 +1812,48 @@ def test_a_gid_distance_is_calibrated_from_its_single_frames(tmp_path, monkeypat
         checked += 1
     assert checked >= 5
     assert abs(c.distance_mm - 271.0) < 3 * c.error_mm and abs(c.header_mm - c.distance_mm) > 10 * c.error_mm
+
+
+def test_a_gid_map_s_record_keeps_the_distance_it_was_made_at(tmp_path, monkeypatch):
+    """#969 item 24: a pinhole map's provenance keeps the S4–detector distance the map was made at (its ``results``,
+    since version 4 of the record), and the Pinhole map's formula writes it. On the synthetic set of I77 (one level of
+    11 frames drawn at 271 mm, the header 276 mm; seed 1): calibrated, the record's value and error are the map's
+    ``info['join']['distance']`` and the map's bins are one column, p/D, wide at the value recorded (1e-12: the bins'
+    differences; measured equal to rounding); the header's (distance 'header') and a typed one are kept with no error.
+    The formula writes the value ± its error, and the same after the record is read back from its JSON."""
+    import math
+    from synthetic import gid_pinhole as gsyn
+    from lss_core import gid as gidmod
+    from lss_core.experiment import Experiment
+    spec, truth = gsyn.make_set(str(tmp_path), levels=1, points=11, dth=(14.6, 16.4), seed=1, header_dp=276.0,
+                                beam=gsyn.NX_BEAM)
+    exp = Experiment(spec)
+    monkeypatch.setattr(gidmod, '_DISTANCE_CACHE', {})
+    res = exp.gid(truth.scan_numbers())
+    d, got = res.info['join']['distance'], res.provenance.results
+    assert got == {'distance_mm': d['distance_mm'], 'distance_error_mm': d['error_mm'], 'distance_source': 'calibrated'}
+    assert abs(got['distance_mm'] - 271.0) < 3 * got['distance_error_mm']
+    assert np.allclose(np.diff(res.info['levels'][0]['edges']), math.degrees(images.PIXEL_MM / got['distance_mm']),
+                       rtol=1e-12, atol=0)
+    shown = r'\hat D_p = %s \pm %s\ \mathrm{mm}' % (D._num(got['distance_mm']), D._num(got['distance_error_mm']))
+    back = Provenance.from_dict(json.loads(json.dumps(res.provenance.to_dict(), allow_nan=False)))
+    assert back.results == got
+    for prov in (res.provenance, back):                      # a script's record (no recipe), and the sidecar's
+        m = _op(D.derive(prov), 'Pinhole map')
+        assert shown in m.math.value and "the record's results" in m.math.why and 'not in the record' not in m.math.why
+        assert dict(m.values)['D_p'] == '%.6g ± %.3g mm (calibrated)' % (got['distance_mm'], got['distance_error_mm'])
+    header = exp.gid(truth.scan_numbers(), params=dict(distance='header'))
+    typed = exp.gid(truth.scan_numbers(), params=dict(pinhole_distance_mm=265.9))
+    assert header.provenance.results == {'distance_mm': 276.0, 'distance_error_mm': None, 'distance_source': 'header'}
+    assert typed.provenance.results == {'distance_mm': 265.9, 'distance_error_mm': None, 'distance_source': 'set'}
+    assert np.allclose(np.diff(header.info['levels'][0]['edges']), math.degrees(images.PIXEL_MM / 276.0), rtol=1e-12,
+                       atol=0)
+    hm, tm = (_op(D.derive(r.provenance), 'Pinhole map').math for r in (header, typed))
+    assert r'D_p = D_p^{\mathrm{hdr}} = 276\ \mathrm{mm}' in hm.value and r'\sigma_{\hat D_p}' not in hm.error
+    assert r'D_p = 265.9\ \mathrm{mm}' in tm.value and r'\hat D_p' not in tm.value
+    old = _op(D.derive(dataclasses.replace(res.provenance, results={})), 'Pinhole map').math       # before #969
+    assert r'\hat D_p = 271' not in old.value and 'not in the record' in old.why
+    assert gidmod.distance_results(None) == {}               # the legacy patch keeps none
 
 
 # ---- EXAFS (#960 item 5)

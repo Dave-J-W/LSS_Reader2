@@ -237,10 +237,12 @@ def pre_of(params, pre):
                                photons_dark=bool(getattr(params, 'photons_dark', True)))
 
 
-def provenance(frames, params, pre):
+def provenance(frames, params, pre, distance=None):
     """The lss_core.prereduce.Provenance of a map of ``frames`` (GIDFrames as the map took them) normalised by
     ``params`` (GIDParams), ``pre`` the PreReduction it was made with (#938): per frame its divisor (``monitor``) and
-    ``frame_parts``, what ``frame_scale`` multiplied it by."""
+    ``frame_parts``, what ``frame_scale`` multiplied it by. ``distance``: how the pinhole map set its S4–detector
+    distance (``pinhole_patch``'s ``join_info['distance']``; None for the legacy patch), kept in the record's
+    ``results`` (``distance_results``; #969 item 24)."""
     from .prereduce import Factors, Provenance, divided_by
     rows = []
     for f in frames:
@@ -248,7 +250,25 @@ def provenance(frames, params, pre):
                                       getattr(params, 'photons_dark', True))
         rows.append(Factors(int(f.scan), None if f.point is None else int(f.point), float(f.monitor), g, pf,
                             int(f.absorber or 0), a))
-    return Provenance(pre, 'pilatus', tuple(rows), 'Experiment.gid', divided_by(pre, 'pilatus'))
+    return Provenance(pre, 'pilatus', tuple(rows), 'Experiment.gid', divided_by(pre, 'pilatus'),
+                      results=distance_results(distance, frames))
+
+
+def distance_results(distance, frames=()):
+    """What a provenance keeps of the S4–detector distance a pinhole map was made at (#969 item 24; ``distance``,
+    ``patch_distance``'s dict, as ``join_info['distance']`` holds it): {'distance_mm', 'distance_error_mm',
+    'distance_source'}, the value and its error as the map used them: 'calibrated' (``set_distance``'s value and
+    error), 'set' (typed, or the worksheet's Fit; no error) or 'header' (each frame's header value: the distance where
+    every frame's header agrees, else None; no error). {} for None (the legacy patch)."""
+    if not isinstance(distance, dict):
+        return {}
+    source = distance.get('source')
+    value, error = distance.get('distance_mm'), distance.get('error_mm')
+    if source == 'header':
+        heads = {float(f.pdist) for f in frames}
+        value = heads.pop() if len(heads) == 1 else None
+    return {'distance_mm': None if value is None else float(value),
+            'distance_error_mm': None if error is None else float(error), 'distance_source': source}
 
 
 def absorber_note(frames, normalise='monitor'):

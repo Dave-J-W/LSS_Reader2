@@ -329,9 +329,10 @@ KIND_WORDS = {'pilatus': ('Pilatus frame', 'Pilatus frames'), 'vortex': ('Vortex
               'columns': ('SPEC point', 'SPEC points')}
 DIVIDED_BY = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Seconds', 'none': 'nothing'}
 PROVENANCE_FORMAT = 'lss_reader-provenance'
-PROVENANCE_VERSION = 3       # 2 (2027-01-01, #960): the flat-field reading, the error model and the derivation;
+PROVENANCE_VERSION = 4       # 2 (2027-01-01, #960): the flat-field reading, the error model and the derivation;
 #                              3 (2027-01-01, #961 rows 2 and 9): the recipe, the error model's terms, the monitor rule
-#                              and the rows left out
+#                              and the rows left out; 4 (2027-01-01, #969 item 24): ``results``, what the reduction
+#                              found and used downstream (a GID map's S4-detector distance)
 # #961 row 9: a reason a row was left out (its ``why`` before ' (' or ' at'), as ``describe`` counts it
 LEFT_OUT_WORDS = {'monitor rule': 'by the monitor rule'}
 PROVENANCE_ENDING = '.provenance.json'
@@ -491,7 +492,11 @@ class Provenance:
       ``monitor_rule``, the monitor rule's settings as the reduction took them and what it left out, or why it took
       none ('taken', 'applied', 'settings', 'left_out', 'notes', 'why'); ``recipe``, the call that made it, its
       'text' as the Script pane shows it and its 'calls', each reduction's structured form as ``lss_core.live`` reads
-      it. The Experiment layout's File › Export… records them (``expgui.madewith``).
+      it. The Experiment layout's File › Export… records them (``expgui.madewith``);
+    - ``results`` (#969 item 24): what the reduction found and then used, a dict as JSON keeps it, {} where it found
+      nothing the record needs: a pinhole GID map's S4–detector distance, ``distance_mm``, ``distance_error_mm`` (None
+      where not calibrated) and ``distance_source`` ('calibrated', 'set' for a distance typed, 'header'; the map's
+      ``info['join']['distance']``, ``lss_core.gid.provenance``).
 
     ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON and ``from_dict`` reads that back,
     ``derivation()`` gives the mathematics performed (``lss_core.derivation``), ``save(name)`` writes
@@ -512,7 +517,8 @@ class Provenance:
     monitor_rule: object = field(default=None, hash=False)
     recipe: object = field(default=None, hash=False)
     left_out: tuple = ()
-    background_factor: object = None       # #961 row 4: a background part's factor; last, as from_dict reads them
+    background_factor: object = None       # #961 row 4: a background part's factor; by keyword, as from_dict reads it
+    results: dict = field(default_factory=dict, hash=False)     # #969 item 24: last, as from_dict reads them
 
     def __repr__(self):
         return '<Provenance: %s>' % self.describe()
@@ -596,7 +602,7 @@ class Provenance:
         """The record as JSON takes it (numbers, names and lists; NaN as null): its format and version, what made
         it, the sentence, the settings (the script a recipe writes, the sentence, every field), what was divided by,
         the error model (its name, then its terms), the monitor rule, the recipe, the notes, the rows (each with its
-        ``n``), the rows left out (each with why) and the parts."""
+        ``n``), the rows left out (each with why), what the reduction found (``results``) and the parts."""
         d = {'format': PROVENANCE_FORMAT, 'version': PROVENANCE_VERSION, 'reduction': self.reduction,
              'kind': self.kind, 'describe': self.describe(),
              'pre': {'script': self.pre.script(), 'describe': self.pre.describe(),
@@ -605,7 +611,8 @@ class Provenance:
              'flat_field_reading': self.flat_field_reading, 'errors': self.errors,
              'error_model': self.error_model, 'monitor_rule': self.monitor_rule, 'recipe': self.recipe,
              'notes': list(self.notes), 'rows': [r.to_dict() for r in self.rows],
-             'left_out': [{'scan': _num(sc), 'point': _num(pt), 'why': why} for sc, pt, why in self.left_out]}
+             'left_out': [{'scan': _num(sc), 'point': _num(pt), 'why': why} for sc, pt, why in self.left_out],
+             'results': as_json(dict(self.results or {}))}                    # 4 since #969 item 24
         if self.background_factor is not None:             # a background part (#961 row 4); no other record has it
             d['background_factor'] = _num(self.background_factor)
         if self.parts:
@@ -618,7 +625,7 @@ class Provenance:
         script (``PreReduction(...)``, read as a recipe's arguments are, never executed: ``lss_core.live.value``),
         each row without its ``n`` (worked out again), the parts in turn; the sentence, the producer, the files and the
         derivation are worked out or written, not read. A number that was not finite reads back as None; a record of
-        an earlier version reads with the keys it lacks at their defaults."""
+        an earlier version reads with the keys it lacks at their defaults (before version 4, ``results`` empty)."""
         from . import live
         names = [f.name for f in dataclasses.fields(Factors)]
         script = (d.get('pre') or {}).get('script')
@@ -628,7 +635,8 @@ class Provenance:
                    tuple(cls.from_dict(p) for p in d.get('parts') or ()), bool(d.get('gain_applied', True)),
                    d.get('flat_field_reading', ''), d.get('errors', ''), d.get('error_model'), d.get('monitor_rule'),
                    d.get('recipe'), tuple((x['scan'], x['point'], x['why']) for x in d.get('left_out') or ()),
-                   background_factor=d.get('background_factor'))          # a background part's (#961 row 4)
+                   background_factor=d.get('background_factor'),          # a background part's (#961 row 4)
+                   results=dict(d.get('results') or {}))                  # 4 since #969 item 24
 
     def save(self, name, files=()):
         """Write ``<name>.provenance.json``: ``to_dict()``, with the reader that made it and the names of the data

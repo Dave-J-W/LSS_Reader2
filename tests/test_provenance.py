@@ -341,9 +341,10 @@ def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
     both = Provenance.combined([a, None, b], 'a run')
     for prov in (a, both):
         d = json.loads(json.dumps(prov.to_dict(), allow_nan=False))
-        assert (d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == prereduce.PROVENANCE_VERSION == 3
+        assert (d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == prereduce.PROVENANCE_VERSION == 4
                 and d['describe'] == prov.describe())      # 2 since #960: the reading, the error model, the derivation;
-        #                                                    3 since #961 row 2: the recipe, the model's terms, the rule
+        #                  3 since #961 row 2: the recipe, the model's terms, the rule; 4 since #969 item 24: results
+        assert d['results'] == {}                          # what the reduction found: nothing kept for these
     d = a.to_dict()
     assert d['pre']['script'] == "PreReduction(flat_field='stored')" and d['pre']['fields']['flat_field'] == 'stored'
     assert d['rows'][1]['photons'] == 1.0 and d['rows'][1]['gain'] == 1.0 and d['rows'][0]['n'] == 2.2e5 / 6.3e6 / 2.5
@@ -533,12 +534,19 @@ def test_the_record_reads_back_from_its_json_and_its_sidecar(tmp_path):
                    monitor_rule={'taken': False, 'why': 'it does not take it'},
                    recipe={'text': "cut = exp.cut([6], 'Pix V', (90, 100))", 'calls': [None]})
     b = Provenance(P(), 'vortex', rows[1:], 'Experiment.fluorescence', 'Monc')
-    for prov in (a, b, Provenance.combined([a, b], 'a run')):
+    c = Provenance(P(), 'pilatus', rows[:1], 'Experiment.gid', 'Monc', results={     # #969 item 24: what it found
+        'distance_mm': 271.44, 'distance_error_mm': 0.42, 'distance_source': 'calibrated'})
+    for prov in (a, b, c, Provenance.combined([a, b], 'a run')):
         assert Provenance.from_dict(json.loads(json.dumps(prov.to_dict(), allow_nan=False))) == prov
+    assert Provenance.from_dict(json.loads(json.dumps(c.to_dict()))).results == c.results
+    with open(c.save(str(tmp_path / 'map'), files=['map.txt']), encoding='utf-8') as f:
+        assert Provenance.from_dict(json.load(f)) == c
     with open(a.save(str(tmp_path / 'run'), files=['run_ref.txt']), encoding='utf-8') as f:
         assert Provenance.from_dict(json.load(f)) == a
-    old = {k: v for k, v in a.to_dict().items() if k not in ('error_model', 'monitor_rule', 'recipe')}
+    old = {k: v for k, v in a.to_dict().items() if k not in ('error_model', 'monitor_rule', 'recipe', 'results')}
     assert Provenance.from_dict(dict(old, version=2)).recipe is None          # a version 2 record reads
+    three = {k: v for k, v in c.to_dict().items() if k != 'results'}
+    assert Provenance.from_dict(dict(three, version=3)).results == {}         # a version 3 record: nothing found
 
 
 def test_the_error_model_is_named_with_every_term():
@@ -576,7 +584,7 @@ def test_file_export_records_the_recipe_as_made_the_error_model_and_the_monitor_
         side = [p for p in paths if p.endswith(prereduce.PROVENANCE_ENDING)]
         with open(side[0], encoding='utf-8') as f:
             saved = json.load(f)
-        assert saved['version'] == 3
+        assert saved['version'] == prereduce.PROVENANCE_VERSION == 4          # 4 since #969 item 24 (results)
         rec = saved['recipe']
         assert rec['text'] == text and 'bg_offset=%r' % float(made['bg_offset']) in text
         call = rec['calls'][0]
