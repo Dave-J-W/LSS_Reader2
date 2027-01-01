@@ -28,6 +28,7 @@ its version in the file's own metadata (#961 row 12, ``figure_metadata``).
 import dataclasses
 import logging
 import os
+from types import SimpleNamespace
 
 from lss_core import prereduce
 
@@ -159,9 +160,10 @@ def complete(page, prov, part=(), spec=''):
     if not made:
         return prov
     notes, new = list(prov.notes), {}
-    for key, make in (('recipe', lambda: recipe_record(made.get('recipes') or [], spec)),
-                      ('error_model', lambda: errors_record(made)), ('monitor_rule', lambda: rule_record(made))):
-        if getattr(prov, key) is not None:
+    for key, says, make in (('recipe', 'recipes', lambda: recipe_record(made.get('recipes') or [], spec)),
+                            ('error_model', 'errors', lambda: errors_record(made)),
+                            ('monitor_rule', 'takes_rule', lambda: rule_record(made))):
+        if getattr(prov, key) is not None or says not in made:   # kept; or not said by the page: left unrecorded
             continue
         try:
             new[key] = make()
@@ -197,3 +199,39 @@ def figure_metadata(ext, title='', sentence='', by=None):
     if keys is None:
         return None
     return {k: v for k, v in zip(keys, (title, sentence, program() if by is None else by)) if v}
+
+
+def of_run(what, run):
+    """How a Dynamics run on show was made, as far as the run itself says (#961 rows 2 and 8): its own recipe where it
+    keeps one (a track's). Its error model and the monitor rule are not said, so ``complete`` leaves them unrecorded
+    rather than record the Reduce page's. {} with no run."""
+    if run is None:
+        return {}
+    rec = getattr(run, 'recipe', None)
+    return dict(what=what, recipes=[rec]) if rec else {'what': what}
+
+
+def complete_saved(model, prov):
+    """``prov`` completed for the result ``model`` saves, as File › Export… completes the run on show (``complete``,
+    with the model's ``how_made()`` and its SPEC file), so that a saved result's sidecar is the one written on show
+    (#961 rows 2 and 6). None for None; ``prov`` as it is where the model cannot say how its result was made."""
+    if prov is None:
+        return None
+    get = getattr(model, 'how_made', None)
+    if not callable(get):
+        return prov
+    return complete(SimpleNamespace(export_made=get), prov, (), spec_of(model))
+
+
+def completed_run(what, run, prov, spec=''):
+    """``prov`` completed as File › Export… completes a Dynamics run on show (``complete`` with ``of_run(what, run)``),
+    for the run a Dynamics page saves (#961 rows 2, 6 and 8), so that its saved sidecar is the one written on show.
+    The run is the one being saved, which the page may not show yet. None for None."""
+    if prov is None:
+        return None
+    return complete(SimpleNamespace(export_made=lambda: of_run(what, run)), prov, (), spec)
+
+
+def spec_of(model):
+    """The SPEC file of ``model``'s experiment, which a recipe's head names; '' with none."""
+    return getattr(getattr(model, 'exp', None), 'specfile', '') or ''

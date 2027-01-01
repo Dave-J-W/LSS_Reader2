@@ -200,6 +200,11 @@ class GIXOSModel(ExperimentModel):
         return gixos_job(exp, scans, settings, progress, spec=spec)
 
     # ---- saving
+    def result_provenance(self):
+        """The profiles' provenance (#961 row 6, as ``ReducePage.export_provenance``): the cut is of the same frames
+        with the same settings."""
+        return getattr(getattr(self.result, 'gioxs', None), 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show (ruling 5): each group's GIOXS profile
         (kind 'gioxs', lss_core.gioxs.items, with the recipe lss_core.gioxs.script wrote) and the diffuse cut as the
@@ -931,14 +936,16 @@ def track_job(exp, scans, kw):
                                                              **errors_kw(kw), **nkw))
 
 
-class DynamicsPage(base.DynamicsBase):
+class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
     """GIXOS & diffuse › Dynamics: the band's background-subtracted intensity frame by frame against time
     (Experiment.diffuse_track: each frame's cut with the background, summed over its points; ruling 4), with the
     trend models of lss_core.trends.compare at its own defaults (no verdict of the page's own). The series, band,
     direction and background are those on show (the model's); the time axis is the page's. Run runs it in the page's
     own worker; it is saved once per series and recipe (kind 'other', with its trends, lss_core.gioxs.track_items).
-    The run, its queue and the save once are base.DynamicsBase's."""
+    The run, its queue and the save once are base.DynamicsBase's. File › Export… writes the track on show
+    (``export_to``: ``<stem>_track.txt`` and ``_track_trends.txt``) with its provenance (#961 row 8)."""
 
+    EXPORT_WHAT = 'the diffuse track (_track.txt, _track_trends.txt)'
     WHAT = 'The track'
     CHOOSE = 'Choose scans: select them in the Data dock'
     BUSY = 'Summing the band of %s frame by frame…'
@@ -1043,8 +1050,30 @@ class DynamicsPage(base.DynamicsBase):
         its trends: lss_core.gioxs.track_items); the window marks the Data dock's rows of the scans (``savedOf``).
         Returns its id."""
         from lss_core import gioxs as gioxsmod
+        from . import madewith
         tr = out.track
-        return self.save_once((tuple(scans), tr.recipe), scans, lambda: gioxsmod.track_items(tr))
+        return self.save_once((tuple(scans), tr.recipe), scans,      # #961 row 6: its provenance kept with it
+                              lambda: base.with_provenance(gioxsmod.track_items(tr), madewith.completed_run(
+                                  'GIXOS Dynamics', tr, tr.provenance, madewith.spec_of(self.model))))
+
+    # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('GIXOS Dynamics', getattr(self.result, 'track', None))
+
+    def export_provenance(self):
+        """The track's provenance: the frames it cut, and the background taken off them."""
+        return getattr(getattr(self.result, 'track', None), 'provenance', None)
+
+    def export_files(self, stem):
+        """The track as a burn test's pair (lss_core.gioxs.save_track: ``<stem>_track.txt``, its columns, and
+        ``<stem>_track_trends.txt``, the trend models of its intensity)."""
+        from lss_core import gioxs as gioxsmod
+        if self.result is None:
+            raise ValueError('run first: there is nothing to export')
+        return gioxsmod.save_track(self.result.track, stem, self.source_name())
 
     def draw_result(self, r):
         from lss_core import burn

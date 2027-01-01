@@ -201,6 +201,10 @@ class GISAXSModel(ExperimentModel):
         return gisaxs_job(exp, scans, settings, progress)
 
     # ---- saving
+    def result_provenance(self):
+        """The map's provenance (#961 row 6, as ``ReducePage.export_provenance``): its cuts are made from it."""
+        return getattr(getattr(self.result, 'map', None), 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show (ruling 6): the map as kind 'gisaxs map'
         (lss_core.gisaxs.items, with the recipe the core wrote: its summary, no grid, which Export writes and the
@@ -1165,15 +1169,17 @@ def track_job(exp, scans, kw):
                                                             time=kw['time'], **mk))
 
 
-class DynamicsPage(base.DynamicsBase):
+class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
     """GISAXS › Dynamics: the band's intensity and its position (the intensity-weighted centroid along the cut's axis)
     frame by frame against time (Experiment.gisaxs_track: each frame's map cut over the band, its points summed), the
     trend models of lss_core.trends.compare at its own defaults on the intensity (no verdict of the page's own). The
     series, geometry and background are those on show (the model's); the band is the model's qy band (a Qz range) or
     qz band (a Qxy range), by the direction here, and the time axis is the page's. Run runs it in the page's own
     worker; it is saved once per series and recipe (kind 'other', with its trend, lss_core.gisaxs.track_items). The
-    run, its queue and the save once are base.DynamicsBase's."""
+    run, its queue and the save once are base.DynamicsBase's. File › Export… writes the track on show (``export_to``:
+    ``<stem>_track.txt`` and ``_track_trends.txt``) with its provenance (#961 row 8)."""
 
+    EXPORT_WHAT = 'the GISAXS track (_track.txt, _track_trends.txt)'
     WHAT = 'The track'
     CHOOSE = 'Choose scans: select them in the Data dock'
     BUSY = 'Making the maps of %s frame by frame…'
@@ -1311,8 +1317,30 @@ class DynamicsPage(base.DynamicsBase):
         trend: lss_core.gisaxs.track_items); the window marks the Data dock's rows of the scans (``savedOf``).
         Returns its id."""
         from lss_core import gisaxs as gisaxsmod
+        from . import madewith
         tr = out.track
-        return self.save_once((tuple(scans), tr.recipe), scans, lambda: gisaxsmod.track_items(tr))
+        return self.save_once((tuple(scans), tr.recipe), scans,      # #961 row 6: its provenance kept with it
+                              lambda: base.with_provenance(gisaxsmod.track_items(tr), madewith.completed_run(
+                                  'GISAXS Dynamics', tr, tr.provenance, madewith.spec_of(self.model))))
+
+    # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('GISAXS Dynamics', getattr(self.result, 'track', None))
+
+    def export_provenance(self):
+        """The track's provenance: the frames it read, each as its map took it, and the background taken off them."""
+        return getattr(getattr(self.result, 'track', None), 'provenance', None)
+
+    def export_files(self, stem):
+        """The track as a burn test's pair (lss_core.gisaxs.save_track: ``<stem>_track.txt``, its columns, and
+        ``<stem>_track_trends.txt``, the trend models of its intensity)."""
+        from lss_core import gisaxs as gisaxsmod
+        if self.result is None:
+            raise ValueError('run first: there is nothing to export')
+        return gisaxsmod.save_track(self.result.track, stem, self.source_name())
 
     def draw_result(self, r):
         from lss_core import burn

@@ -139,7 +139,8 @@ def test_no_layout_page_writes_out_but_the_old_window_keeps_its_buttons(qapp, re
         pages = [p for p in w.pages.values() if hasattr(p, 'export_to')]
         assert sorted(type(p).__module__ + '.' + type(p).__name__ for p in pages) == sorted(
             ['expgui.%s.ReducePage' % m for m in ('refl', 'gid', 'fluo', 'gixos', 'gisaxs', 'align')] +
-            ['expgui.gid.DynamicsPage', 'expgui.gidclassic.ClassicPage'])       # #884: the classic map and cuts
+            ['expgui.%s.DynamicsPage' % m for m in ('gid', 'gixos', 'gisaxs', 'fluo', 'refl')] +   # #961 row 8
+            ['expgui.gidclassic.ClassicPage'])       # #884: the classic map and cuts
         assert not any(p.has_export() for p in pages)                                     # nothing on show yet
     finally:
         w.close()
@@ -373,7 +374,8 @@ def test_export_run_says_replaced_files_and_failures_but_stops_for_none(qapp, re
         said = len(w.panes.messages)
         paths = w.export_run(dict(results=[m.last_saved], formats=('ref', 'rrf'), folder=folder2))
         names = sorted(os.path.basename(p) for p in paths)
-        assert len(names) == 2 and all(n.endswith(('_ref.txt', '_rrf.txt')) for n in names)
+        assert len(names) == 3 and sum(n.endswith(('_ref.txt', '_rrf.txt')) for n in names) == 2
+        assert sum(n.endswith('.provenance.json') for n in names) == 1         # #961 row 6: its provenance beside
         assert sorted(os.listdir(folder2)) == names
         new = [(x, warn) for _t, x, warn in w.panes.messages[said:]]
         assert any(all(n in x for n in names) and not warn for x, warn in new)

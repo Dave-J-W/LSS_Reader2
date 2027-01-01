@@ -1910,7 +1910,9 @@ class Experiment:
         else:
             res = self._cut_pixels(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode,
                                    reject, ignore_negative, distance, db_pos, pinhole, progress, scans)
-        res.provenance = prereduce.frame_provenance(self, frames, pre, 'Experiment.cut', errors=model)     # #938
+        res.provenance = prereduce.frame_provenance(                # #938; #961 row 4: the background's frames too
+            self, frames, pre, 'Experiment.cut', errors=model,
+            background=self._background_frames(background, pre) if background else None, background_factor=fac)
         return res
 
     def _cut_pixels(self, det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode, reject,
@@ -2263,8 +2265,9 @@ class Experiment:
                               labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
         res.band = tuple(band)                          # the frame's columns, not the crop's
         res.scans = sorted(int(s) for s in scans)
-        res.provenance = prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs',
-                                                    errors=model)                                 # #938
+        res.provenance = prereduce.frame_provenance(     # #938; #961 row 4: the background's frames, taken off at 1
+            self, [f for _k, f in chosen], pre, 'Experiment.gioxs', errors=model,
+            background=self._background_frames(want, pre) if background else None)
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
@@ -2357,7 +2360,9 @@ class Experiment:
                                      sorted(int(s) for s in scans), settings, [float(g.monitor) for g in chosen],
                                      [int(g.absorber) for g in chosen], provenance=prereduce.frame_provenance(
                                          self, chosen, pre, 'Experiment.gisaxs_frame', raw=bool(raw_counts),
-                                         errors=model))                                           # #938
+                                         errors=model, background_factor=fac, background=(   # #938; #961 row 4
+                                             self._background_frames(self._gisaxs_background_frames(background),
+                                                                     pre, listing) if background else None)))
 
     def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
                absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
@@ -2425,7 +2430,8 @@ class Experiment:
         it, so each frame's map is made with its own header's geometry) and its cut in ``direction`` ('H': a qy cut, the
         band a (low, high) range in Qz; 'V': a qz cut, the band a range in Qxy; as ``gisaxs_cut``), both ends included.
         Where consecutive frames share a geometry the first one's triangulation and weights are reused
-        (lss_core.gisaxs.remap: the same numbers as a map of its own). Returns a lss_core.gisaxs.Track.
+        (lss_core.gisaxs.remap: the same numbers as a map of its own). Returns a lss_core.gisaxs.Track, with the
+        ``provenance`` of the frames it read, each as its map took it, and of the background (#961 row 8).
 
         **Intensity** ``y`` is the cut's points summed (the band summed over the cut's axis too, over its whole range),
         ``sigma`` its exact error, from the cut's covariance: σ_y² = 1ᵀ C 1, not Σ σ_i², since the points share pixels
@@ -2485,7 +2491,7 @@ class Experiment:
             shared_pix = (fac * np.asarray(held[1], float)) ** 2
         frame_kw = {k: v for k, v in kw.items()}
         n = len(frames)
-        rows, labels, last = [], [], None
+        rows, labels, last, made = [], [], None, []
         for i, f in enumerate(frames):
             if progress is not None:
                 progress.update(i, n, 'GISAXS track: frame %d of %d' % (i + 1, n))
@@ -2499,6 +2505,7 @@ class Experiment:
             m.labels, m.scans, m.settings = list(fr.labels), list(fr.scans), dict(fr.settings)
             rows.append(gisaxsmod.band_moments(m, direction, band, None if shared_pix is None else shared_pix.ravel()))
             labels += fr.labels
+            made.append(fr.provenance)
         if progress is not None:
             progress.update(n, n, 'GISAXS track: done')
         y = np.array([r.y for r in rows])
@@ -2532,7 +2539,8 @@ class Experiment:
                                frames=[(int(f.scan), int(f.index)) for f in frames], band=band, direction=direction,
                                time=used, background=bg_frames, background_factor=fac,
                                compare=trends.compare(t, y, sigma_frame), settings=settings, recipe=recipe,
-                               notes=notes)
+                               notes=notes,      # #961 row 8: the frames read, each as its map took it, and the
+                               provenance=prereduce.Provenance.combined(made, 'Experiment.gisaxs_track'))  # background
 
     def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
                       absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
@@ -2541,7 +2549,8 @@ class Experiment:
         Dynamics; ruling 4 of its plan): per frame, ``cut`` of that frame alone in ``direction`` over ``band`` with the
         ``background`` subtracted (each normalised frame − ``background_factor`` × B, ``ignore_negative``, as the
         window's Line/Area Cuts with a background), its points summed; the times from ``point_times``; and
-        lss_core.trends.compare of the frames with its own defaults. Returns a lss_core.gioxs.Track.
+        lss_core.trends.compare of the frames with its own defaults. Returns a lss_core.gioxs.Track, with the cut's
+        ``provenance``: its frames' and its background's (#961 row 8).
 
         ``band``: (low, high) pixels, the columns of a vertical cut ('Pix V', the default) or the rows of a horizontal
         one ('Pix H'); None (vertical only): the GIOXS dialog's band, the direct beam's column ± 4 (gioxs.default_band,
@@ -2617,7 +2626,9 @@ class Experiment:
         return gioxsmod.Track(scans=sorted(int(s) for s in scans), t=t, y=y, sigma=sigma, sigma_frame=sigma_frame,
                               shared=shared, labels=list(c.labels), frames=[(int(f.scan), int(f.index)) for f in frames],
                               band=band, direction=direction, time=used, background=bg, background_factor=fac,
-                              compare=trends.compare(t, y, sigma_frame), recipe=recipe, notes=notes)
+                              compare=trends.compare(t, y, sigma_frame), recipe=recipe, notes=notes,
+                              provenance=prereduce.Provenance.combined(        # #961 row 8: the cut's frames and
+                                  [c.provenance], 'Experiment.diffuse_track'))   # its background
 
     def _track_times(self, frames, time):
         """(t, the axis used, notes) of ``frames`` (in their order) for ``diffuse_track``: 'clock', seconds since the
@@ -2775,10 +2786,7 @@ class Experiment:
         frame is read. ``pre`` (#933, a PreReduction): what each frame is divided by (``frames``), with its gain, its
         absorber factor (the first background scan's own by default), the bad-pixel pass and the flat field."""
         det = _pilatus(pre, divisor.error_model(as_model(errors), pre.divide_by))
-        want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
-        frames = [f for f in self.frames(sorted(want), **_dkw(pre.divide_by)) if f.index in want[f.scan]]
-        if not frames:
-            raise ValueError('no background frames with images in %s' % (background,))
+        frames = self._background_frames(background, pre)
         af = self._frame_absfac(frames[0].scan, pre)
         data, errs, absn, mons, gains = {}, {}, [], [], []
         for k, f in enumerate(frames):
@@ -2791,6 +2799,16 @@ class Experiment:
             gains.append(self._scan_gain(f.scan, pre))
         det.sumFiles(data, errs, absfac=af, absnum=absn, mon=mons, gain=gains, tag='bg')
         return np.array(det.imageData), np.array(det.errorData), det.monitorTerms
+
+    def _background_frames(self, background, pre, listing=None):
+        """The Frames of ``background`` ({scan: [points]}) that have an image, listed with ``pre``'s divisor: the ones
+        ``_background_image`` averages, and a result's record names (#961 row 4, ``prereduce.background_part``).
+        ValueError where there are none. ``listing``: as ``frames``."""
+        want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
+        frames = [f for f in self.frames(sorted(want), listing, **_dkw(pre.divide_by)) if f.index in want[f.scan]]
+        if not frames:
+            raise ValueError('no background frames with images in %s' % (background,))
+        return frames
 
     def _scan_gain(self, scan, pre):
         """The gain factor of ``scan``'s frames for what ``pre`` (#933, a PreReduction) divides by, as ``cut`` takes
@@ -2886,6 +2904,10 @@ class Experiment:
         res.doubt = doubt
         res.doubt_notes = doubt.notes() if doubt is not None else None
         res.provenance = gidmod.provenance(frames, gp, pre if given is not None else gidmod.pre_of(gp, pre))   # #938
+        if background:                                      # #961 row 4: the background's frames, as B was made
+            res.provenance = prereduce.with_background(res.provenance, prereduce.background_part(
+                self, self._background_frames(background, pre), pre, background_factor,
+                divisor.error_model(as_model(errors), pre.divide_by)))
         return res
 
     def monitor_doubt(self, scans, monitor_doubt=None, witness='auto'):

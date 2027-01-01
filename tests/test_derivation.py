@@ -127,6 +127,17 @@ def test_a_record_of_parts_gives_a_derivation_of_parts():
     assert [p.kind for p in d.parts] == ['pilatus', 'vortex'] and d.rows == 3
 
 
+def test_a_background_part_goes_through_the_whole_chain_and_no_further():
+    """#961 row 4: B is made by the whole chain (Experiment._background_image) whatever the experiment, so a GID map's
+    background part has every Pilatus step and none of GID's own; the frames' part leaves at GID's Gain as before."""
+    frames, back = D.derive(prereduce.with_background(
+        _prov('pilatus', reduction='Experiment.gid'),
+        _prov('pilatus', reduction='background', background_factor=1.0))).parts
+    assert [o.step for o in back.operations] == [s.name for s in chains.CHAINS['pilatus']]
+    assert 'Normalise the frame' not in [o.step for o in frames.operations if o.kind == 'pilatus']
+    assert any(o.kind == 'GID' for o in frames.operations) and not any(o.kind == 'GID' for o in back.operations)
+
+
 # ---------------------------------------------------------------- the mathematics is the code's
 @needs_nx
 @pytest.mark.parametrize('pre', [P(), P(by='Monp'), P(by='time'), P(by='none'), P(absorbers=False), P(gain=False),

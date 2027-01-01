@@ -8,6 +8,7 @@ settings are (``DEFAULTS``), how settings are checked (``check``), and which ``l
 draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its model is ``ReflModel``.
 """
 import dataclasses
+import logging
 import os
 import re
 
@@ -18,6 +19,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QGroupBo
                              QVBoxLayout, QWidget)
 
 from views import addendumtip
+
+log = logging.getLogger(__name__)
 
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
@@ -196,6 +199,9 @@ class ExportsOnShow:
         ``expgui.madewith``): by default the model's (``madewith.of_model``: the recipes of the result as made, the
         settings it was made with, its error model, whether its reductions take the monitor rule, the result); a page
         whose written result is held inside the model's names that one as ``core``."""
+        how = getattr(self.model, 'how_made', None)   # not ``made_with``: the model's (scans, settings key)
+        if callable(how):
+            return how()
         from . import madewith
         return madewith.of_model(self.model)
 
@@ -210,6 +216,29 @@ class ExportsOnShow:
         self.status.setText('Exported %d file%s: %s' % (len(paths), '' if len(paths) == 1 else 's',
                                                         ', '.join(os.path.basename(p) for p in paths)))
         return paths
+
+
+class DynamicsExports(ExportsOnShow):
+    """File › Export… of the run on show of a Dynamics page that runs through ``DynamicsBase`` (#961 row 8: before,
+    only GID's Dynamics wrote its run, and none of the others had a way to write theirs or its provenance). The run on
+    show is the one ``DynamicsBase`` drew, of the scans and keywords in ``result_of``: 'reducing' while a run is in
+    flight, 'settings changed since' when it is not of the series and settings on show (``on_show``). A page gives
+    ``EXPORT_WHAT``, ``export_files(stem)`` and ``export_provenance()``."""
+
+    def has_export(self):
+        return self.result is not None and self.result_of is not None
+
+    def export_series(self):
+        return series_label(self.result_of[0]) if self.result_of else ''
+
+    def export_state(self):
+        if self.running:
+            return 'reducing'
+        return '' if self.result_of is None or self.on_show(*self.result_of) else 'settings changed since'
+
+    def source_name(self):
+        """The SPEC file's name, for the first line of the files written."""
+        return os.path.basename(str(getattr(self.model, 'spec', '') or ''))
 
 
 # ---------------------------------------------------------------- the model
@@ -605,6 +634,8 @@ class ExperimentModel(QObject):
             it = dict(it)
             recipe = it.pop('recipe')
             todo.append((kind, it, recipe))
+        from . import madewith                     # #961 rows 2 and 6: kept with each item, as File › Export…
+        todo = with_provenance(todo, madewith.complete_saved(self, self.result_provenance()))   # writes it on show
         first = write_items(self.workbook_path(), todo, auto=auto, note=note)
         if self.records_key():
             self.saved_keys[key] = first
@@ -616,6 +647,21 @@ class ExperimentModel(QObject):
         """[(workbook kind, item with its 'recipe')] of the result on show, made with the settings ``st``
         (``save_settings``); none by default."""
         return []
+
+    def how_made(self):
+        """How the result on show was made (#961 rows 2 and 6, ``expgui.madewith.of_model``): what File › Export…
+        records for the run on show (``ExportsOnShow.export_made``) and a save for the result it keeps (not
+        ``made_with``, the (scans, settings key) of the result on show). A model whose
+        monitor rule's report lives inside its result (``core``), or whose method takes no rule, says so here."""
+        from . import madewith
+        return madewith.of_model(self)
+
+    def result_provenance(self):
+        """The lss_core.prereduce.Provenance of the result on show, which ``save`` keeps with each item it stores
+        (#961 row 6), so that File › Export… of the saved result writes what the Reduce & fit page's export wrote
+        beside the result on show (``ExportsOnShow.export_provenance``); by default the result's ``provenance``. A
+        model whose result holds its core result inside says which, as its page does."""
+        return getattr(self.result, 'provenance', None)
 
     def script_text(self):
         """The ``lss_core`` Python that remakes the result on show (its items' recipes, each once), for the Script
@@ -641,6 +687,32 @@ class ExperimentModel(QObject):
         """Whether a save of the result on show is recorded under its key (so not auto-saved again); True by
         default."""
         return True
+
+
+def provenance_dict(prov):
+    """What a saved result keeps of its provenance (#961 row 6; before, the workbook kept none, so File › Export… of a
+    saved result wrote no .provenance.json): ``prov.to_dict()`` (a lss_core.prereduce.Provenance) with its
+    derivation, as the sidecar of the result on show holds them. None for None, and where the record cannot be made
+    (logged; the result is saved without it, and its export says so)."""
+    if prov is None:
+        return None
+    try:
+        return dict(prov.to_dict(), derivation=prov.derivation().to_dict())
+    except Exception:                          # noqa: BLE001 (the result is saved all the same)
+        log.exception('the provenance of a saved result could not be recorded')
+        return None
+
+
+def with_provenance(todo, prov):
+    """``todo`` ([(workbook kind, item, recipe)]) with ``prov``'s record (``provenance_dict``) in each item that has
+    data and no record yet (#961 row 6): what the saved result was made with, which File › Export… writes beside its
+    files. An item without data (a GISAXS map's recipe, a GID map's grid) has no file File › Export… writes, so none
+    is kept with it."""
+    d = provenance_dict(prov)
+    if d is None:
+        return list(todo)
+    return [(kind, it if it.get('provenance') or it.get('data') is None else dict(it, provenance=d), recipe)
+            for kind, it, recipe in todo]
 
 
 def write_items(path, todo, auto=True, note=''):
@@ -899,6 +971,7 @@ class DynamicsBase(QWidget):
         self.notice = ''                  # a result landed that is not of what is on show: saved, not drawn
         self.saved_keys = {}
         self.last_saved = None
+        self.result_of = None             # (scans, keywords) of the result on show (File › Export…, #961 row 8)
 
     def scans(self):
         d = self.combo.currentData()
@@ -962,6 +1035,7 @@ class DynamicsBase(QWidget):
                 err = e
         if shown:
             self.result, self.error, self.last_saved = (None if failed else out), err, rid
+            self.result_of = None if failed else (list(w.scans), w.kw)
         elif not failed and err is None:
             self.notice = ('%s of %s landed after another series or settings were put on show: saved %s, not drawn'
                            % (self.WHAT, series_label(w.scans), rid))

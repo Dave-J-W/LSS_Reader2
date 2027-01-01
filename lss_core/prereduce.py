@@ -335,6 +335,7 @@ PROVENANCE_VERSION = 3       # 2 (2027-01-01, #960): the flat-field reading, the
 # #961 row 9: a reason a row was left out (its ``why`` before ' (' or ' at'), as ``describe`` counts it
 LEFT_OUT_WORDS = {'monitor rule': 'by the monitor rule'}
 PROVENANCE_ENDING = '.provenance.json'
+BACKGROUND = 'background'    # the reduction of a background part (#961 row 4, ``background_part``)
 
 
 def divided_by(pre, kind='pilatus'):
@@ -474,7 +475,9 @@ class Provenance:
     - ``gain_applied``: False where the reduction applies no gain and no per-photon factor whatever ``pre`` says
       (Reflectivity: its patch takes each scan's level out), so that every row's gain is 1;
     - ``parts``: a result that gathers several kinds of data (a Dynamics run: its frames and its spectra) holds one
-      record of each here;
+      record of each here; a background subtracted from a result's frames is a part of its own (#961 row 4,
+      ``background_part``: reduction 'background', its frames' rows, and ``background_factor``, the factor it was
+      taken off at; None in every other record);
     - ``flat_field_reading``: Pilatus frames' reading as resolved when the result was made, 'exact' or 'stored' (a
       ``flat_field`` of None follows ``images.FLAT_FIELD_EXACT``, the old GUI's preference, which ``pre`` alone does
       not say; the black-box audit, #961), '' where not recorded; ``errors``: the error model's name, 'budget' or
@@ -509,6 +512,7 @@ class Provenance:
     monitor_rule: object = field(default=None, hash=False)
     recipe: object = field(default=None, hash=False)
     left_out: tuple = ()
+    background_factor: object = None       # #961 row 4: a background part's factor; last, as from_dict reads them
 
     def __repr__(self):
         return '<Provenance: %s>' % self.describe()
@@ -526,16 +530,19 @@ class Provenance:
         one, many = KIND_WORDS.get(self.kind, ('row', 'rows'))
         n = len(self.rows)
         if not n:
-            return 'no %s' % many
-        text = '%d %s of %s' % (n, one if n == 1 else many, _scans_text(sorted({r.scan for r in self.rows})))
-        if self.left_out:                          # #961 row 9: '96 Pilatus frames of scans 6–9 (94 used; 2 masked)'
-            counts = {}
-            for _s, _p, why in self.left_out:
-                word = str(why).split(' (')[0].split(' at ')[0]
-                counts[word] = counts.get(word, 0) + 1
-            text += ' (%d used; %s)' % (n - len(self.left_out), ', '.join(
-                '%d %s' % (c, LEFT_OUT_WORDS.get(w, w)) for w, c in counts.items()))
-        return text
+            what = 'no %s' % many
+        else:
+            what = '%d %s of %s' % (n, one if n == 1 else many, _scans_text(sorted({r.scan for r in self.rows})))
+            if self.left_out:                      # #961 row 9: '96 Pilatus frames of scans 6–9 (94 used; 2 masked)'
+                counts = {}
+                for _s, _p, why in self.left_out:
+                    word = str(why).split(' (')[0].split(' at ')[0]
+                    counts[word] = counts.get(word, 0) + 1
+                what += ' (%d used; %s)' % (n - len(self.left_out), ', '.join(
+                    '%d %s' % (c, LEFT_OUT_WORDS.get(w, w)) for w, c in counts.items()))
+        if self.reduction == BACKGROUND:
+            return 'the background (%s) × %g subtracted' % (what, self.background_factor or 0.0)
+        return what
 
     def describe(self):
         """One sentence: what made it, how many frames, spectra or points of which scans, and what they were divided
@@ -599,6 +606,8 @@ class Provenance:
              'error_model': self.error_model, 'monitor_rule': self.monitor_rule, 'recipe': self.recipe,
              'notes': list(self.notes), 'rows': [r.to_dict() for r in self.rows],
              'left_out': [{'scan': _num(sc), 'point': _num(pt), 'why': why} for sc, pt, why in self.left_out]}
+        if self.background_factor is not None:             # a background part (#961 row 4); no other record has it
+            d['background_factor'] = _num(self.background_factor)
         if self.parts:
             d['parts'] = [p.to_dict() for p in self.parts]
         return d
@@ -618,7 +627,8 @@ class Provenance:
                    d.get('reduction', ''), d.get('divided_by', ''), tuple(d.get('notes') or ()),
                    tuple(cls.from_dict(p) for p in d.get('parts') or ()), bool(d.get('gain_applied', True)),
                    d.get('flat_field_reading', ''), d.get('errors', ''), d.get('error_model'), d.get('monitor_rule'),
-                   d.get('recipe'), tuple((x['scan'], x['point'], x['why']) for x in d.get('left_out') or ()))
+                   d.get('recipe'), tuple((x['scan'], x['point'], x['why']) for x in d.get('left_out') or ()),
+                   background_factor=d.get('background_factor'))          # a background part's (#961 row 4)
 
     def save(self, name, files=()):
         """Write ``<name>.provenance.json``: ``to_dict()``, with the reader that made it and the names of the data
@@ -652,13 +662,14 @@ class Provenance:
     def combined(cls, records, reduction=''):
         """One record of several (None left out; None for none): of one kind, PreReduction and divisor, their rows in
         turn (a curve per scan, a cut per scan); else a record of parts, one per such group. ``reduction``: what made
-        the whole (default the first record's)."""
+        the whole (default the first record's). A background part (#961 row 4) stays a part of its own, one per
+        factor, each of its frames once (a track's frames had the one background taken off each)."""
         flat = [p for r in records if r is not None for p in (r.parts or (r,))]
         if not flat:
             return None
         groups = []                                # [(key, [records])], by equality (a setting need not hash)
         for p in flat:
-            key = (p.kind, p.pre, p.divided_by, p.gain_applied)
+            key = (p.kind, p.pre, p.divided_by, p.gain_applied, p.reduction == BACKGROUND, p.background_factor)
             for k, members in groups:
                 if k == key:
                     members.append(p)
@@ -668,8 +679,10 @@ class Provenance:
         first = flat[0]
         if len(groups) == 1:
             notes = tuple(dict.fromkeys(n for p in flat for n in p.notes))
-            return dataclasses.replace(first, rows=tuple(row for p in flat for row in p.rows),
-                                       reduction=reduction or first.reduction, notes=notes,
+            rows = tuple(row for p in flat for row in p.rows)
+            if first.reduction == BACKGROUND:
+                rows = tuple(dict.fromkeys(rows))
+            return dataclasses.replace(first, rows=rows, reduction=reduction or first.reduction, notes=notes,
                                        left_out=tuple(x for p in flat for x in p.left_out))
         parts = tuple(cls.combined(members) for _key, members in groups)
         return cls(first.pre, '', (), reduction or first.reduction, '', (), parts,
@@ -697,14 +710,54 @@ def flat_field_reading(pre):
     return 'exact' if (images.FLAT_FIELD_EXACT if exact is None else exact) else 'stored'
 
 
-def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=None, notes=(), errors=None):
+BACKGROUND_NOTE = ("background × %g subtracted: B, the mean of these frames each over its n (their absorbers at the "
+                   "first background scan's factor, as Experiment._background_image takes them), times %g, taken off "
+                   "each frame")
+
+
+def background_part(exp, frames, pre, factor=1.0, errors=None):
+    """The record of the Background frames ``frames`` (Frames of ``exp.frames``, listed with ``pre``'s divisor, as
+    ``Experiment._background_frames`` lists them) that a reduction subtracted at ``factor`` (#961 row 4; before, a
+    background-subtracted result's record was the unsubtracted one's): reduction 'background', kind 'pilatus', a row
+    per frame with the factors ``Experiment._background_image`` applied (``frame_factors``, the absorber factor the
+    first frame's scan's for every frame, as it takes it), so that B, their image, is the mean of their counts over
+    their n; ``background_factor`` the factor and a note saying so. ``errors``: the error model B was made in."""
+    from .absorbers import attenuation
+    frames = list(frames)
+    af = exp._frame_absfac(frames[0].scan, pre) if frames else None
+    rows = []
+    for f in frames:
+        ff = dataclasses.replace(frame_factors(exp, f, pre), absfac=af)
+        rows.append(Factors.of(f.scan, f.index, ff.divisor, ff.gain, ff.absorber,
+                               float(attenuation(ff.absfac, ff.absorber)), photons=pre.per_photon))
+    factor = float(factor)
+    return Provenance(pre, 'pilatus', tuple(rows), BACKGROUND, divided_by(pre, 'pilatus'),
+                      (BACKGROUND_NOTE % (factor, factor),), flat_field_reading=flat_field_reading(pre),
+                      errors=_model_name(errors), background_factor=factor)
+
+
+def with_background(prov, part):
+    """``prov`` with the background ``part`` (``background_part``) beside it (#961 row 4): a record of parts, the
+    result's own first (its parts, where it has some), then the background, under ``prov``'s settings and reduction.
+    ``prov`` as it is where ``part`` is None (nothing subtracted), and None where ``prov`` is."""
+    if part is None or prov is None:
+        return prov
+    return Provenance(prov.pre, '', (), prov.reduction, '', (), (prov.parts or (prov,)) + (part,),
+                      prov.gain_applied and part.gain_applied)
+
+
+def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=None, notes=(), errors=None,
+                     background=None, background_factor=1.0):
     """The ``Provenance`` of Pilatus ``frames`` (Frames of ``exp.frames``, listed with ``pre``'s divisor) reduced under
     ``pre`` by ``reduction``: each row from ``frame_factors``, the one place a frame's factors are worked out.
     ``raw``: the frames taken as read, nothing divided or multiplied (GISAXS's raw counts). ``absorber_factors``:
     {scan: A(n)} a reduction applied itself with no gain or per-photon factor (Reflectivity, whose patch takes each
     scan's level out: ``gain_applied`` False; a scan not in it kept its absorbers in). ``errors``: the error model the
     reduction used (a model, a dict or a name), recorded by name. The flat-field reading is recorded as it resolves
-    now (``flat_field_reading``), so a reading a default followed is said (#960, #961)."""
+    now (``flat_field_reading``), so a reading a default followed is said (#960, #961). ``background``: the Background
+    frames subtracted from them at ``background_factor`` (Frames, as ``Experiment._background_frames`` lists them;
+    #961 row 4): the record is then one of parts, the frames' and the background's (``background_part``,
+    ``with_background``); None or empty: none, the frames' record alone, as before."""
     from .absorbers import attenuation
     rows = []
     for f in frames:
@@ -717,9 +770,12 @@ def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=No
             ff = frame_factors(exp, f, pre)
             rows.append(Factors.of(f.scan, f.index, ff.divisor, ff.gain, ff.absorber,
                                    float(attenuation(ff.absfac, ff.absorber)), photons=pre.per_photon))
-    return Provenance(pre, 'pilatus', tuple(rows), reduction, 'nothing' if raw else divided_by(pre, 'pilatus'),
+    prov = Provenance(pre, 'pilatus', tuple(rows), reduction, 'nothing' if raw else divided_by(pre, 'pilatus'),
                       tuple(notes), gain_applied=absorber_factors is None, flat_field_reading=flat_field_reading(pre),
                       errors=_model_name(errors))
+    if background:
+        prov = with_background(prov, background_part(exp, background, pre, background_factor, errors))
+    return prov
 
 
 def recipe(pre, **given):

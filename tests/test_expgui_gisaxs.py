@@ -1102,6 +1102,36 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_dynamics_exports_the_track_on_show_with_its_provenance(qapp, recorder, tmp_path):
+    """#961 row 8: the track on show is written as a pair (_track.txt, its columns; _track_trends.txt, its trend
+    models) and its provenance, which File › Export… writes beside, is the frames each map read and the background's
+    part, each background frame once (Experiment.gisaxs_track). Before, the page wrote nothing and the track had no
+    provenance."""
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND, qz_band=QZ_BAND, background=tuple(BACKGROUND))
+    page = _dyn_page(qapp, m)
+    assert not page.has_export()
+    _run(qapp, page)
+    tr = page.result.track
+    assert page.has_export() and page.export_state() == '' and page.export_series() == base.series_label(SAMPLE)
+    prov = page.export_provenance()
+    assert prov is tr.provenance and prov.reduction == 'Experiment.gisaxs_track'
+    own, bg = prov.parts
+    assert [(r.scan, r.point) for r in own.rows] == tr.frames and own.reduction == 'Experiment.gisaxs_frame'
+    assert [(r.scan, r.point) for r in bg.rows] == [(1, k) for k in BG_POINTS[1]] and bg.background_factor == 1.0
+    paths = page.export_to(str(tmp_path / 'exported' / 'run'))
+    assert [os.path.basename(p) for p in paths] == ['run_track.txt', 'run_track_trends.txt']
+    want = np.column_stack([tr.t, tr.y, tr.sigma, tr.sigma_frame, tr.position, tr.position_sigma])
+    np.testing.assert_allclose(np.loadtxt(paths[0]), want, rtol=1e-5)
+    with open(paths[1], encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    assert lines[1].split('\t')[:2] == ['model', 'k'] and len(lines) == 2 + len(tr.compare.table())
+    page.timeCombo.setCurrentIndex(page.timeCombo.findData('exposure'))     # another time axis: the track goes
+    assert not page.has_export()
+    page.close()
+    assert recorder.exceptions == []
+
+
 def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
     """#961 batch B: the track takes the page's error model (the Errors pane), as the map does, and its recipe names
     it; a change of it drops the track drawn. Until then the track's keywords carried no model, so it took the

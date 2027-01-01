@@ -339,7 +339,10 @@ result records the settings and the factors it was made with (per frame, spectru
 (`'pilatus'`, `'vortex'` or `'columns'`), and one row per frame, spectrum or point with the factors as
 the reduction applied them, worked out by the same functions it uses. The results that carry one:
 `reflectivity`, `cut`, `gioxs` and `gioxs_frame`, `gisaxs_frame` and `gisaxs`, `gid`, `curve`,
-`fluorescence`, `exafs` (merged too), `burn`, `burn_fluorescence` and `dynamics`.
+`fluorescence`, `exafs` (merged too), `burn`, `burn_fluorescence` and `dynamics`; since 2027-01-01 (#961 row 8)
+`diffuse_track` (its cut's: the frames it cut, with the background's part) and `gisaxs_track` (each frame as its
+map took it, with the background's part, each background frame once). A `gisaxs_cut`'s is its map's
+(`cut.map.provenance`).
 
 ```python
 cut = exp.cut([6, 7], 'Pix H', (40, 60))
@@ -365,6 +368,39 @@ that went into it. A Reflectivity's rows have a gain of 1 and `gain_applied` Fal
 scan's level out. A GID map's settings are those of its `params` (a script's default map is per monitor
 as collected, the absorbers in). A Dynamics run holds two `parts`, its GID frames' and its MCA spectra's;
 `Provenance.combined([...])` joins records (one kind: their rows in turn).
+
+A background subtracted is a part of its own (2027-01-01, #961 row 4): `cut`, `gioxs`, `gisaxs_frame` and
+`gisaxs`, and `gid` called with `background=` give a record of two parts, the frames' own (as without a
+background) and the background's, `reduction == 'background'`, a row per background frame with the factors the
+background image applied (the first background scan's absorber factor for every frame, as
+`Experiment._background_image` takes it) and `background_factor`, the factor it was taken off at (1 for `gioxs`):
+
+```python
+p = exp.gioxs([6], background=[7]).provenance
+own, bg = p.parts                   # own: the record without the background; bg: scan 7's 27 frames
+bg.background_factor                # 1.0
+B = exp._background_image(exp.every_frame([7]), None, PreReduction())[0]   # the mean of their counts over bg.rows' n
+```
+
+`prereduce.frame_provenance(..., background=frames, background_factor=1.0)` makes one (the background's Frames
+as `Experiment._background_frames` lists them); `prereduce.background_part(exp, frames, pre, factor, errors)` and
+`prereduce.with_background(record, part)` are its pieces. `Provenance.combined` keeps a background part apart,
+one per factor, with each of its frames once.
+
+The Dynamics pages' runs are written by File › Export… with their provenance (#961 row 8), by these calls:
+
+```python
+from lss_core import gioxs
+track = exp.diffuse_track([6], background=[7])
+paths = gioxs.save_track(track, 'run', '20260923')      # run_track.txt (t, I, dI, dI_frame), run_track_trends.txt
+track.provenance.save('run', files=paths)               # run.provenance.json
+exp.burn(14).save('burn', '20260923')                   # burn_burn.txt and burn_burn_trends.txt, as the old GUI's
+                                                        # burn test Export writes them
+```
+
+`lss_core.gisaxs.save_track` writes a GISAXS track the same way, with the position and its error. The third argument
+names the SPEC file in the first line. `lss_core.trends.save_pair` writes each pair, and `trends.trend_rows` gives
+the trend models' rows (`BurnResult.table()`'s).
 
 The Experiment layout's File › Export… writes `<stem>.provenance.json` beside each run it writes (the
 settings, every row, the reader's version and the files it goes with); a result's own `save` writes no
@@ -543,6 +579,16 @@ files from the same workbook row (`lss_core.export`):
   'txt'), spec_file=spec)` writes into the `extracted_data` folder beside the SPEC file (made when missing; pass
   `folder=` for another). Names follow F105 (`export.base_for`), and each export is recorded. It returns
   `(folder, made, [Exported])`.
+- **Provenance** (2027-01-01, #961 row 6): a saved result keeps what it was made with.
+  - `wb.add_result(..., provenance=d)` stores it, and `wb.add_provenance(rid, d)` for a result saved first. `d` is
+    `result.provenance.to_dict()` with `'derivation'` its derivation's dict, as `expgui.base.provenance_dict` makes
+    it; the layout's saves store one with each result that has data.
+  - `wb.provenance(rid)` reads it back; None for a result saved before then.
+  - `export.export_all(..., provenance=True)`, as File › Export… calls it, writes `<base>.provenance.json` beside a
+    reflectivity's files. For any other kind it is named as its text file (`<base>_<kind>[_<label>].provenance.json`,
+    `export.provenance_stem`), so two results of the same scans never share one. It is the file the result's export
+    on show writes, but for the files it names (`export.write_provenance`).
+  - A result saved without one gets none; its `missing` says so.
 - **Precision:** the workbook keeps about 16 significant digits, so a value read back can differ from the
   reduction's by one unit in the last place. The `%.4e` files are the same bytes.
 

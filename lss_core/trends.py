@@ -274,6 +274,42 @@ class TrendComparison:
                 for f in (self.fits[m] for m in MODELS if m in self.fits)]
 
 
+def trend_rows(comparisons):
+    """One row per quantity and model of ``comparisons`` ([(quantity, TrendComparison)]): its ``table()`` row with the
+    quantity, whether the model is the best and the comparison stable, and the change time where the model is the
+    change's. A burn test's rows (``BurnResult.table``) and a Dynamics track's (#961 row 8)."""
+    rows = []
+    for q, c in comparisons:
+        for r in c.table():
+            r = dict(r, quantity=q, best=(r['model'] == c.best), stable=c.stable)
+            if c.change is not None and r['model'] == c.change.model:
+                r.update(change_threshold=c.change.threshold, change_time=c.change.best,
+                         change_time_confident=c.change.confident, confidence=c.change.confidence)
+            rows.append(r)
+    return rows
+
+
+def save_pair(name, ending, head, columns, data, rows, title):
+    """Write ``<name><ending>.txt``, ``data``'s ``columns`` tab-separated at %.6g under the ``#`` lines ``head`` and
+    the columns' names, and ``<name><ending>_trends.txt``, the ``#`` line ``title``, the keys of ``rows``
+    (``trend_rows``) in the order met and a line per row (a float at %.6g, None empty): the pair the old GUI's burn
+    test Export writes (burntabs.exportBurn, F95 B9), in UTF-8, which File › Export… writes for a Dynamics page's run
+    on show (#961 row 8). Returns the two paths."""
+    values, fits = name + ending + '.txt', name + ending + '_trends.txt'
+    np.savetxt(values, data, fmt='%.6g', delimiter='\t', header='%s\n%s' % (head, '\t'.join(columns)),
+               encoding='utf-8')
+    keys = []
+    for r in rows:
+        keys += [k for k in r if k not in keys]
+    with open(fits, 'w', encoding='utf-8') as f:
+        f.write('# %s\n' % title)
+        f.write('\t'.join(keys) + '\n')
+        for r in rows:
+            f.write('\t'.join('' if r.get(k) is None else ('%.6g' % r[k] if isinstance(r.get(k), float) else str(r[k]))
+                              for k in keys) + '\n')
+    return [values, fits]
+
+
 # ---- fitting ----------------------------------------------------------------
 
 def _wls(A, y, w):

@@ -108,6 +108,29 @@ def test_the_burn_test_takes_the_pages_error_model(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_the_burn_test_on_show_is_exported_with_its_provenance(qapp, recorder, tmp_path):
+    """#961 row 8: Dynamics & burn writes the burn test on show as the old GUI's burn test Export wrote it
+    (_burn.txt, the intensity against time with its errors; _burn_trends.txt, the trend models), and its provenance,
+    the frames' (Experiment.burn kept it in memory before, unwritten), is what File › Export… writes beside it."""
+    m = R.ReflModel()
+    m.open(NX, str(tmp_path / 'out'), [])
+    page = R.DynamicsPage(m)
+    assert not page.has_export()
+    assert m.run_burn(7)
+    _settle(qapp, m)
+    b = m.burn
+    assert page.has_export() and page.export_series() == 'S# 7' and page.export_state() == ''
+    prov = page.export_provenance()
+    assert prov is b.provenance and prov.reduction == 'Experiment.burn' and prov.scans() == [7] and prov.rows
+    paths = page.export_to(str(tmp_path / 'exported' / 'b'))
+    assert [os.path.basename(p) for p in paths] == ['b_burn.txt', 'b_burn_trends.txt']
+    np.testing.assert_allclose(np.loadtxt(paths[0]), b.data()[1], rtol=1e-5)
+    assert page.status.text().startswith('Exported 2 files')
+    page.close()
+    assert recorder.exceptions == []
+
+
 def test_the_window_opens_a_file_and_every_page_works(qapp, recorder, dataset, tmp_path):
     out = str(tmp_path / 'out')
     w = _window(qapp, dataset, out)

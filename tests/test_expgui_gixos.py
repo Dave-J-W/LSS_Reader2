@@ -978,6 +978,87 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_file_export_writes_the_track_on_show_with_its_provenance(qapp, recorder, tmp_path):
+    """#961 row 8: File › Export… offers GIXOS & diffuse › Dynamics once a track is on show and writes it
+    (_track.txt, its columns; _track_trends.txt, its trend models) with its .provenance.json beside: the frames the
+    track cut and the background's part, scan 3's frames at factor 1. Before, only GID's Dynamics page wrote its run,
+    and a track had no provenance."""
+    import json
+    from lss_core import prereduce
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['gixos']
+        w.goto('gixos', 'dynamics')
+        _pick(w, list(SAMPLE))
+        m.change(background=tuple(BACKGROUND))
+        _settle(qapp, m)
+        page = w.pages[('gixos', 'dynamics')]
+        offers = lambda: [o['text'] for o in w.export_offers() if o['key'] == ('gixos', 'dynamics')]  # noqa: E731
+        assert offers() == []                                          # nothing on show yet
+        _run(qapp, page)
+        tr = page.result.track
+        assert offers() == ['on show: %s (%s)' % (X.DynamicsPage.EXPORT_WHAT, base.series_label(SAMPLE))]
+        folder = str(tmp_path / 'exported')
+        paths = w.export_run(dict(on_show=[('gixos', 'dynamics')], folder=folder))
+        side = [p for p in paths if p.endswith(prereduce.PROVENANCE_ENDING)]
+        assert len(side) == 1 and sorted(os.listdir(folder)) == sorted(os.path.basename(p) for p in paths)
+        stem = side[0][:-len(prereduce.PROVENANCE_ENDING)]
+        ends = ('_track.txt', '_track_trends.txt', prereduce.PROVENANCE_ENDING)
+        assert sorted(paths) == sorted(stem + e for e in ends)
+        assert page.status.text().startswith('Exported 2 files')
+        np.testing.assert_allclose(np.loadtxt(stem + '_track.txt'),
+                                   np.column_stack([tr.t, tr.y, tr.sigma, tr.sigma_frame]), rtol=1e-5)
+        with open(side[0], encoding='utf-8') as f:
+            saved = json.load(f)
+        assert saved['reduction'] == 'Experiment.diffuse_track' and saved['describe'] == tr.provenance.describe()
+        assert saved['files'] == [os.path.basename(stem) + e for e in ('_track.txt', '_track_trends.txt')]
+        own, bg = saved['parts']
+        assert [(r['scan'], r['point']) for r in own['rows']] == [tuple(f) for f in tr.frames]
+        assert (bg['reduction'], bg['background_factor']) == ('background', 1.0)
+        assert [(r['scan'], r['point']) for r in bg['rows']] == [(3, k) for k in BG_POINTS[3]]
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_saved_results_keep_the_provenance_the_export_writes_beside_them(qapp, recorder, tmp_path):
+    """#961 row 6: the profiles and the cut Reduce & fit saves keep the provenance its File › Export… writes beside
+    the result on show (the model's ``result_provenance`` is the page's ``export_provenance``), and the Dynamics track
+    keeps its own; the saved-results export writes each beside its text file, named as that file, the same as on
+    show but for the files it names."""
+    import json
+    from lss_core import export, prereduce
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    page, dyn = _reduce_page(qapp, m), _dyn_page(qapp, m)
+    _run(qapp, dyn)
+    shown = {}
+    from expgui import madewith
+    for name, pg in (('reduce', page), ('track', dyn)):
+        prov = pg.export_provenance()
+        assert prov is not None
+        prov = madewith.complete(pg, prov, (), spec)    # as File › Export… writes it (#967): how it was made
+        with open(prov.save(str(tmp_path / name), files=['x']), encoding='utf-8') as f:
+            shown[name] = {k: v for k, v in json.load(f).items() if k != 'files'}
+    assert page.export_provenance() is m.result_provenance()
+    wb = workbook.Workbook(m.workbook_path())
+    rows = {r['id']: r['kind'] for r in wb.results() if r['kind'] in ('gioxs', 'line cut', gioxsmod.TRACK_KIND)}
+    assert sorted(set(rows.values())) == sorted({'gioxs', 'line cut', gioxsmod.TRACK_KIND})
+    _f, _made, dones = export.export_all(wb, list(rows), ('txt',), str(tmp_path / 'saved'), spec, record=False,
+                                         provenance=True)
+    for d in dones:
+        txt, side = d.files
+        assert side == txt[:-len('.txt')] + prereduce.PROVENANCE_ENDING and not d.missing, d.text()
+        with open(side, encoding='utf-8') as f:
+            got = json.load(f)
+        assert got.pop('files') == [os.path.basename(txt)]
+        assert got == shown['track' if rows[d.rid] == gioxsmod.TRACK_KIND else 'reduce'], rows[d.rid]
+    page.close()
+    dyn.close()
+    assert recorder.exceptions == []
+
+
 def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
     """#961 batch B: the track takes the page's error model (the Errors pane: here the shared monitor's), as the
     profiles do, and its recipe names it; a change of it drops the track drawn. Until then the track took the default

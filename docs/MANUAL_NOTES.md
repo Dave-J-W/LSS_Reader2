@@ -3991,6 +3991,51 @@ who touches nothing.
   control edits the preference the code already read, through the old window when the layout was opened from it, so
   nothing changes until one is changed. Addendum: `exp.interim` and its three groups.
 
+## Provenance for backgrounds, tracks and saved results (2027-01-01, #961)
+
+The owner, 2027-01-01: "We must make the reduction less black-boxed in all cases." The black-box audit found results
+whose `.provenance.json` left out part of how they were made. No number in any data file changes: these are records.
+
+- **A background subtracted is in the sidecar.** Before, a run with a background had the same `.provenance.json` as
+  the run without one (GIXOS of NX scan 6 with every frame of scan 7 as its background, checked). Now the record of
+  a line cut, GIXOS's profiles, a GISAXS map and a GID map made with a background has two parts: the frames' own, as
+  before, and the background's (reduction `background`): each background frame's scan, point, divisor, gain and
+  absorber factor as the background image applied them, the factor it was taken off at (`background_factor`; GIXOS
+  takes it off at 1), and a note. Its sentence says so: "… and the background (27 Pilatus frames of scan 7) × 1
+  subtracted". The derivation gives the background part every step of the Pilatus chain, the steps that make the
+  background image, and none of the experiment's own.
+- **The Dynamics pages write their run on show, with its provenance.** File › Export… offered only GID › Dynamics's
+  run; the other four Dynamics pages had no way to write theirs. Now each is offered once a run is on show, "(reducing)"
+  while one runs and "(settings changed since)" when the run on show is of older settings, and writes:
+  - GIXOS & diffuse › Dynamics and GISAXS › Dynamics: the track as `<stem>_track.txt` (t, I, dI, dI_frame, and for
+    GISAXS the position and its error, the columns its saved item holds) and `<stem>_track_trends.txt` (the trend
+    models of its intensity);
+  - Reflectivity › Dynamics & burn and Fluorescence › Dynamics: the burn test as the old GUI's burn test Export
+    wrote it, `<stem>_burn.txt` and `<stem>_burn_trends.txt`;
+  - beside them, `<stem>.provenance.json`. A track had none: it now records the frames it read (the diffuse track,
+    its cut's; the GISAXS track, each frame as its map took it) and the background's part, each background frame
+    once. Reflectivity's and Fluorescence's burn tests had theirs in memory already, unwritten.
+  Reflectivity › Dynamics & burn has a status line under the verdict that says what was written. A GISAXS cut's
+  provenance stays its map's.
+- **A saved result keeps its provenance, and File › Export… writes it.** The workbook kept no provenance, so the same
+  result had a `.provenance.json` beside its files when exported on show and none when exported saved (File › Export…
+  of ticked saved results). Now every save keeps it with each result that File › Export… can write (those with data
+  columns; a GISAXS map saved as its recipe, or a GID map's grid, has none to write): Reduce & fit's of every
+  experiment (what its page's export writes beside the result on show), Reflectivity's R, and each Dynamics run and
+  burn test, each its own. The saved export writes it beside the result's files: `<base>.provenance.json` for a
+  reflectivity, and for any other kind named as its text file (`<base>_<kind>_<label>.provenance.json`), so two
+  results of the same scans never share one. It is the file written on show, but for the files it names. A result
+  saved before 2027-01-01 has none: nothing is written beside it, and its Messages line says "No provenance: saved
+  before results kept their provenance …". Pressing Save with it on show keeps one. The old GUI's Export all… writes
+  no provenance, as before.
+
+- **Where the two provenance changes meet (2027-01-01, #961 rows 2, 6 and 8).**
+  - A saved result's `.provenance.json` holds the same recipe, error model and monitor rule as the one written
+    on show: the save records them from the model (`ExperimentModel.how_made`, `madewith.complete_saved`).
+  - The four Dynamics pages that export since then (GIXOS, GISAXS, Fluorescence, Reflectivity) record their
+    run's own recipe where it keeps one (the tracks'). They leave the error model and the monitor rule `null`,
+    not recorded, rather than record the Reduce page's. GID › Dynamics records all three, as before.
+
 ## The provenance sidecar says how (2027-01-01, #961)
 
 The black-box audit of #961 (the owner: "We must make the reduction less black-boxed in all cases") found what an

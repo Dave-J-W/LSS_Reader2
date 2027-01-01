@@ -386,6 +386,15 @@ class AlignModel(ExperimentModel):
         return fit
 
     # ---- saving and exporting
+    def result_provenance(self):
+        """The curves' provenance joined (#961 row 6, as ``ReducePage.export_provenance``): a row per point of each
+        scan on show."""
+        from lss_core.prereduce import Provenance
+        r = self.result
+        curves = (r.curves or {}) if r is not None else {}
+        return Provenance.combined([getattr(curves.get(n), 'provenance', None) for n in self.scans],
+                                   'Experiment.curve')
+
     def items(self, st=None):
         """The 'scan' items of the result on show, as the SpecPlot's Save shapes them (``live.item_for``), each with
         its recipe and the fit's numbers in its settings; with the settings the result was made with

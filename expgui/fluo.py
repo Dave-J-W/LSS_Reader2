@@ -483,6 +483,23 @@ class FluoModel(ExperimentModel):
         return True
 
     # ---- saving
+    def how_made(self):
+        """How the result on show was made (#961 rows 2 and 6): the model's, its monitor rule's report being the
+        fluorescence's or the EXAFS's inside the result (``core``)."""
+        from . import madewith
+        made = madewith.of_model(self)
+        r = self.result
+        if made and r is not None:
+            made['core'] = r.exafs if r.mode == 'exafs' else r.flu
+        return made
+
+    def result_provenance(self):
+        """The EXAFS curve's provenance, else XFNTR's (#961 row 6, as ``ReducePage.export_provenance``)."""
+        r = self.result
+        if r is None:
+            return None
+        return getattr(r.exafs if r.mode == 'exafs' else r.flu, 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show: 'fluorescence' (as the window's Save makes
         it, live.item_for) and 'fluorescence elements' (fitlines.elements_item), or 'exafs'."""
@@ -1142,16 +1159,6 @@ class ReducePage(base.ExportsOnShow, QWidget):
             return None
         return getattr(r.exafs if r.mode == 'exafs' else r.flu, 'provenance', None)
 
-    def export_made(self):
-        """The model's (``base.ExportsOnShow``), with the EXAFS curve or XFNTR as the result written: its report of
-        the monitor rule, or its notes (#961 row 2)."""
-        from . import madewith
-        made = madewith.of_model(self.model)
-        r = self.model.result
-        if made and r is not None:
-            made['core'] = r.exafs if r.mode == 'exafs' else r.flu
-        return made
-
     # ---- drawing
     def show_result(self, *_a):
         m = self.model
@@ -1744,12 +1751,14 @@ def dynamics_job(exp, scans, kw):
     return exp.burn_fluorescence(scans, **kw)
 
 
-class DynamicsPage(base.DynamicsBase):
+class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
     """Fluorescence › Dynamics: a fluorescence burn test, the line of a series' spectra against time and the burn
     test's verdict (``Experiment.burn_fluorescence``: lss_core.dynamics.run, then burn.analyse with the burn test's
     own defaults), saved once per series and settings as a 'burn test' item with its recipe. The run, its queue and
-    the save once are base.DynamicsBase's."""
+    the save once are base.DynamicsBase's. File › Export… writes the burn test on show as the old GUI's burn test
+    Export wrote it (``export_to``: ``<stem>_burn.txt`` and ``_burn_trends.txt``) with its provenance (#961 row 8)."""
 
+    EXPORT_WHAT = 'the burn test (_burn.txt, _burn_trends.txt)'
     WHAT = 'The burn test'
     CHOOSE = 'Choose a series: a burn scan, or a series on show'
     BUSY = 'Fitting the line of %s…'
@@ -1853,10 +1862,31 @@ class DynamicsPage(base.DynamicsBase):
         from lss_core import burn, live
         recipe = burn.fluorescence_script(scans, **kw)
 
+        from . import madewith
+
         def items():
             kind, its = live.item_for(live.parse(recipe), result, scans)
-            return [(kind, its[0], recipe)]
+            return base.with_provenance([(kind, its[0], recipe)], madewith.completed_run(     # #961 rows 6, 8
+                'Fluorescence Dynamics', result, result.provenance, madewith.spec_of(self.model)))
         return self.save_once((tuple(scans), recipe), scans, items)
+
+    # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('Fluorescence Dynamics', self.result)
+
+    def export_provenance(self):
+        """The burn test's provenance: its spectra's (Experiment.burn_fluorescence's run)."""
+        return getattr(self.result, 'provenance', None)
+
+    def export_files(self, stem):
+        """The burn test as the old GUI's burn test Export wrote it (BurnResult.save: ``<stem>_burn.txt``, the line
+        against time, and ``<stem>_burn_trends.txt``, the trend models)."""
+        if self.result is None:
+            raise ValueError('run first: there is nothing to export')
+        return self.result.save(stem, self.source_name())
 
     def draw_result(self, r):
         from lss_core import burn

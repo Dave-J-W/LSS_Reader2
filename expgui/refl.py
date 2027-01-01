@@ -426,6 +426,15 @@ class ReflModel(ExperimentModel):
         return script_line(self.scans, self.save_settings())
 
     # ---- saving and exporting
+    def how_made(self):
+        """How the result on show was made (#961 rows 2 and 6): the model's; the legacy patch takes no monitor
+        rule."""
+        from . import madewith
+        made = madewith.of_model(self)
+        if made and made['settings'].get('method') == 'legacy':
+            made.update(takes_rule=False, rule_why='the legacy patch does not take the monitor rule')
+        return made
+
     def save(self, auto=False, note='', settings=None):
         """The result into the workbook in the output folder (R, and R/RF when made), with its recipe; a result
         already saved with the same settings is not saved again when ``auto``. Returns the id, or None."""
@@ -452,6 +461,10 @@ class ReflModel(ExperimentModel):
         ref = np.asarray(r.ref, float)
         rid = wb.add_result('reflectivity', self.scans, data=ref, columns=['Qz', 'R', 'dR', 'dQz'][:ref.shape[1]],
                             label='R', note=note, settings=sett, recipe=recipe, origin='auto' if auto else 'user')
+        from . import madewith                                        # #961 rows 2 and 6: what R was made with,
+        kept = base.provenance_dict(madewith.complete_saved(self, getattr(r, 'provenance', None)))   # for its
+        if kept is not None:                                          # export (the R/RF beside it is written with R)
+            wb.add_provenance(rid, kept)
         if r.rrf is not None and len(r.rrf):
             d = np.asarray(r.rrf, float)
             wb.add_result('reflectivity', self.scans, data=d, columns=['Qz', 'R/RF', 'd(R/RF)', 'dQz'][:d.shape[1]],
@@ -1373,15 +1386,6 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
 
     EXPORT_WHAT = 'R, R/RF and the covariance'
 
-    def export_made(self):
-        """The model's (``base.ExportsOnShow``), but a result of the legacy patch took no monitor rule (#961 row 2):
-        ``reflectivity_kwargs`` gives it none."""
-        from . import madewith
-        made = madewith.of_model(self.model)
-        if made and made['settings'].get('method') == 'legacy':
-            made.update(takes_rule=False, rule_why='the legacy patch does not take the monitor rule')
-        return made
-
     def __init__(self, model):
         super().__init__()
         self.model = model
@@ -1977,8 +1981,12 @@ class RawPage(QWidget):
 
 # ---------------------------------------------------------------- Dynamics & burn
 
-class DynamicsPage(QWidget):
-    """Reflectivity › Dynamics & burn: a burn scan's test, with the ROI of the experiment's settings."""
+class DynamicsPage(base.ExportsOnShow, QWidget):
+    """Reflectivity › Dynamics & burn: a burn scan's test, with the ROI of the experiment's settings. File › Export…
+    writes the burn test on show as the old GUI's burn test Export wrote it (``export_to``: ``<stem>_burn.txt`` and
+    ``_burn_trends.txt``) with its provenance (#961 row 8)."""
+
+    EXPORT_WHAT = 'the burn test (_burn.txt, _burn_trends.txt)'
 
     def __init__(self, model):
         super().__init__()
@@ -2010,6 +2018,10 @@ class DynamicsPage(QWidget):
                                 'a 5 % change')
         self.verdict.hide()
         lv.addWidget(self.verdict)
+        self.status = QLabel('')                   # what File › Export… wrote (base.ExportsOnShow; #961 row 8)
+        self.status.setObjectName('reflBurnStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
         c, self.fig, self.can = figure_card('Intensity against time', height=320,
@@ -2065,6 +2077,36 @@ class DynamicsPage(QWidget):
                 self.verdict.setToolTip('')
             self.verdict.show()
         self.can.draw_idle()
+
+    # ---- File › Export… (base.ExportsOnShow; #961 row 8)
+    def has_export(self):
+        return self.model.burn is not None
+
+    def export_series(self):
+        return series_label([self.model.burn.scan]) if self.model.burn is not None else ''
+
+    def export_state(self):
+        """'reducing' while a burn test runs; the burn test on show is the one drawn."""
+        w = getattr(self.model, '_burn_worker', None)
+        return 'reducing' if w is not None and w.isRunning() else ''
+
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('Reflectivity Dynamics', self.model.burn)
+
+    def export_provenance(self):
+        """The burn test's provenance: its frames' (Experiment.burn's reflectivity)."""
+        return getattr(self.model.burn, 'provenance', None)
+
+    def export_files(self, stem):
+        """The burn test as the old GUI's burn test Export wrote it (BurnResult.save: ``<stem>_burn.txt``, the
+        intensity against time, and ``<stem>_burn_trends.txt``, the trend models)."""
+        b = self.model.burn
+        if b is None:
+            raise ValueError('press Burn test first: there is nothing to export')
+        return b.save(stem, os.path.basename(str(self.model.spec or '')))
 
 
 # ---------------------------------------------------------------- Compare

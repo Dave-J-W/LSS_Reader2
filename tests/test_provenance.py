@@ -11,6 +11,7 @@ divided by nothing with the absorbers kept in) and on the synthetic energy scan 
 in each spectrum's window). File › Export… writes ``<stem>.provenance.json`` beside a run's files and leaves the
 files as the page writes them; a result's own ``save`` writes none.
 """
+import dataclasses
 import json
 import os
 import shutil
@@ -238,6 +239,98 @@ def test_a_dynamics_run_holds_its_frames_and_its_spectra(tmp_path):
                                       'Vortex spectra' % (len(res.frames), len(res.spectra)))
 
 
+# ---- a background leaves its trace (#961 row 4)
+
+def _counts(exp, frame):
+    """A frame's counts as the background image reads them (its reading, flat field and bad-pixel pass): the image
+    of that frame alone under ``COUNTS``, divided by 1 with the absorbers in and no gain."""
+    return exp._background_image({frame.scan: [frame.index]}, None, COUNTS)[0]
+
+
+@needs_nx
+def test_a_background_subtracted_is_a_part_of_its_own(nx_gain):
+    """The audit's check (#961 row 4): GIOXS of scan 6 with every frame of scan 7 as its background gave the record of
+    GIOXS without one. Now it holds that record, as it was, and a part for the background: reduction 'background',
+    scan 7's frames, the factor (GIOXS takes B off at 1) and a note; the cut, GISAXS's map and a scripted GID map with
+    ``background=`` too, at the factor given."""
+    pre = P()
+    plain = nx_gain.gioxs([6], pre=pre).provenance
+    sub = nx_gain.gioxs([6], background=[7], pre=pre).provenance
+    assert sub.to_dict() != plain.to_dict() and 'background_factor' not in plain.to_dict()
+    own, bg = sub.parts
+    assert own.to_dict() == plain.to_dict()
+    assert (bg.reduction, bg.kind, bg.background_factor) == ('background', 'pilatus', 1.0)
+    assert [(r.scan, r.point) for r in bg.rows] == [(f.scan, f.index) for f in nx_gain.frames([7])]
+    assert bg.notes[0].startswith('background × 1 subtracted') and {r.gain for r in bg.rows} == {2.5}
+    assert 'and the background (27 Pilatus frames of scan 7) × 1 subtracted;' in sub.describe()
+    d = json.loads(json.dumps(sub.to_dict(), allow_nan=False))
+    assert d['parts'][1]['reduction'] == 'background' and d['parts'][1]['background_factor'] == 1.0
+    some = {7: [0, 3, 5]}
+    for res in (nx_gain.cut([6], 'Pix V', (90, 100), background=some, background_factor=0.5, pre=pre),
+                nx_gain.gisaxs([6], points={6: [0]}, background=some, background_factor=0.5, pre=pre),
+                nx_gain.gid([12], background=some, background_factor=0.5, pre=pre)):
+        part = res.provenance.parts[-1]
+        assert (part.reduction, part.background_factor) == ('background', 0.5), res.provenance.reduction
+        assert [(r.scan, r.point) for r in part.rows] == [(7, 0), (7, 3), (7, 5)]
+        assert res.provenance.parts[0].reduction != 'background' and len(res.provenance.parts) == 2
+
+
+@needs_nx
+def test_the_background_parts_rows_give_back_its_image_and_its_counts(nx_gain):
+    """The background part's rows are the normalisation ``Experiment._background_image`` applies: B is the mean of
+    the frames' counts over their n, and each frame's own image (that frame alone as the background) times its n is
+    its counts (I60), the derivation's n = M / (A(n) g) its row's; 1e-12. Scan 7's absorbers are in at 31 units and
+    scan 8's at 24 (A(n) = 1.5e5 and 5.6e3), Monc's gain 2.5; NX is at one energy, so the first scan's absorber
+    factor, which the image takes for every frame, is each frame's own."""
+    pre = P()
+    bg = {7: [0, 1, 2], 8: [0, 1]}
+    part = nx_gain.cut([6], 'Pix V', (90, 100), background=bg, pre=pre).provenance.parts[-1]
+    frames = [f for f in nx_gain.frames([7, 8]) if f.index in bg[f.scan]]
+    assert [(r.scan, r.point) for r in part.rows] == [(f.scan, f.index) for f in frames]
+    assert {r.gain for r in part.rows} == {2.5} and {r.absorber for r in part.rows} == {31, 24}
+    counts = [_counts(nx_gain, f) for f in frames]
+    _close(np.mean([c / r.n for c, r in zip(counts, part.rows)], axis=0), nx_gain._background_image(bg, None, pre)[0])
+    for f, c, r in zip(frames, counts, part.rows):
+        assert r.divisor / (r.absorber_factor * r.gain) == pytest.approx(r.n, rel=1e-15)
+        _close(nx_gain._background_image({f.scan: [f.index]}, None, pre)[0] * r.n, c)
+
+
+@needs_nx
+def test_the_diffuse_track_carries_its_cuts_record_and_its_background(nx_gain):
+    """#961 row 8: a diffuse track had no provenance. Now it has its cut's: the frames it cut, each frame's sum times
+    its row's n its counts (the same track divided by nothing with the absorbers in; 1e-12), and the background's part
+    beside them, at the factor given. GISAXS's track: tests/test_expgui_gisaxs.py, on the track its page runs."""
+    pre = P()
+    tr = nx_gain.diffuse_track([6], pre=pre)
+    prov = tr.provenance
+    assert prov.reduction == 'Experiment.diffuse_track' and prov.kind == 'pilatus' and not prov.parts
+    assert [(r.scan, r.point) for r in prov.rows] == tr.frames and {r.gain for r in prov.rows} == {2.5}
+    _close(tr.y * [r.n for r in prov.rows], nx_gain.diffuse_track([6], pre=COUNTS).y)
+    sub = nx_gain.diffuse_track([6], background=[7], background_factor=0.5, pre=pre).provenance
+    own, bg = sub.parts
+    assert sub.reduction == 'Experiment.diffuse_track' and own.rows == prov.rows
+    assert (bg.reduction, bg.background_factor) == ('background', 0.5)
+    assert [(r.scan, r.point) for r in bg.rows] == [(f.scan, f.index) for f in nx_gain.frames([7])]
+
+
+def test_background_parts_stay_apart_and_each_frame_once_when_records_are_combined():
+    """A track's frames each had the one background taken off (#961 row 4): combined, the frames' rows follow one
+    another and the background's frames are there once, a part of its own per factor; ``with_background`` of None is
+    the record as it was."""
+    rows = (Factors.of(6, 0, 2e5, 1.0, 41, 6.3e6), Factors.of(6, 1, 2e5, 1.0, 41, 6.3e6))
+    brow = (Factors.of(7, 0, 2e5, 1.0, 31, 1.5e5),)
+    own = [Provenance(P(), 'pilatus', (r,), 'Experiment.gisaxs_frame', 'Monc') for r in rows]
+    part = Provenance(P(), 'pilatus', brow, 'background', 'Monc', ('note',), background_factor=1.0)
+    frames = [prereduce.with_background(p, part) for p in own]
+    assert prereduce.with_background(own[0], None) is own[0]
+    track = Provenance.combined(frames, 'Experiment.gisaxs_track')
+    assert track.reduction == 'Experiment.gisaxs_track' and [p.reduction for p in track.parts] == [
+        'Experiment.gisaxs_frame', 'background']
+    assert track.parts[0].rows == rows and track.parts[1].rows == brow and track.parts[1].background_factor == 1.0
+    other = dataclasses.replace(part, background_factor=0.5)
+    assert len(Provenance.combined([frames[0], prereduce.with_background(own[1], other)]).parts) == 3
+
+
 # ---- for JSON, and the file
 
 def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
@@ -264,6 +357,32 @@ def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
     assert Provenance.combined([None]) is None and Provenance.combined([a, a]).rows == rows[:2] * 2
 
 
+def test_a_saved_result_keeps_its_provenance_in_the_workbook(tmp_path, monkeypatch):
+    """#961 row 6: the workbook kept no provenance. ``add_result(provenance=)`` and ``add_provenance`` keep it on the
+    Maps sheet in pieces (here 40 characters, to make many), none starting with '=' (a cell would be a formula), and
+    ``provenance`` reads it back after a save; a result saved without one, and an id not saved, read None."""
+    from lss_core import workbook
+    monkeypatch.setattr(workbook, 'PROVENANCE_CHUNK', 40)
+    prov = Provenance(P(), 'pilatus', tuple(Factors.of(6, k, 2.2e5 + k, 2.5, 41, 6.3e6) for k in range(30)),
+                      'Experiment.cut', 'Monc', ('a == b, c = d',))
+    d = dict(prov.to_dict(), derivation=prov.derivation().to_dict())
+    path = str(tmp_path / 'wb.xlsx')
+    wb = workbook.Workbook(path)
+    item = dict(data=np.ones((3, 3)), columns=['x', 'I', 'dI'], label='Pix V')
+    a = wb.add_result('line cut', [6], provenance=d, **item)
+    b = wb.add_result('line cut', [6], **item)
+    c = wb.add_result('gid cut', [6], **item)
+    wb.add_provenance(c, d)
+    with pytest.raises(KeyError):
+        wb.add_provenance('R9999', d)
+    wb.save()
+    wb = workbook.Workbook(path)
+    assert wb.provenance(a) == wb.provenance(c) == json.loads(json.dumps(d)) and wb.provenance(b) is None
+    pieces = [r[8] for r in wb.wb['Maps'].iter_rows(min_row=2, values_only=True) if r[6] == 'provenance']
+    assert len(pieces) > 100 and not any(str(t).startswith('=') for t in pieces)
+    assert wb.data(a).shape == (3, 3) and wb.provenance('R9999') is None
+
+
 def test_a_foils_model_is_written_as_its_script():
     from lss_core import absorbers
     d = Provenance(P(absfac=absorbers.calibrated(10.0)), 'pilatus').to_dict()
@@ -284,6 +403,46 @@ def nx_copy(tmp_path_factory):
     folder = tmp_path_factory.mktemp('nx') / 'data'
     shutil.copytree(os.path.dirname(NX), str(folder))
     return str(folder / os.path.basename(NX))
+
+
+@needs_nx
+def test_a_saved_result_exported_gets_the_provenance_it_had_on_show(qapp, recorder, tmp_path, prefs, nx_copy):
+    """#961 row 6: a result exported on show got a .provenance.json, the same result exported saved (File › Export…
+    of ticked saved results) none: the workbook kept no provenance. Now the save keeps it, and the saved export writes
+    <base>.provenance.json from it, the same as the one written on show but for the files it names. A result saved
+    before then has none, and Messages says so."""
+    from lss_core import export, workbook
+    from test_expgui_export import _reduced
+    w, m = _reduced(qapp, tmp_path, nx_copy)
+    try:
+        rid = m.last_saved
+        shown = w.export_run(dict(on_show=[('reflectivity', 'reduce')], folder=str(tmp_path / 'shown')))
+        saved = w.export_run(dict(results=[rid], formats=('ref', 'rrf'), folder=str(tmp_path / 'saved')))
+        a = [p for p in shown if p.endswith(prereduce.PROVENANCE_ENDING)]
+        b = [p for p in saved if p.endswith(prereduce.PROVENANCE_ENDING)]
+        assert len(a) == 1 and len(b) == 1
+        rec = export.Record.from_workbook(workbook.Workbook(m.workbook_path()), rid)
+        base = os.path.join(str(tmp_path / 'saved'), export.base_for(nx_copy, rec))
+        assert b[0] == base + prereduce.PROVENANCE_ENDING
+        with open(a[0], encoding='utf-8') as f:
+            on_show = json.load(f)
+        with open(b[0], encoding='utf-8') as f:
+            got = json.load(f)
+        assert got['files'] == [os.path.basename(p) for p in saved if p != b[0]] and got['rows'] and got['derivation']
+        assert {k: v for k, v in got.items() if k != 'files'} == {k: v for k, v in on_show.items() if k != 'files'}
+        # a result saved before results kept their provenance: no sidecar, and Messages says so
+        wb = workbook.Workbook(m.workbook_path())
+        old = wb.add_result('reflectivity', m.scans, data=wb.data(rid), columns=['Qz', 'R', 'dR'], label='R')
+        wb.save()
+        said = len(w.panes.messages)
+        paths = w.export_run(dict(results=[old], formats=('ref',), folder=str(tmp_path / 'old')))
+        assert paths and not any(p.endswith(prereduce.PROVENANCE_ENDING) for p in paths)
+        text = [x for _t, x, _w in w.panes.messages[said:]]
+        assert any(x.startswith('Export: %s: exported' % old) and 'No provenance: saved before results kept' in x
+                   for x in text), text
+    finally:
+        w.close()
+    assert recorder.exceptions == []
 
 
 @needs_nx
@@ -321,8 +480,8 @@ def test_file_export_writes_the_provenance_beside_the_files_as_they_were(qapp, r
 def test_each_page_names_the_result_it_writes(qapp):
     """The layout's pages whose result holds its core result inside say which one's provenance goes beside the
     files: the EXAFS curve's or XFNTR's, the GID map's, the Dynamics run's, the GIOXS profiles', the GISAXS map's,
-    the curves' joined."""
-    from expgui import align, base, fluo, gisaxs, gixos
+    the curves' joined; and the other Dynamics pages (#961 row 8) their track's or their burn test's."""
+    from expgui import align, base, fluo, gisaxs, gixos, refl
     from expgui import gid as gidpage
     ns = types.SimpleNamespace
 
@@ -336,6 +495,25 @@ def test_each_page_names_the_result_it_writes(qapp):
     assert gixos.ReducePage.export_provenance(page(ns(gioxs=ns(provenance='p')))) == 'p'
     assert gisaxs.ReducePage.export_provenance(page(ns(map=ns(provenance='q')))) == 'q'
     assert base.ExportsOnShow.export_provenance(page(ns(provenance='r'))) == 'r'
+    # #961 row 8: the Dynamics pages' runs, a track's or a burn test's
+    assert gixos.DynamicsPage.export_provenance(page(ns(track=ns(provenance='t')))) == 't'
+    assert gisaxs.DynamicsPage.export_provenance(page(ns(track=ns(provenance='u')))) == 'u'
+    assert fluo.DynamicsPage.export_provenance(page(ns(provenance='b'))) == 'b'
+    assert refl.DynamicsPage.export_provenance(ns(model=ns(burn=ns(provenance='c')))) == 'c'
+    # #961 row 6: each model keeps with a save what its page writes beside the result on show
+    one = Provenance(P(), 'columns', (Factors.of(1, 0, 10.0),), 'Experiment.curve', 'Monc')
+    curves = ns(curves={1: ns(provenance=one)})
+    for model, reduce_page, result, scans in [
+            (fluo.FluoModel, fluo.ReducePage, ns(mode='xfntr', flu=ns(provenance='x'), exafs=None), ()),
+            (fluo.FluoModel, fluo.ReducePage, ns(mode='exafs', flu=None, exafs=ns(provenance='e')), ()),
+            (fluo.FluoModel, fluo.ReducePage, None, ()),
+            (gidpage.GIDModel, gidpage.ReducePage, ns(gid=ns(provenance='g')), ()),
+            (gixos.GIXOSModel, gixos.ReducePage, ns(gioxs=ns(provenance='p')), ()),
+            (gisaxs.GISAXSModel, gisaxs.ReducePage, ns(map=ns(provenance='q')), ()),
+            (align.AlignModel, align.ReducePage, curves, [1]),
+            (refl.ReflModel, refl.ReducePage, ns(provenance='r'), ())]:
+        kept = model.result_provenance(ns(result=result, scans=list(scans)))
+        assert kept == reduce_page.export_provenance(page(result, scans)), model.__name__
     one = Provenance(P(), 'columns', (Factors.of(1, 0, 10.0),), 'Experiment.curve', 'Monc')
     two = Provenance(P(), 'columns', (Factors.of(2, 0, 20.0),), 'Experiment.curve', 'Monc')
     joined = align.ReducePage.export_provenance(page(ns(curves={1: ns(provenance=one), 2: ns(provenance=two)}),
@@ -417,6 +595,25 @@ def test_file_export_records_the_recipe_as_made_the_error_model_and_the_monitor_
     assert recorder.exceptions == []
 
 
+def test_a_dynamics_run_records_its_own_recipe_not_the_reduce_page_s():
+    """#961 rows 2 and 8: the four Dynamics pages that export since then record their run's own recipe where it keeps
+    one (a track's), and leave the error model and the monitor rule unrecorded rather than record the Reduce page's;
+    ``complete`` fills only what a page's record speaks to."""
+    import types
+    from expgui import madewith
+    ns = types.SimpleNamespace
+    track = ns(recipe="track = exp.diffuse_track([11], (43, 51), errors='legacy')")
+    made = madewith.of_run('GIXOS Dynamics', track)
+    assert made == {'what': 'GIXOS Dynamics', 'recipes': [track.recipe]}
+    assert madewith.of_run('Reflectivity Dynamics', ns()) == {'what': 'Reflectivity Dynamics'}
+    assert madewith.of_run('GISAXS Dynamics', None) == {}
+    prov = Provenance(P(), 'pilatus', (Factors.of(11, 0, 10.0),), 'Experiment.diffuse_track', 'Monc')
+    out = madewith.complete(ns(export_made=lambda: made), prov)
+    assert out.recipe['text'].endswith(track.recipe) and out.error_model is None and out.monitor_rule is None
+    bare = madewith.complete(ns(export_made=lambda: {'what': 'Reflectivity Dynamics'}), prov)
+    assert (bare.recipe, bare.error_model, bare.monitor_rule) == (None, None, None)
+
+
 def test_each_page_says_how_its_run_was_made(qapp):
     """``export_made`` (#961 row 2): the model's recipes as made, its error model (none for Alignment's curves) and
     whether it takes the monitor rule (GIXOS does not; the legacy patch and GID Dynamics do not either); a page whose
@@ -445,7 +642,7 @@ def test_each_page_says_how_its_run_was_made(qapp):
     made = base.ExportsOnShow.export_made(a)
     assert madewith.errors_record(made) == {'name': 'none', 'why': 'Alignment & beam takes no error model'}
     assert madewith.recipe_record(made['recipes'])['calls'] == [None]
-    legacy = refl.ReducePage.export_made(page(refl.ReflModel, settings=dict(method='legacy', errors='legacy')))
+    legacy = refl.ReflModel.how_made(page(refl.ReflModel, settings=dict(method='legacy', errors='legacy')).model)
     assert madewith.rule_record(legacy) == {'taken': False, 'why': 'the legacy patch does not take the monitor rule'}
     assert madewith.errors_record(legacy)['terms'] == {'mode': 'legacy'}
     given = madewith.rule_record(base.ExportsOnShow.export_made(page(refl.ReflModel, settings=dict(
@@ -453,10 +650,13 @@ def test_each_page_says_how_its_run_was_made(qapp):
     assert given == {'taken': True, 'applied': False, 'settings': {'level': 2},
                      'why': 'its result holds no report of the rule: it was made without it'}
     gmap = ns(doubt=None)
-    assert gidpage.ReducePage.export_made(page(gidpage.GIDModel, ns(gid=gmap)))['core'] is gmap
+    assert gidpage.GIDModel.how_made(page(gidpage.GIDModel, ns(gid=gmap)).model)['core'] is gmap
     flu, ex = ns(), ns()
-    assert fluo.ReducePage.export_made(page(fluo.FluoModel, ns(mode='xfntr', flu=flu, exafs=None)))['core'] is flu
-    assert fluo.ReducePage.export_made(page(fluo.FluoModel, ns(mode='exafs', flu=None, exafs=ex)))['core'] is ex
+    assert fluo.FluoModel.how_made(page(fluo.FluoModel, ns(mode='xfntr', flu=flu, exafs=None)).model)['core'] is flu
+    assert fluo.FluoModel.how_made(page(fluo.FluoModel, ns(mode='exafs', flu=None, exafs=ex)).model)['core'] is ex
+    # a page asks its model (how_made), whose made_with is the (scans, settings key) of the result on show
+    told = base.ExportsOnShow.export_made(ns(model=ns(made_with=((6,), ()), how_made=lambda: {'what': 'asked'})))
+    assert told == {'what': 'asked'}
     kw = dict(fit=peaks.FitOptions(), dose='photons', errors=errmod.DEFAULT, norm={})
     dyn = gidpage.DynamicsPage.export_made(ns(result=ns(scans=[6, 7], kw=kw, run=ns(notes=[]))))
     assert dyn['recipes'] == [dynamics.recipe([6, 7], fit=kw['fit'], dose='photons', errors=errmod.DEFAULT)]

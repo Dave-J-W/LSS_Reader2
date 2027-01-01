@@ -707,11 +707,14 @@ def derive(prov, experiment=None):
     ctx = Context(prov.pre, prov.kind, tuple(prov.rows), getattr(prov, 'flat_field_reading', '') or '',
                   getattr(prov, 'errors', '') or '', prov.divided_by, prov.gain_applied)
     ops = []
-    for step in _chain_steps(prov.kind, experiment):
+    # a background part (#961 row 4): B is made by the whole chain (Experiment._background_image), and no more
+    background = prov.reduction == 'background'
+    for step in chains.CHAINS[prov.kind] if background else _chain_steps(prov.kind, experiment):
         m = MATH[(prov.kind, step.name)](ctx)
         ops.append(Operation(prov.kind, step.name, step.function, step.gives, m, _settings(step, prov.pre),
                              _values(prov.kind, step.name, prov.rows)))
-    ops += _own(experiment, prov)
+    if not background:
+        ops += _own(experiment, prov)
     return Derivation(prov.reduction, prov.kind, prov.describe(), tuple(ops), (), tuple(prov.notes), len(prov.rows))
 
 
