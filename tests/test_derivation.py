@@ -43,7 +43,8 @@ def test_every_step_of_every_chain_and_of_the_experiments_done_has_its_mathemati
 
 def test_the_recipe_s_defaults_are_the_methods():
     """The positional arguments and keyword defaults the formulas read when a recorded call leaves them out are
-    Experiment's own (a default changed in the code must be changed here too)."""
+    Experiment's own (a default changed in the code must be changed here too), and those of Fluorescence's Fit lines
+    and merge."""
     import inspect
     from lss_core.experiment import Experiment
     for method, names in D.POSITIONAL.items():
@@ -51,8 +52,17 @@ def test_the_recipe_s_defaults_are_the_methods():
         assert tuple(list(sig)[1:len(names) + 1]) == names, method
         own = getattr(Experiment, {'gisaxs_cut': 'gisaxs', 'gisaxs_track': 'gisaxs'}.get(method, method))
         params = dict(inspect.signature(own).parameters, **sig)
+        if method == 'exafs':                  # Experiment.exafs hands its keywords to lss_core.exafs.exafs
+            from lss_core import exafs
+            params = dict(inspect.signature(exafs.exafs).parameters, **params)
         for key, value in D.DEFAULTS.get(method, {}).items():
             assert params[key].default == value, (method, key)
+    from lss_core.experiment import FluorescenceResult        # Fluorescence's Fit lines and merge (#960 item 5)
+    for fn, defaults in ((FluorescenceResult.fit_lines, D.FIT_LINES_DEFAULTS), (FluorescenceResult.merge,
+                                                                                D.MERGE_DEFAULTS)):
+        params = inspect.signature(fn).parameters
+        for key, value in defaults.items():
+            assert params[key].default == value, (fn.__name__, key)
 
 
 def test_every_reduction_named_goes_to_an_experiment_of_the_chains():
@@ -244,6 +254,9 @@ def test_latex_is_balanced_and_escapes_its_text():
     assert t.count('\\begin{enumerate}') == t.count('\\end{enumerate}') == 1
     assert "\\'" not in t                              # an escaped quote in a raw string would set an accent
     assert '50 \\% and a\\_b' in t and D.tex('#$&') == '\\#\\$\\&'
+    for record in _own_records():                     # the experiments' own formulas (#960 item 5) too
+        t = D.derive(record).to_latex(standalone=True)
+        assert "\\'" not in t and t.count('\\begin{align*}') == t.count('\\end{align*}')
     assert D.tex('C − 1, σ √n') == 'C $-$ 1, $\\sigma$ $\\surd$n' and D.tex('Ω') == '$\\Omega$'
 
 
@@ -269,6 +282,32 @@ def _compiles(tmp_path, d, name='derivation'):
     assert (tmp_path / ('%s.pdf' % name)).stat().st_size > 1000
 
 
+def test_the_latex_sets_dashes_menu_paths_and_quotes():
+    """An en dash, the menu paths' '›' and curly quotes printed as '?' in every LaTeX derivation ('scans 1–2',
+    'levels 0–3', 'File › Export…'): they are set as LaTeX sets them now, and no character the derivation's own
+    words, the chains' or the provenance's use prints as '?'."""
+    import io
+    import unicodedata
+    assert D.tex('scans 1–2, levels 0—3') == 'scans 1--2, levels 0---3'
+    assert D.tex('File › Export… ‹') == r'File \guilsinglright{} Export\ldots{} \guilsinglleft{}'
+    assert D.tex('‘a’ “b”') == "`a' ``b''"
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    unset = set()
+    for f in ('lss_core/derivation.py', 'lss_core/chains.py', 'lss_core/prereduce.py', 'lss_core/errors.py',
+              'lss_core/monitordoubt.py', 'expgui/madewith.py'):
+        with io.open(os.path.join(here, f), encoding='utf-8') as fh:
+            unset |= {c for c in fh.read() if ord(c) > 0x7F and D.tex(c) == '?'}
+    assert sorted('U+%04X %s' % (ord(c), unicodedata.name(c, '')) for c in unset) == []
+
+
+@pytest.mark.skipif(shutil.which('pdflatex') is None, reason='no pdflatex here')
+def test_the_latex_compiles_dashes_menu_paths_and_quotes(tmp_path):
+    """The characters above compile as the preamble sets them (T1, Latin Modern)."""
+    prov = _prov('pilatus', P())
+    prov = dataclasses.replace(prov, notes=('scans 1–2 of File › Export…, ‘quoted’ and “quoted”, a — b',))
+    _compiles(tmp_path, D.derive(prov), 'dashes')
+
+
 @pytest.mark.skipif(shutil.which('pdflatex') is None, reason='no pdflatex here')
 def test_the_latex_compiles(tmp_path):
     """Every chain's words and formulas, in a record of parts of all three kinds of data; and each experiment's own
@@ -286,7 +325,18 @@ def test_the_latex_compiles(tmp_path):
 def _own_records():
     """Records of each experiment written (#960 item 5) under the settings that choose each form of its formulas."""
     fits = "\nfits = cut.fit(FitOptions(shape='pseudo-voigt'))"
-    return [_rf_record(), _rf_record(foil_prior=False, step_error='sandwich', output='points', errors='legacy'),
+    rule = dict(taken=True, applied=True, settings=dict(level=3, drift_cut=None), left_out=None, notes=[])
+    exafs = [_ex_record(), _ex_record(scans=(1,), errors='legacy'), _ex_record(pre=P(by='photons', absorbers=False)),
+             _ex_record(EX_RECIPE.replace('fitted=False', 'fitted=True'), pre=P(by='Monp')),
+             _ex_record(EX_RECIPE[:-1] + ", absorbers='scan', monitor_doubt={'level': 2}, drift_cut=0.2)"),
+             _ex_record(pre=P(by='time', slow_points_out=False, empty_window_one_count=False), monitor_rule=rule),
+             _ex_record(reduction='Experiment.exafs, fitted', pre=P(absfac=1.42)), _ex_record(recipe=False)]
+    fluo = [_fl_record(), _fl_record(", monitor_doubt={'level': 3}, elements=True", ", strip_escapes='auto', "
+                                     "poisson=False, error_scale=1.3, pileup=True", "\nflu.merge(x='energy')"),
+            _fl_record(monitor_rule=dict(taken=True, applied=True, settings=dict(level=2), notes=[],
+                                         left_out=[dict(scan=1, point=3, why='beam')])),
+            _fl_record(text="flu = exp.fluorescence([1], window=(4.5, 5.5), errors=None)"), _fl_record(recipe=False)]
+    return exafs + fluo + [_rf_record(), _rf_record(foil_prior=False, step_error='sandwich', output='points', errors='legacy'),
             _rf_record(text="ref = exp.reflectivity([6, 7], method='legacy', norm_factor=2.0)"),
             _rf_record(pre=P(absorbers=False), rrf=False), _rf_record(recipe=False),
             _gs_record('Experiment.gisaxs_frame'), _gs_record(call='gisaxs_cut'), _gs_record(call=None),
@@ -1003,3 +1053,554 @@ def test_r_and_r_over_rf_are_the_stitched_curve_normalised():
     assert np.allclose(res.rrf[:, 0], x, rtol=1e-12, atol=0)
     assert np.allclose(res.rrf[:, 1], yy / nu / rf, rtol=1e-12, atol=0)
     assert np.allclose(res.rrf[:, 2], sigma / nu / rf, rtol=1e-12, atol=0)
+
+
+# ---- EXAFS (#960 item 5)
+EX = 'EXAFS'
+ESCAN_E = np.round(np.linspace(6.06, 6.68, 36), 4)          # keV, each point's beam energy
+ESCAN_BOX = (4.725, 5.275)                                   # the line's window (keV)
+MONC_LOW = (10, 24)         # scan 1: Monc reads 12 % low there; Monp and the beam on the sample do not
+SLOW, NO_MONITOR = 30, 33   # scan 1: Monc at 1500 counts/s of real time; scan 2: no monitor count at all
+
+
+def _escan(root, seed=0):
+    """Two energy scans of one sample across 6.06-6.68 keV in the real file layout (``synthetic.interleaved``, as
+    tests/test_exafs.py's): per point a line at 5 keV (FWHM 0.15 keV, 40 to 75 counts), the elastic at the beam
+    energy (about 20 000 counts), 2 counts per channel of background, Poisson; absorber 1 in; the SPEC columns hold
+    Monc and Monp (the beam). Scan 1's Monc reads 12 % low at MONC_LOW and counts 1500/s at SLOW; scan 2's block
+    has no monitor count at NO_MONITOR."""
+    from lss_core import absorbers as absmod
+    from synthetic import interleaved as il
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rng = np.random.default_rng(seed)
+    motors = {m: 0.0 for m in il.MOTORS}
+    motors['Absorber'] = 1
+    text = il.file_header('escan', il.T0_EPOCH)
+    E, ctime = ESCAN_E, 2.0
+    a = np.array([absmod.attenuation(absmod.for_energy(e)[0], 1) for e in E])
+    x = np.arange(1500) * il.CALIB[1]
+
+    def peak(c):
+        s = 0.15 / 2.3548
+        return il.CALIB[1] * np.exp(-0.5 * ((x - c) / s) ** 2) / (s * np.sqrt(2 * np.pi))
+    mu = 1e-3 * (1 + 0.8 / (1 + np.exp(-(E - 6.3) / 0.005)))
+    for n in (1, 2):
+        k = np.arange(len(E))
+        flux = 2e5 * (1 + 0.02 * np.sin(k + n))
+        monc = flux.copy()
+        if n == 1:
+            monc[list(MONC_LOW)] *= 0.88
+            monc[SLOW] = 3000.0
+        else:
+            monc[NO_MONITOR] = 0.0
+        spectra = [rng.poisson(flux[j] / a[j] * 0.95 * (mu[j] * peak(5.0) + 0.5 * peak(E[j])) + 2.0) for j in k]
+        epochs = [il.T0_EPOCH + 100 * n + 3.0 * j for j in k]
+        mca = 'escan_%d_mca' % n
+        il.mca_file(os.path.join(root, 'vortex', mca), 'escan', n, epochs, spectra, ctime, np.rint(monc), energies=E)
+        rows = [[E[j], 0, 0, 0.016, epochs[j] - il.T0_EPOCH, ctime, np.rint(monc[j]), np.rint(flux[j]), 0] for j in k]
+        t = il.scan_text(n, 'escan 6.21 6.06 6.68 2 0.000000', il.T0_EPOCH + 100 * n, ctime, motors,
+                         ['en', 'H', 'K', 'L', 'Epoch', 'Seconds', 'Monc', 'Monp', 'Vortex'], rows, mca=mca)
+        text += t.replace('#A Absorber 0', '#A Absorber 1').replace(
+            '#W Wavelength %g' % il.WAVELENGTH, '#W Wavelength %g' % (12.398419843320026 / 6.21))
+    path = os.path.join(root, 'escan')
+    with open(path, 'w', newline='\n') as f:
+        f.write(text)
+    return path
+
+
+EX_RECIPE = "res = exp.exafs([1, 2], window=(4.725, 5.275), fitted=False, errors=None)"
+
+
+def _ex_record(text=EX_RECIPE, pre=P(), reduction='Experiment.exafs', recipe=True, scans=(1, 2), **kw):
+    """An EXAFS record (a Factors row per point, #938) with the recipe File › Export… records."""
+    rows = tuple(Factors.of(s, k, 2e5, 1.25, absorber=1, absorber_factor=4.5, real_live=1 / 0.95)
+                 for s in scans for k in range(3))
+    prov = Provenance(pre, 'vortex', rows, reduction, prereduce.divided_by(pre, 'vortex'), **kw)
+    return _with_recipe(prov, text) if recipe else prov
+
+
+def test_exafs_formulas_follow_its_record():
+    """EXAFS's own steps under its recipe and its record: the chain stops after the read; the slow points' rate (the
+    default, none, the SDD/Vortex tab), the absorbers at each point's energy or the scan's (or kept in, or a factor
+    given), μ over each divisor and error model (or each point's line fitted, exafs.fitted's own record), the rule's
+    level, its drift cut and its record, the merge of several scans, the file; without a recipe the formulas stay
+    general and say so."""
+    ops = _own_ops(D.derive(_ex_record()), EX)
+    d = D.derive(_ex_record())
+    assert [o.step for o in d.operations if o.kind == 'vortex'] == ['Read the spectra']
+    assert list(ops) == [s.name for s in chains.EXPERIMENTS[EX].steps] and all(o.math.applied for o in ops.values())
+    assert 'c_{\\min} = 2000' in ops['Beam off or slow'].math.value
+    assert 'T(n_s, E_p)' in ops['Absorbers at the point'].math.value
+    assert dict(ops['Absorbers at the point'].values) == {'n_s': '1', 'A_p': '4.5', 'absorbers': 'point'}
+    mu = ops['μ at the point'].math
+    assert 'N_p\\,\\rho_p\\,A_p' in mu.value and '\\frac{M_p}{g_s}' in mu.value and '\\max(N_p, 1)' in mu.error
+    assert 'u_M' in mu.error and 'budget' in mu.why and dict(ops['μ at the point'].values)['g'] == '1.25'
+    rule = ops['Monitor rule'].math
+    assert 'level 1 (steps)' in rule.why and 'V_k = +1' in rule.value and 'text{empty}_k' in rule.value
+    assert 'D_k' not in rule.value and rule.refs == (D.ROUSSEEUW,)
+    assert ops['Scans merged'].math.applied and dict(ops['Scans merged'].values)['scans'] == '1, 2'
+    assert 'lfloor\\sigma_{\\mu,p}\\rceil_4' in ops['Athena/Larch file'].math.value
+    one = _own_ops(D.derive(_ex_record(scans=(1,))), EX)
+    assert not one['Scans merged'].math.applied
+    scan = _own_ops(D.derive(_ex_record(EX_RECIPE[:-1] + ", absorbers='scan')")), EX)
+    assert 'T(n_s, E_s)' in scan['Absorbers at the point'].math.value
+    kept = _own_ops(D.derive(_ex_record(pre=P(absorbers=False))), EX)
+    assert not kept['Absorbers at the point'].math.applied
+    fixed = _own_ops(D.derive(_ex_record(pre=P(absfac=1.42))), EX)
+    assert fixed['Absorbers at the point'].math.value == 'A_p = a^{\\,n_s}'
+    timed = _own_ops(D.derive(_ex_record(pre=P(by='time'))), EX)['μ at the point'].math
+    assert 'I_{0,p} = t^{\\mathrm{real}}_p' in timed.value and 'big(I_{F,p}\\,0\\big)' in timed.error
+    legacy = _own_ops(D.derive(_ex_record(EX_RECIPE.replace('errors=None', "errors='legacy'"))), EX)
+    assert '\\frac{1}{\\sqrt{D_p}}' in legacy['μ at the point'].math.error
+    empty = _own_ops(D.derive(_ex_record(pre=P(empty_window_one_count=False, slow_points_out=False))), EX)
+    assert 'max(N_p' not in empty['μ at the point'].math.error
+    assert empty['Beam off or slow'].math.value == 'p\\ \\text{left out if}\\ M_p \\le 0'
+    fit = _own_ops(D.derive(_ex_record(EX_RECIPE.replace('fitted=False', 'fitted=True'))), EX)['μ at the point']
+    assert 'Fit lines' in fit.math.value and 'no count in the window' in fit.math.error
+    own = _own_ops(D.derive(_ex_record(reduction='Experiment.exafs, fitted')), EX)
+    assert 'Fit lines' in own['μ at the point'].math.value                 # exafs.fitted's record has EXAFS's steps
+    none = _own_ops(D.derive(_ex_record(EX_RECIPE[:-1] + ', monc_level=0)')), EX)['Monitor rule'].math
+    assert not none.applied and 'level 0' in none.why
+    bar = _own_ops(D.derive(_ex_record(EX_RECIPE[:-1] + ', drift_cut=0.2)')), EX)['Monitor rule'].math
+    assert '|D_k(w)| > 0.2' in bar.value and 'drift cut 20 %' in bar.why
+    two = _own_ops(D.derive(_ex_record(EX_RECIPE[:-1] + ", monitor_doubt={'level': 2})")), EX)['Monitor rule'].math
+    assert all(s in two.value for s in ('x_k \\in G', '|D_k(w)| > 0.1', 'V^{D}_k \\ge 0', 'V_k \\ge 0'))
+    rec = dict(taken=True, applied=True, settings=dict(level=3, drift_cut=None), left_out=None, notes=[])
+    strict = _own_ops(D.derive(_ex_record(monitor_rule=rec)), EX)['Monitor rule'].math
+    assert "rule's record" in strict.why and 'level 3' in strict.why and '|D_k(w)| > 0.05' in strict.value
+    bare = _own_ops(D.derive(_ex_record(recipe=False)), EX)
+    assert all(o.math.applied for o in bare.values()) and D.NOT_RECORDED in bare['Monitor rule'].math.why
+    assert D.NOT_RECORDED in bare['μ at the point'].math.why
+
+
+def _ex_points(exp, scans):
+    """{(scan, point): (raw counts in ESCAN_BOX, real/live, energy keV, the block's Monc, the raw spectrum on its
+    energy axis)} from the scans' MCA blocks as read (Experiment.spectra: the chain's Read the spectra), the window
+    clipped to the spectrum and summed over its channels, E_c = a + b c from the file's first channel."""
+    out = {}
+    for s, num, data, par in exp.spectra(scans):
+        y = np.asarray(data['Vortex'], float)
+        c0, c1, c2 = (float(v) for v in par['Calib'])
+        ch = np.arange(int(par.get('FirstChannel', 1)), int(par.get('FirstChannel', 1)) + len(y))
+        e = c0 + c1 * ch + c2 * ch ** 2
+        w = (e >= max(ESCAN_BOX[0], e[0])) & (e <= min(ESCAN_BOX[1], e[-1]))
+        t = par['Time']
+        out[(int(s), int(num) - 1)] = (float(y[w].sum()), t[1] / t[2], float(par['Energy']), float(data['Monc']),
+                                       np.column_stack([e, y]))
+    return out
+
+
+def test_an_exafs_point_is_its_window_counts_over_its_monitor(tmp_path):
+    """Beam off or slow, Absorbers at the point and μ at the point on two synthetic energy scans (the rule at level 0,
+    so that every judged point stays): the points left out are exactly those whose block's Monc is 0 or below
+    2000 counts per second of real time; each row is I0 = M / g, IF = N ρ A(n, E_p), μ = IF / I0 and
+    σ_μ = √(max(N, 1) (ρ A)² + (IF u_M)²) / I0, N the raw counts in the window, ρ real/live, A = 1 / T(1, E_p) at the
+    point's own energy (the calibrated foils), u_M = 0.04 % (the default budget model), g the scan's Monc gain factor
+    S_ref/S; and μ times the row's normalisation number n is N (I59). To 1e-12 (measured: equal to rounding)."""
+    from lss_core import absorbers as absmod
+    from lss_core.experiment import Experiment
+    exp = Experiment(_escan(str(tmp_path)))
+    res = exp.exafs([1, 2], window=ESCAN_BOX, monc_level=0)
+    pts = _ex_points(exp, [1, 2])
+    kept = [(r.scan, r.point) for r in res.provenance.rows]
+    assert sorted(set(pts) - set(kept)) == [(1, SLOW), (2, NO_MONITOR)] and len(kept) == len(res.rows) == 70
+    assert all(pts[p][3] <= 0 or pts[p][3] / 2.0 < 2000 for p in set(pts) - set(kept))
+    u = _u_m(2e5)
+    assert u == 4e-4
+    for row, r in zip(res.rows, res.provenance.rows):
+        n, rho, e, m, _s = pts[(r.scan, r.point)]
+        assert r.photons is None and r.real_live == rho and rho == pytest.approx(1 / 0.95, rel=1e-12)
+        a = absmod.attenuation(absmod.for_energy(e)[0], 1)         # 1 / T(1, E_p), the calibrated foils at E_p
+        assert r.absorber_factor == pytest.approx(a, rel=1e-12) and r.divisor == m
+        i0, ifl = m / r.gain, n * rho * a
+        assert row[0] == pytest.approx(1000 * e, rel=1e-15)
+        assert row[1] == pytest.approx(i0, rel=1e-12) and row[2] == pytest.approx(ifl, rel=1e-12)
+        assert row[3] == pytest.approx(ifl / i0, rel=1e-12)
+        assert row[4] == pytest.approx(np.sqrt(max(n, 1.0) * (rho * a) ** 2 + (ifl * u) ** 2) / i0, rel=1e-12)
+        assert row[3] * r.n == pytest.approx(n, rel=1e-12)
+    d = D.derive(res.provenance)
+    assert [o.step for o in d.operations if o.kind == EX][:3] == ['Beam off or slow', 'Absorbers at the point',
+                                                                   'μ at the point']
+
+
+def _ts_dev(v, x, half=5):
+    """The monitor rule's d_k(v) recomputed: ln v_k less the Theil-Sen line (the median of the pairwise slopes, the
+    median intercept) through ln v of the ``half`` points each side of k (k left out, ln v finite), at x_k; nan where
+    v_k is not positive, fewer than 3 neighbours are usable, or the nearest lies more than 3 of their spacings away."""
+    v, x = np.asarray(v, float), np.asarray(x, float)
+    lv = np.full(len(v), np.nan)
+    pos = np.isfinite(v) & (v > 0)
+    lv[pos] = np.log(v[pos])
+    d = np.full(len(v), np.nan)
+    for k in range(len(v)):
+        j = [i for i in range(max(0, k - half), min(len(v), k + half + 1)) if i != k and np.isfinite(lv[i])]
+        if not np.isfinite(lv[k]) or len(j) < 3:
+            continue
+        xx, yy = x[j], lv[j]
+        sp = np.median(np.abs(np.diff(np.sort(xx))))
+        if sp > 0 and np.min(np.abs(xx - x[k])) > 3 * sp:
+            continue
+        b = np.median([(yy[q] - yy[p]) / (xx[q] - xx[p]) for p in range(len(j)) for q in range(len(j))
+                       if xx[q] > xx[p]])
+        d[k] = lv[k] - (np.median(yy - b * xx) + b * x[k])
+    return d
+
+
+def _mad_scale(d, floor):
+    """max(1.4826 × the median absolute deviation of the finite d, floor)."""
+    d = d[np.isfinite(d)]
+    return max(1.4826 * np.median(np.abs(d - np.median(d))), floor)
+
+
+def _verdict(dq, dw, sw):
+    """V_k: +1 where the witness's deviation dw is the opposite of Monc/Monp's dq (Monc misread: confirmed), -1 where it
+    stays level (the beam moved on S1: vetoed), each within |dq|/2 and 2 σ_w or more from the other; else 0."""
+    ok = np.isfinite(dq) & np.isfinite(dw) & (dq != 0)
+    q, w = np.where(ok, dq, 0.0), np.where(ok, dw, 0.0)
+    return np.where(ok & (np.abs(w + q) < np.abs(q) / 2) & (np.abs(w) >= 2 * sw), 1,
+                    np.where(ok & (np.abs(w) < np.abs(q) / 2) & (np.abs(w + q) >= 2 * sw), -1, 0))
+
+
+def test_the_exafs_monitor_rule_leaves_out_the_points_its_tests_flag(tmp_path):
+    """EXAFS's Monitor rule at level 1 (the default) on synthetic scan 1, recomputed from the points' own numbers:
+    d_k(r) of the block's Monc over its real time, d_k(w) of the elastic witness (the raw counts within the beam energy
+    ± 0.15 keV, times ρ A over M/g), d_k(q) of Monc/Monp from the SPEC columns, each against the Theil-Sen line
+    through 5 neighbours each side; σ_w and σ_q 1.4826 × their MAD (at least 0.005 and 0.002). The points left out
+    are exactly those with [d(r) ≤ −0.05 and |d(w)| > 4 σ_w] or [|d(q)| ≥ max(0.03, 4 σ_q) and V = +1]: MONC_LOW,
+    where Monc read 12 % low (the reason the step); the kept rows are level 0's without them. The deviations equal
+    the rule's own (MonitorDoubt) to 1e-12 (measured: to rounding)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(_escan(str(tmp_path)))
+    res, every = exp.exafs([1], window=ESCAN_BOX), exp.exafs([1], window=ESCAN_BOX, monc_level=0)
+    pts = _ex_points(exp, [1])
+    g = res.provenance.rows[0].gain
+    judged = [k for k in range(len(ESCAN_E)) if k != SLOW]           # Beam off or slow left SLOW out before
+    x = np.array([pts[(1, k)][2] for k in judged])
+    rate = np.array([pts[(1, k)][3] / 2.0 for k in judged])
+    wit = []
+    for k in judged:
+        _n, rho, e, m, spec = pts[(1, k)]
+        a = [r for r in every.provenance.rows if r.point == k][0].absorber_factor
+        w = (spec[:, 0] >= e - 0.15) & (spec[:, 0] <= e + 0.15)
+        wit.append(spec[w, 1].sum() * rho * a / (m / g))
+    cols = exp.scans[1].columns
+    q = (np.asarray(cols['Monc'], float) / np.asarray(cols['Monp'], float))[judged]
+    d_r, d_w, d_q = _ts_dev(rate, x), _ts_dev(wit, x), _ts_dev(q, x)
+    s_w, s_q = _mad_scale(d_w, 0.005), _mad_scale(d_q, 0.002)
+    step = (d_r <= -0.05) & (np.abs(d_w) > 4 * s_w)
+    ratio = (np.abs(np.nan_to_num(d_q)) >= max(0.03, 4 * s_q)) & (_verdict(d_q, d_w, s_w) == 1)
+    flagged = sorted(judged[i] for i in np.flatnonzero(step | ratio))
+    assert flagged == list(MONC_LOW) and step[[judged.index(k) for k in MONC_LOW]].all()
+    doubt = res.doubt[1]
+    for mine, theirs in ((d_r, doubt.d_monc), (d_w, doubt.step * doubt.sigma), (d_q, doubt.d_ratio)):
+        assert np.array_equal(np.isfinite(mine), np.isfinite(theirs))
+        assert np.allclose(mine[np.isfinite(mine)], theirs[np.isfinite(theirs)], rtol=1e-12, atol=1e-12)
+    assert doubt.sigma == pytest.approx(s_w, rel=1e-12) and doubt.ratio_sigma == pytest.approx(s_q, rel=1e-12)
+    gone = [k for k in judged if k not in MONC_LOW]
+    assert [r.point for r in res.provenance.rows] == gone
+    assert np.array_equal(res.rows, every.rows[[judged.index(k) for k in gone]])
+    assert 'V_k = +1' in _own_ops(D.derive(res.provenance), EX)['Monitor rule'].math.value
+
+
+def test_exafs_scans_merged_and_the_file_are_their_formulas(tmp_path):
+    """Scans merged and the Athena/Larch file on the two synthetic scans (level 0): the rows within 0.1 eV of their
+    group's first energy, of either scan, become one, I0 = Σ I0, IF = Σ IF, μ = Σ IF / Σ I0, E = Σ I0 E / Σ I0,
+    σ_μ = √Σ (I0 σ_μ)² / Σ I0 (to 1e-12; measured: to rounding); the point each scan lost stays one row. The file
+    holds the rows to their printed digits (E to 1 meV, I0, IF and μ to 6 significant digits, σ_μ to 4), its last
+    '#' line names the columns, and the merged result's derivation says the scans merged."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(_escan(str(tmp_path)))
+    res = exp.exafs([1, 2], window=ESCAN_BOX, monc_level=0)
+    m = res.merge()
+    rows, e = np.asarray(res.rows), np.asarray(res.rows)[:, 0]
+    order = np.argsort(e, kind='stable')
+    groups = []
+    for i in order:
+        if groups and e[i] - e[groups[-1][0]] <= 0.1:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    assert len(groups) == len(ESCAN_E) == len(m.rows)
+    assert sorted(len(g) for g in groups)[:3] == [1, 1, 2]
+    for got, g in zip(m.rows, groups):
+        r = rows[g]
+        i0, ifl = r[:, 1].sum(), r[:, 2].sum()
+        want = [np.sum(r[:, 1] * r[:, 0]) / i0, i0, ifl, ifl / i0, np.sqrt(np.sum((r[:, 1] * r[:, 4]) ** 2)) / i0]
+        assert np.allclose(got, want, rtol=1e-12, atol=0)
+    path = m.save(str(tmp_path / 'merged_exafs.txt'))
+    lines = open(path, encoding='utf-8').read().splitlines()
+    heads = [ln for ln in lines if ln.startswith('#')]
+    assert heads[-1] == '# energy_eV  I0  IF  mu  mu_err' and lines.index(heads[-1]) == len(heads) - 1
+    back = np.loadtxt(path)
+    assert np.all(np.abs(back[:, 0] - m.rows[:, 0]) <= 5e-4 + 1e-9)
+    assert np.all(np.abs(back[:, 1:4] / m.rows[:, 1:4] - 1) <= 5e-6)
+    assert np.all(np.abs(back[:, 4] / m.rows[:, 4] - 1) <= 5e-4)
+    ops = _own_ops(D.derive(m.provenance), EX)
+    assert ops['Scans merged'].math.applied and dict(ops['Scans merged'].values)['scans'] == '1, 2'
+
+
+# ---- Fluorescence (XFNTR) (#960 item 5)
+FL = 'Fluorescence (XFNTR)'
+FL_RECIPE = ("flu = exp.fluorescence([1], window=(4.5, 5.5), monitor='Monc', errors=None%s)\n"
+             "flu.fit_lines(FitOptions(shape='gaussian', background='quadratic', n_peaks=1, x_range=(4.5, 5.5), "
+             "centres=[5.0])%s)%s")
+G_FWHM = 2 * np.sqrt(2 * np.log(2))        # FWHM / sigma of a Gaussian
+
+
+def _fl_record(call='', lines='', merge="\nflu.merge(window=0.0025)", recipe=True, text=None, **kw):
+    rows = tuple(Factors.of(1, k, 1e5, 2.5, absorber=0, absorber_factor=1.0, real_live=1.0) for k in range(3))
+    prov = Provenance(P(), 'vortex', rows, 'Experiment.fluorescence', 'Monc', **kw)
+    return _with_recipe(prov, text or FL_RECIPE % (call, lines, merge)) if recipe else prov
+
+
+def test_fluorescence_formulas_follow_its_record():
+    """Fluorescence's own steps after the whole Vortex chain: the rule where the recipe gives it (its level and
+    record), Fit lines (the escape stripped, left or fitted; Poisson or data weights; the error scale), the
+    per-element fits where the elements were made, the merge's window; without a recipe the formulas stay general."""
+    d = D.derive(_fl_record())
+    assert [o.step for o in d.operations if o.kind == 'vortex'] == [s.name for s in chains.CHAINS['vortex']]
+    ops = _own_ops(d, FL)
+    assert list(ops) == [s.name for s in chains.EXPERIMENTS[FL].steps]
+    assert not ops['Monitor rule'].math.applied and 'monitor_doubt is None' in ops['Monitor rule'].math.why
+    lines = ops['Fit lines'].math
+    assert lines.applied and "s_e\\,f(E_c + E_{\\mathrm{Si}})" in lines.value and 'k_p\\,\\max' in lines.value
+    assert 'S_p^{-2}' in lines.error and lines.refs == (D.CASH, D.REED) and "'scaled' fallback" in lines.why
+    assert dict(ops['Fit lines'].values)['options'].startswith('FitOptions(')
+    elements = ops['Per-element fits'].math
+    assert not elements.applied and 'n^{+}_c' in elements.value and '\\Pi' in elements.error
+    merge = ops['Repeats merged'].math
+    assert merge.applied and '\\delta = 0.0025' in merge.value and 'j = 3\\times 10^{-5}' in merge.error
+    ruled = _own_ops(D.derive(_fl_record(", monitor_doubt={'level': 2}")), FL)['Monitor rule'].math
+    assert ruled.applied and 'level 2' in ruled.why and 'r_k < 2000' in ruled.value and 'text{empty}' not in \
+        ruled.value and '|D_k(w)| > 0.1\\ \\text{(single spectra)}' in ruled.value and '|D_k(q)| > 0.1' in ruled.value
+    rec = dict(taken=True, applied=True, settings=dict(level=1), notes=[],
+               left_out=[dict(scan=1, point=3, why='step')])
+    told = _own_ops(D.derive(_fl_record(monitor_rule=rec)), FL)['Monitor rule']
+    assert told.math.applied and dict(told.values)['left out'] == 'scan 1 point 3 (step)'
+    none = _own_ops(D.derive(_fl_record(lines=", strip_escapes=False, poisson=False, error_scale=1.3")), FL)
+    assert 'left in' in none['Fit lines'].math.value and r'\arg\min_{a}' in none['Fit lines'].math.value
+    assert none['Fit lines'].math.error.count('1.3\\,') == 1 and none['Fit lines'].math.refs == (D.CASH,)
+    made = _own_ops(D.derive(_fl_record(', elements=True')), FL)
+    assert made['Per-element fits'].math.applied
+    sums = _own_ops(D.derive(_fl_record(text="flu = exp.fluorescence([1], window=(4.5, 5.5), errors=None)")), FL)
+    assert not sums['Fit lines'].math.applied and not sums['Repeats merged'].math.applied
+    bare = _own_ops(D.derive(_fl_record(recipe=False)), FL)
+    assert all(o.math.applied is not False for o in bare.values())
+    assert all(D.NOT_RECORDED in bare[k].math.why for k in ('Monitor rule', 'Fit lines', 'Per-element fits',
+                                                             'Repeats merged'))
+
+
+def test_the_fluorescence_monitor_rule_leaves_out_the_points_its_tests_flag(tmp_path):
+    """Fluorescence's Monitor rule at level 1 on synthetic energy scan 1 (monitordoubt.scan_doubt), recomputed from
+    the scan's SPEC columns and its spectra: the points whose Monc counted below 2000/s are off (and judge nothing);
+    d_k(r) of Monc / Seconds, d_k(w) of the elastic (the normalised spectrum summed over the beam energy ± 0.15 keV),
+    d_k(q) of Monc/Monp, each against the Theil-Sen line through 5 neighbours each side; σ_w over the points where the
+    witness does not change for real, σ_q. The points left out are exactly the off one and those with [d(r) ≤ −0.05
+    and |d(w)| > 4 σ_w] or [|d(q)| ≥ max(0.03, 4 σ_q) and V = +1]: SLOW and MONC_LOW. To 1e-12 (measured: to
+    rounding)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(_escan(str(tmp_path)))
+    every = exp.fluorescence([1], window=ESCAN_BOX, pre=P(slow_points_out=False))      # every point, normalised
+    ruled = exp.fluorescence([1], window=ESCAN_BOX, monitor_doubt={'level': 1})
+    cols = exp.scans[1].columns
+    x = np.asarray(cols['en'], float)
+    t = np.asarray(cols['Seconds'], float)
+    monc, monp = np.asarray(cols['Monc'], float), np.asarray(cols['Monp'], float)
+    on = monc / t >= 2000
+    pars = [p for _s, _n, _d, p in exp.spectra([1])]
+    wit = []
+    for sp, par in zip(every.spectra, pars):
+        e0, sp = float(par['Energy']), np.asarray(sp, float)
+        w = (sp[:, 0] >= e0 - 0.15) & (sp[:, 0] <= e0 + 0.15)
+        wit.append(sp[w, 1].sum())
+    nan = np.nan
+    d_r = _ts_dev(np.where(on, monc / t, nan), x)
+    d_w = _ts_dev(np.where(on, wit, nan), x)
+    d_q = _ts_dev(np.where(on, monc / monp, nan), x)
+    assert np.nanmax(np.abs(d_w)) < 0.3                  # no change for real (runs of 30 % or more): R is empty
+    s_w, s_q = _mad_scale(d_w, 0.005), _mad_scale(d_q, 0.002)
+    out = ~on | ((d_r <= -0.05) & (np.abs(d_w) > 4 * s_w))
+    out |= (np.abs(np.nan_to_num(d_q)) >= max(0.03, 4 * s_q)) & (_verdict(d_q, d_w, s_w) == 1)
+    assert sorted(np.flatnonzero(out)) == sorted(MONC_LOW + (SLOW,))
+    doubt = ruled.doubt.doubts[1]
+    for mine, theirs in ((d_r, doubt.d_monc), (d_w, doubt.step * doubt.sigma), (d_q, doubt.d_ratio)):
+        assert np.array_equal(np.isfinite(mine), np.isfinite(theirs))
+        assert np.allclose(mine[np.isfinite(mine)], theirs[np.isfinite(theirs)], rtol=1e-12, atol=1e-12)
+    assert ruled.doubt.left_out() == [(1, k) for k in sorted(MONC_LOW + (SLOW,))]
+    assert [r.point for r in ruled.provenance.rows] == [k for k in range(len(x)) if not out[k]]
+    assert np.array_equal(np.asarray(ruled.rows)[:, 3], np.asarray(every.rows)[~out, 3])
+
+
+@pytest.fixture(scope='module')
+def seven(tmp_path_factory):
+    """The 7-element synthetic scan (``synthetic.elements_scan``: 12 points, each element's Gaussian line on a straight
+    background, Poisson counts)."""
+    from synthetic import elements_scan as es
+    return es.write(str(tmp_path_factory.mktemp('seven')), n=12, seed=0)[0]
+
+
+def _reed(e):
+    """Reed and Ware's Si K escape fraction at e keV, as the formula writes it: ½ ω (1 − 1/r) [1 − (μ_K/μ_E) ln(1 +
+    μ_E/μ_K)], ω 0.050, 1 − 1/r 0.90, μ_K 350, μ_E = 33.9 (10/E)^2.75 cm²/g; 0 below the Si K edge."""
+    if e <= 1.8389:
+        return 0.0
+    a = 350.0 / (33.9 * (10.0 / e) ** 2.75)
+    return 0.5 * 0.05 * 0.90 * (1.0 - a * np.log1p(1.0 / a))
+
+
+def _stripped(spectrum):
+    """(E, y', σ') of a normalised spectrum with its Si escape stripped at Reed's fraction, as Fit lines' formula
+    writes it: y' = y − f(E + 1.740) y(E + 1.740), σ'² = σ² + (f σ(E + 1.740))², σ' 0 where σ is 0."""
+    e, y, s = np.asarray(spectrum, float).T
+    up = e + 1.740
+    f = np.array([_reed(v) for v in up])
+    yu, su = np.interp(up, e, y, right=0.0), np.interp(up, e, s, right=0.0)
+    return e, y - f * yu, np.where(s > 0, np.sqrt(s ** 2 + (f * su) ** 2), 0.0)
+
+
+def _gauss_columns(x, r, pk):
+    """(P, ∂P/∂c, ∂P/∂w, the background's u^j) of a Gaussian line of unit height at ``pk``'s centre and FWHM, on
+    FitResult ``r``'s x0 and xs."""
+    u = (x - r.x0) / r.xs
+    sg = pk.fwhm / G_FWHM
+    prof = np.exp(-0.5 * ((x - pk.centre) / sg) ** 2)
+    return prof, prof * (x - pk.centre) / sg ** 2, prof * (x - pk.centre) ** 2 / (sg ** 2 * pk.fwhm), \
+        [u ** j for j in range(len(r.background))]
+
+
+def test_a_fit_lines_point_is_its_poisson_fit_at_the_sum_s_shape(seven):
+    """Fit lines (the reader's fit, its defaults: the escape stripped, Poisson weights) on the 7-element scan's sum,
+    12 points, recomputed from the stripped spectra (Reed and Ware's fraction, by hand): the held shape is the
+    weighted least-squares optimum of the series' sum, Y = Σ y', Σ² = Σ σ'² (the Gauss-Newton step from it below 1e-8
+    of each error; measured 3.4e-10), its errors √diag((Jᵀ W J)⁻¹) (1e-12; measured 1.6e-15); at each point the
+    heights and background solve the Poisson score Σ A (y' − μ)/(k max(μ, k/10)) = 0 (the step left below 1e-8 of
+    each error; measured 1.4e-10), k the median σ'²/y', the height's error is √[(Aᵀ S⁻² A)⁻¹]_hh with S² = k max(μ,
+    k/10) (1e-12; measured 3e-15), and the row is the area h w √(π/4 ln 2) over the channel width (1e-12)."""
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    from synthetic import elements_scan as es
+    exp = Experiment(seven)
+    flu = exp.fluorescence([1], window=es.WINDOW)
+    both = flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=es.WINDOW,
+                                          centres=[es.LINE_KEV]))
+    assert not both['fallback'] and both['escape_mode'] == 'strip' and len(both['each']) == 12
+    data = [_stripped(sp) for sp in flu.spectra]
+    e = data[0][0]
+    ref, pk = both['ref'], both['ref'].peaks[0]
+    w = (e >= ref.window[0]) & (e <= ref.window[1])
+    Y = np.sum([y for _e, y, _s in data], axis=0)[w]
+    S = np.sqrt(np.sum([s ** 2 for _e, _y, s in data], axis=0))[w]
+    prof, dc, dw, bg = _gauss_columns(e[w], ref, pk)
+    J = np.column_stack([prof, pk.height * dc, pk.height * dw] + bg)
+    F = pk.height * prof + sum(b * c for b, c in zip(ref.background, bg))
+    cov = np.linalg.inv(J.T @ (J / S[:, None] ** 2))
+    err = np.sqrt(np.diag(cov))
+    assert np.all(np.abs(cov @ (J.T @ ((Y - F) / S ** 2))) <= 1e-8 * err)
+    assert np.allclose(err[:3], [pk.height_err, pk.centre_err, pk.fwhm_err], rtol=1e-12, atol=0)
+    step = np.median(np.abs(np.diff(e)))
+    for (x, y, s), r, row in zip(data, both['each'], flu.rows):
+        p = r.peaks[0]
+        assert (p.centre, p.fwhm) == (pk.centre, pk.fwhm) and r.window == ref.window
+        use = (x >= r.window[0]) & (x <= r.window[1])
+        y, s = y[use], s[use]
+        s = np.where(np.isfinite(s) & (s > 0), s, np.median(s[np.isfinite(s) & (s > 0)]))
+        prof, _dc, _dw, bg = _gauss_columns(x[use], r, p)
+        A = np.column_stack([prof] + bg)
+        mu = A @ np.r_[p.height, r.background]
+        k = np.median(s[y > 0] ** 2 / y[y > 0])
+        s2 = k * np.maximum(mu, 0.1 * k)
+        cov = np.linalg.inv(A.T @ (A / s2[:, None]))
+        err = np.sqrt(np.diag(cov))
+        assert np.all(np.abs(cov @ (A.T @ ((y - mu) / s2))) <= 1e-8 * err)
+        assert err[0] == pytest.approx(p.height_err, rel=1e-12)
+        area = p.height * p.fwhm * np.sqrt(np.pi / (4 * np.log(2)))
+        assert row[3] == pytest.approx(area / step, rel=1e-12) and row[4] == pytest.approx(
+            abs(err[0] * p.fwhm * np.sqrt(np.pi / (4 * np.log(2)))) / step, rel=1e-12)
+    assert 'Fit lines' in _own_ops(D.derive(flu.provenance), FL)
+
+
+def test_a_per_element_row_is_its_elements_penalised_poisson_fits_added(seven):
+    """The per-element fits (rung 1, a Gaussian on each element's own straight background, the 15 eV pull on the
+    centre and the FWHM) on the 7-element scan, recomputed from each element's stripped spectrum: at each fit θ the
+    Fisher-scoring step on Φ = Σ 2(μ − n + n⁺ ln(n⁺/μ)) + ((c − c0)/π)² + ((w − w0)/π)², n = y'/k, c0 and w0 the
+    sum's fit at the point, is below 1e-3 of each error (least_squares' tolerance; measured 3.8e-4); the area is
+    k h w √(π/4 ln 2) (1e-12) and its error k √(gᵀ (Jᵀ M⁻¹ J + Π)⁻¹ g) (1e-10; measured 8e-13); each row is the
+    elements' areas added over the channel width, its σ theirs in quadrature (1e-12), under the default ladder
+    (rung 3, the tail held) too."""
+    from lss_core.experiment import Experiment
+    from synthetic import elements_scan as es
+    exp = Experiment(seven)
+    flu = exp.fluorescence([1], window=es.WINDOW, elements=True)
+    fit = flu.fit_elements(shape='gauss', scatter='none')
+    unit, pull, worst = np.sqrt(np.pi / (4 * np.log(2))), 0.015, 0.0
+    step = np.median(np.abs(np.diff(np.asarray(flu.spectra[0], float)[:, 0])))
+    for p, row in enumerate(flu.rows):
+        c0, w0 = fit.total[p].peaks[0].centre, fit.total[p].peaks[0].fwhm
+        areas, errs = [], []
+        for e in range(7):
+            r = fit.each[e][p]
+            pk = r.peaks[0]
+            x, y, s = _stripped(flu.elements['spectra'][e][p])
+            use = (x >= r.window[0]) & (x <= r.window[1])
+            x, y, s = x[use], y[use], s[use]
+            k = np.median(s[(y > 0) & (s > 0)] ** 2 / y[(y > 0) & (s > 0)])
+            n = y / k
+            h = pk.height / k
+            prof, dc, dw, bg = _gauss_columns(x, r, pk)
+            J = np.column_stack([prof, h * dc, h * dw] + bg)
+            mu = h * prof + sum(b / k * c for b, c in zip(r.background, bg))
+            grad = J.T @ (1 - np.maximum(n, 0) / mu)
+            grad[1] += (pk.centre - c0) / pull ** 2
+            grad[2] += (pk.fwhm - w0) / pull ** 2
+            info = J.T @ (J / mu[:, None])
+            info[1, 1] += 1 / pull ** 2
+            info[2, 2] += 1 / pull ** 2
+            cov = np.linalg.inv(info)
+            err = np.sqrt(np.diag(cov))
+            worst = max(worst, np.max(np.abs(cov @ grad) / err))
+            g = np.zeros(len(err))
+            g[0], g[2] = unit * pk.fwhm, unit * h
+            assert pk.area == pytest.approx(k * h * pk.fwhm * unit, rel=1e-12)
+            assert pk.area_err == pytest.approx(k * np.sqrt(g @ cov @ g), rel=1e-10)
+            areas.append(pk.area)
+            errs.append(pk.area_err)
+        assert fit.combined[p]['bg_err'] == 0
+        assert row[3] * step == pytest.approx(sum(areas), rel=1e-12)
+        assert row[4] * step == pytest.approx(np.sqrt(np.sum(np.square(errs))), rel=1e-12)
+    assert worst < 1e-3
+    ladder = exp.fluorescence([1], window=es.WINDOW, elements=True)
+    full = ladder.fit_elements()
+    for p, row in enumerate(ladder.rows):
+        areas = [full.each[e][p].peaks[0].area for e in range(7)]
+        errs = [full.each[e][p].peaks[0].area_err for e in range(7)]
+        assert row[3] * step == pytest.approx(sum(areas), rel=1e-12)
+        assert row[4] * step == pytest.approx(np.sqrt(np.sum(np.square(errs))), rel=1e-12)
+
+
+def test_repeats_merged_are_their_weighted_means_with_the_qz_jitter(seven):
+    """Repeats merged (FluorescenceResult.merge, merge_rows) on Fit lines' rows of the 7-element scan, pairs of points
+    0.002 Å⁻¹ apart merged by a window of 0.0025: each pair alone (the reader's fit and XeRay's), I = Σ w I / Σ w with
+    w = I/σ², the counting part σ² = Σ w I / (Σ w)², plus the Qz jitter (I |d ln I/dQz| 3e-5 √Σw² / Σw)², the slope
+    by numpy's central differences on the merged curve; the merged row keeps its group's first frame, Qz and energy.
+    To 1e-12 (measured: to rounding)."""
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    from synthetic import elements_scan as es
+    flu = Experiment(seven).fluorescence([1], window=es.WINDOW)
+    flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=es.WINDOW, centres=[es.LINE_KEV]))
+    rows = np.array(flu.rows, float)
+    merged = np.array(flu.merge(window=0.0025), float)
+    q = rows[:, 1]
+    assert np.allclose(np.diff(q), 0.002) and len(merged) == 6
+    groups = [[2 * g, 2 * g + 1] for g in range(6)]
+    assert np.array_equal(merged[:, :3], rows[[g[0] for g in groups], :3])
+    for v, s in ((3, 4), (5, 6)):
+        w = [rows[g, v] / rows[g, s] ** 2 for g in groups]
+        val = np.array([np.sum(wi * rows[g, v]) / np.sum(wi) for wi, g in zip(w, groups)])
+        count = np.array([np.sum(wi * rows[g, v]) / np.sum(wi) ** 2 for wi, g in zip(w, groups)])
+        slope = np.gradient(np.log(val), merged[:, 1])
+        frac = np.array([np.sqrt(np.sum(wi ** 2)) / np.sum(wi) for wi in w])
+        assert np.allclose(merged[:, v], val, rtol=1e-12, atol=0)
+        assert np.allclose(merged[:, s], np.sqrt(count + (val * np.abs(slope) * 3e-5 * frac) ** 2), rtol=1e-12,
+                           atol=0)
+        assert np.all(np.abs(slope) > 0)

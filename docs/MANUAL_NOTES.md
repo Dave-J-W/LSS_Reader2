@@ -4106,3 +4106,29 @@ moves: these are records.
   frames' and the background's chains (before, they were written twice).
 - **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is
   version 2.
+
+## The derivation writes Fluorescence's and EXAFS's formulas (2027-01-01, #960)
+
+A result's derivation (`result.provenance.derivation()`, and the `derivation` in a `.provenance.json` sidecar) now
+gives the mathematics of EXAFS's and Fluorescence's own steps, after the Vortex spectra's. As for the first four
+experiments, the
+formulas follow the settings the recipe and the monitor rule's record kept; without them they stay general and say
+so. No number in any data file moves.
+
+- **EXAFS.** The points left out before anything is summed (a monitor at 0, or below 2000 counts per second of real
+  time); the absorber factor at each point's own energy (or the scan's, or a factor given); μ = IF / I0 with IF the
+  window's raw counts times real/live and the absorber factor, I0 the monitor over its gain (or per photon, Monp, the
+  real time, nothing), and its counting error from at least one count with the monitor's term; each point's line
+  fitted instead where the result was made so (its record now has EXAFS's steps); the monitor rule's tests at the
+  level it was cut at, with their thresholds (the Theil-Sen lines through each point's neighbours, the witness's
+  scatter, the detector's verdict on Monc/Monp); the scans merged as Σ IF / Σ I0; and the Athena/Larch file's
+  printed digits. Checked on synthetic energy scans: μ and its error exactly, the rule's deviations and the points it
+  leaves out, the merge, the file.
+- **Fluorescence (XFNTR).** The monitor rule where it was given (the same tests, Fluorescence's witness: the elastic
+  in the normalised spectra; the points whose Monc counted below 2000/s left out by it); Fit lines: the Si escape
+  stripped (Reed and Ware's fraction), the line's centre and width from the series' sum by weighted least squares,
+  each point's height and background by the Poisson likelihood at that shape, the row the line's area over the
+  channel width and its error from the fit's covariance (the fallback, the error scale and the pile-up factor in
+  words); the per-element fits: each element's line by the Poisson likelihood with the 15 eV pull on its centre and
+  width, the row the elements' areas added; the repeats merged as weighted means with the Qz jitter added. Checked on
+  synthetic scans: each fit is at its optimum, its errors are the formulas', the rows and the merge are exact.
