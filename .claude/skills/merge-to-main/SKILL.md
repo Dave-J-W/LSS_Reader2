@@ -70,6 +70,28 @@ commit").
 6. **Tell the others on issue #55** when the change matters to them: an API, a changed default, a new time
    for a suite.
 
+## When the push is refused, or CI fails where the local run passed (2027-01-01)
+
+- **The push guard** (`.githooks/push_guard.py`) refuses names, local paths and network shares.
+  - LaTeX written with doubled backslashes in an ordinary string (two macros in a row) reads as a network share.
+    Write LaTeX as raw strings with single backslashes.
+  - It checks every file version in the unpushed commits, so a fix in a later commit is not enough: amend, or
+    `git reset --soft <the pushed base>` and commit again (unpushed history is yours to rewrite).
+  - Try files first with `python3 .githooks/push_guard.py --check <files>`. Never quote a finding in public, and
+    never use `--no-verify` without the owner's say-so.
+- **Tests that scan the sources for rules** fail on CI when the local run left them out. Run them with any code
+  change: `tests/test_detector_sizes.py` (0.172 only in `lss_core/images.py`), `tests/test_expgui_short_titles.py`,
+  `tests/test_fluorescence_recommended.py`, `tests/test_packaging.py`, `tests/test_reader_package.py`.
+- **Tolerances that held here and not on CI:** CI's BLAS rounds differently (5e-13 here, 5e-11 on CI through a
+  cancelling least-squares expression). See the `fit-statistics-pitfalls` skill, item 14.
+- **Timing tests:** a test that waits for a background result should use the window's own wait
+  (`refRunResWait` for the run's Qz resolution), not a few `processEvents()` calls. A poll timer lands the result
+  up to 200 ms after the thread ends.
+- **Main red on an unrelated flake:** rerun the failed jobs,
+  `gh api -X POST repos/Dave-J-W/LSS_Reader2/actions/runs/<run id>/rerun-failed-jobs`, then file the flake as a
+  `task` issue. Known flakes: #926 (the Fit setup preview) and #965 (the Fit check's Play), both in the old GUI's
+  MCA window. Revert only if the rerun fails too.
+
 ## Records that go with a change
 
 AGENTS.md rules 5 and 11 list them; in short:
