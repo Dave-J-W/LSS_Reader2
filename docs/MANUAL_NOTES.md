@@ -3883,3 +3883,14 @@ with the setting before until its series changed.
   `--mermaid` or `--dot` writes a flow chart. No window shows it yet: the owner will brainstorm one.
 - The sidecar's version is 2. An experiment's own steps after its data type's chain say "formula to come" for now.
 
+
+## The settings reach what they said they did (2027-01-01, #961 batch B)
+
+The owner, 2027-01-01: "We must make the reduction less black-boxed in all cases". Each item is a place where a number
+did not follow a setting the layout shows; each has its before and after in the ledger (`docs/OUTPUT_DECISIONS.md`).
+
+- **Alignment's curves per photon follow the Monitors tab's "subtract Monc's dark rate".** Unticked, the curves were
+  still divided with the dark rate subtracted, while the norm badge read "no dark rate". Now they are not: the Columns
+  box's Divided by and the line under the result read "Monc per photon, no dark rate", and the recipe names
+  `pre=PreReduction(by='photons', photons_dark=False)`, so a remake divides the same way. On NX the curves move by
+  1.6e-4 to 5.9e-4; with the tick on, the default, nothing changes. Addendum: `exp.align.divided-by`.

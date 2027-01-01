@@ -1162,7 +1162,10 @@ so the monitor's part of the error drops, and `errors='legacy'` refuses them. Th
 monitor rule (Monc against Monp) are as before. `GIDParams.gain=True` multiplies each GID frame by its divisor's gain
 (False by default, as collected). A recipe names `divide_by` only when it is not Monc. The Experiment layout passes the
 Monitors tab of its norm badge's dialog to every experiment (`expgui.divide`); Alignment's `exp.curve` keeps its own
-`monitor=` column, never divides a column by itself, and takes a Seconds column as exact.
+`monitor=` column, never divides a column by itself, and takes a Seconds column as exact. Where the curve keywords
+cannot say the setting (per photon without Monc's dark rate, #961), the layout's Alignment recipe writes them at
+their defaults and names the object: `exp.curve(3, 'L', 'Pilatus', monitor='Monc', monitor_gain=True,
+per_photon=False, fit=True, absorbers_out=False, pre=PreReduction(by='photons', photons_dark=False))`.
 
 Every other path takes it too (#921 round 2; the owner: "No exceptions"): `burn` (with `monitor_gain`, `per_photon`,
 `absfac`, `absorbers_out`), `burn_fluorescence` and `dynamics` (`divide_by`, `absfac`, `monitor_gain`, `per_photon`;

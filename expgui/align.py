@@ -74,16 +74,40 @@ def columns_for(scan, st):
 
 
 def curve_kwargs(st):
+    """``Experiment.curve``'s keywords for the settings ``st``: the old keywords (the monitor column, its gain, per
+    photon, the absorbers: ``PreReduction.curve_kw``, pushed by the window) where they say all of the global
+    normalisation ``st['divide']``; else the object itself, ``pre=``, with the monitor column it divides by (#961: per
+    photon without Monc's dark rate, the Monitors tab's tick, which the keywords cannot say and the curve took as on)."""
+    from . import divide as D
+    p = D.pre(st.get('divide'))
+    if not p.keywords_say_all():
+        return dict(monitor=p.curve_kw()['monitor'], fit=bool(st.get('fit', True)), pre=p)
     return dict(monitor=st.get('monitor') or None, monitor_gain=bool(st.get('monitor_gain')),
                 per_photon=bool(st.get('per_photon')), fit=bool(st.get('fit', True)),
                 absorbers_out=bool(st.get('absorbers_out')))
 
 
 def script_line(scan, x, y, st):
-    """The ``lss_core`` call that remakes one curve (its recipe): ``Experiment.curve`` with every option named."""
+    """The ``lss_core`` call that remakes one curve (its recipe): ``Experiment.curve`` with every option named. Where
+    the curve is made with ``pre=`` (``curve_kwargs``), the old keywords are written at their defaults and the object
+    follows, ``pre=PreReduction(...)`` (``lss_core.prereduce.recipe``, as every other page's recipe names it), so that
+    a remake divides as the curve was divided."""
+    from lss_core import prereduce
     kw = curve_kwargs(st)
-    return ('curve = exp.curve(%d, %r, %r, monitor=%r, monitor_gain=%r, per_photon=%r, fit=%r, absorbers_out=%r)'
-            % (int(scan), x, y, kw['monitor'], kw['monitor_gain'], kw['per_photon'], kw['fit'], kw['absorbers_out']))
+    extra = ''
+    if 'pre' in kw:
+        nkw, extra = prereduce.recipe(kw.pop('pre'), monitor_gain=True, per_photon=False, absorbers_out=False)
+        kw.update(nkw)
+    return ('curve = exp.curve(%d, %r, %r, monitor=%r, monitor_gain=%r, per_photon=%r, fit=%r, absorbers_out=%r%s)'
+            % (int(scan), x, y, kw['monitor'], kw['monitor_gain'], kw['per_photon'], kw['fit'], kw['absorbers_out'],
+               ', ' + extra if extra else ''))
+
+
+def dark_words(st):
+    """', no dark rate' where the curves are per photon without Monc's dark rate subtracted (the Monitors tab's tick,
+    #961), else ''."""
+    from . import divide as D
+    return '' if not st.get('per_photon') or D.pre(st.get('divide')).photons_dark else ', no dark rate'
 
 
 def divide_text(st):
@@ -92,7 +116,7 @@ def divide_text(st):
     if not mon:
         words = 'nothing (counts)'
     elif st.get('per_photon'):
-        words = '%s per photon' % mon
+        words = '%s per photon%s' % (mon, dark_words(st))
     else:
         words = '%s%s' % (mon, ' × gain' if st.get('monitor_gain') and mon in ('Monc', 'Monp') else '')
     return '%s · absorbers %s' % (words, 'out' if st.get('absorbers_out') else 'in')
@@ -407,7 +431,7 @@ def provenance(model):
     bits = [model.label or series_label(model.scans)]
     bits.append('x %s, y %s' % (st.get('x') or 'default', st.get('y') or 'default'))
     if st.get('monitor'):
-        bits.append('/ %s%s' % (st['monitor'], ' per photon' if st.get('per_photon') else
+        bits.append('/ %s%s' % (st['monitor'], ' per photon' + dark_words(st) if st.get('per_photon') else
                                 ' × gain' if st.get('monitor_gain') else ''))
     if st.get('absorbers_out'):
         bits.append('absorbers out')
