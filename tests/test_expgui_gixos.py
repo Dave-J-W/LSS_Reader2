@@ -1034,8 +1034,11 @@ def test_saved_results_keep_the_provenance_the_export_writes_beside_them(qapp, r
     page, dyn = _reduce_page(qapp, m), _dyn_page(qapp, m)
     _run(qapp, dyn)
     shown = {}
-    for name, prov in (('reduce', page.export_provenance()), ('track', dyn.export_provenance())):
+    from expgui import madewith
+    for name, pg in (('reduce', page), ('track', dyn)):
+        prov = pg.export_provenance()
         assert prov is not None
+        prov = madewith.complete(pg, prov, (), spec)    # as File › Export… writes it (#967): how it was made
         with open(prov.save(str(tmp_path / name), files=['x']), encoding='utf-8') as f:
             shown[name] = {k: v for k, v in json.load(f).items() if k != 'files'}
     assert page.export_provenance() is m.result_provenance()

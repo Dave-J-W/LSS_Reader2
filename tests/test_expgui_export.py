@@ -249,6 +249,102 @@ def test_export_run_writes_the_run_a_saved_result_a_figure_and_the_workbook(qapp
     assert recorder.exceptions == []
 
 
+def _pdf_info(path, key):
+    """The text of ``key`` in a PDF's info dictionary as Matplotlib writes it: a literal string (\\, ( and ) escaped),
+    UTF-16 with its byte-order mark where it is not ASCII."""
+    with open(path, 'rb') as f:
+        raw = f.read()
+    i = raw.rindex(b'/%s (' % key.encode()) + len(key) + 3
+    out = bytearray()
+    while raw[i:i + 1] != b')':
+        if raw[i:i + 1] == b'\\':
+            i += 1
+            out += {b'n': b'\n', b'r': b'\r'}.get(raw[i:i + 1], raw[i:i + 1])
+        else:
+            out += raw[i:i + 1]
+        i += 1
+    b = bytes(out)
+    return b[2:].decode('utf-16-be') if b.startswith(b'\xfe\xff') else b.decode('latin-1')
+
+
+@needs_nx
+def test_an_exported_figure_carries_its_title_the_run_s_sentence_and_the_program(qapp, recorder, tmp_path, prefs,
+                                                                                   nx):
+    """#961 row 12: each figure File › Export… writes carries its card's title, the provenance sentence of the run it
+    shows and the reader with its version, under each format's own keys (PNG text chunks, the PDF info dictionary,
+    SVG's Dublin Core), and saves without a warning."""
+    import warnings
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    from expgui import madewith
+    w, m = _reduced(qapp, tmp_path, nx)
+    try:
+        sentence, by = m.result.provenance.describe(), madewith.program()
+        assert sentence.startswith('Experiment.reflectivity: ') and by.startswith('LSS_Reader ')
+        titles = [t for _c, t in w.export_canvases(w.pages[('reflectivity', 'reduce')])]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            paths = w.export_run(dict(figures=('png', 'pdf', 'svg'), folder=str(tmp_path / 'figures')))
+        assert not caught, [str(c.message) for c in caught]
+        assert titles and len(paths) == 3 * len(titles)
+        dc = '{http://purl.org/dc/elements/1.1/}'
+        for n, title in enumerate(titles, 1):
+            png, pdf, svg = [p for p in paths if '_%d_' % n in os.path.basename(p)]
+            with Image.open(png) as im:
+                assert (im.text['Title'], im.text['Description'], im.text['Software']) == (title, sentence, by)
+            assert [_pdf_info(pdf, k) for k in ('Title', 'Subject', 'Creator')] == [title, sentence, by]
+            root = ET.parse(svg).getroot()
+            assert root.find('.//%stitle' % dc).text == title and root.find('.//%sdescription' % dc).text == sentence
+            assert root.find('.//%screator//%stitle' % (dc, dc)).text == by
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_result_the_layout_saved_is_written_as_orso_with_its_corrections(qapp, recorder, tmp_path, prefs, nx):
+    """#961 row 7: the layout's save keeps the .ort's header as the old window's save does (the wavelength, the start,
+    the sample, the corrections in the layout's settings, the edge's Qc and beta), so that a Reflectivity it saved is
+    written as R, ORSO and the covariance; one saved without a header is refused in words that say why and what
+    helps."""
+    import dataclasses
+    from lss_core import export, workbook
+    from expgui import refl
+    w, m = _reduced(qapp, tmp_path, nx)
+    try:
+        rid = m.last_saved
+        wb = workbook.Workbook(m.workbook_path())
+        rec = export.Record.from_workbook(wb, rid)
+        o, made = rec.settings['orso'], m.made_settings
+        assert o['wavelength'] == pytest.approx(1.23984) and o['start'] > 0 and o['beta'] > 0
+        assert o['qc'] == float(made['qc']) and o['corrections'] == refl.corrections(m, made)
+        assert o['corrections'][0] == 'frames normalised: ' + refl.rows_label(m, made)
+        assert any(c.startswith('error model: budget') for c in o['corrections'])
+        _f, _made, (done,) = export.export_all(wb, [rid], ('ref', 'ort', 'cov'), str(tmp_path / 'saved'), nx, {},
+                                               record=False)
+        assert not done.missing, done.missing
+        ends = sorted(p[len(done.base):] for p in done.files)
+        assert ends == ['.ort', '_ref.cov.json', '_ref.txt', '_rrf.cov.json']
+        with open(done.base + '.ort', encoding='utf-8') as f:
+            head = ' '.join(line[1:].strip() for line in f if line.startswith('#'))
+        assert 'frames normalised: ' + refl.rows_label(m, made) in head and 'ROI 21,11 pixels' in head
+        bare = dataclasses.replace(rec, settings={k: v for k, v in rec.settings.items() if k != 'orso'})
+        assert export.export(bare, str(tmp_path / 'bare'), ('ort',)).missing == [(
+            'ort', '%s was saved without the ORSO header (the old window kept none before 2026-12-01, the Experiment '
+                   'layout none before 2027-01-01): reduce it again and Save, in either window' % rid)]
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_figure_metadata_takes_each_format_s_keys():
+    from expgui import madewith
+    assert madewith.figure_metadata('png', 't', 's', 'p') == {'Title': 't', 'Description': 's', 'Software': 'p'}
+    assert madewith.figure_metadata('pdf', 't', 's', 'p') == {'Title': 't', 'Subject': 's', 'Creator': 'p'}
+    assert madewith.figure_metadata('svg', 't', '', 'p') == {'Title': 't', 'Creator': 'p'}      # no run: no sentence
+    assert madewith.figure_metadata('eps', 't', 's', 'p') is None
+
+
 @needs_nx
 def test_export_run_says_replaced_files_and_failures_but_stops_for_none(qapp, recorder, tmp_path, prefs, nx,
                                                                          monkeypatch):

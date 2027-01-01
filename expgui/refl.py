@@ -426,6 +426,15 @@ class ReflModel(ExperimentModel):
         return script_line(self.scans, self.save_settings())
 
     # ---- saving and exporting
+    def how_made(self):
+        """How the result on show was made (#961 rows 2 and 6): the model's; the legacy patch takes no monitor
+        rule."""
+        from . import madewith
+        made = madewith.of_model(self)
+        if made and made['settings'].get('method') == 'legacy':
+            made.update(takes_rule=False, rule_why='the legacy patch does not take the monitor rule')
+        return made
+
     def save(self, auto=False, note='', settings=None):
         """The result into the workbook in the output folder (R, and R/RF when made), with its recipe; a result
         already saved with the same settings is not saved again when ``auto``. Returns the id, or None."""
@@ -444,11 +453,16 @@ class ReflModel(ExperimentModel):
                     qoff=float(st['qoff']), method=r.method,
                     joins=[dict(join=c.join, scans='%s→%s' % (c.scan_a, c.scan_b), factor=math.exp(c.delta),
                                 error=c.err, flags='; '.join(c.flags)) for c in self.checks])
+        try:                                       # #961 row 7: the .ort's header, as the old window's save keeps it
+            sett['orso'] = orso_header(self, st)
+        except Exception:                          # noqa: BLE001 (a save must not fail on a header; its .ort says so)
+            logging.getLogger(__name__).info('Reflectivity: the ORSO header was not made for the save', exc_info=True)
         recipe = script_line(self.scans, st)
         ref = np.asarray(r.ref, float)
         rid = wb.add_result('reflectivity', self.scans, data=ref, columns=['Qz', 'R', 'dR', 'dQz'][:ref.shape[1]],
                             label='R', note=note, settings=sett, recipe=recipe, origin='auto' if auto else 'user')
-        kept = base.provenance_dict(getattr(r, 'provenance', None))   # #961 row 6: what R was made with, for its
+        from . import madewith                                        # #961 rows 2 and 6: what R was made with,
+        kept = base.provenance_dict(madewith.complete_saved(self, getattr(r, 'provenance', None)))   # for its
         if kept is not None:                                          # export (the R/RF beside it is written with R)
             wb.add_provenance(rid, kept)
         if r.rrf is not None and len(r.rrf):
@@ -497,6 +511,74 @@ class ReflModel(ExperimentModel):
         else:
             self.burn, self.burn_error = out, None
         self.burnDone.emit()
+
+
+def edge_subphase(qc, wavelength):
+    """(Qc, beta) for the .ort's edge fit (its sQz, #168), as the old window's ``refEdgeSubphase``: beta of the
+    subphase whose Qc is ``qc`` (``fresnel.SUBPHASES``), else water's, at the energy of ``wavelength`` (Å); None
+    outside the absorption table."""
+    from lss_core import absorbers, fresnel
+    sub = next((s for s in fresnel.SUBPHASES if abs(s.qc - qc) < 5e-6), fresnel.subphase('water'))
+    try:
+        return qc, fresnel.subphase_beta(sub, absorbers.energy_kev(wavelength))
+    except ValueError:                             # an energy outside the absorption table: water's inside the fit
+        return qc, None
+
+
+OUTPUT_WORDS = {'stitched': 'stitched: factors fitted, then points merged', 'points': 'every point as measured',
+                'averaged': 'the averaged chain'}
+
+
+def corrections(model, st):
+    """The reduction of the result on show in words, for the .ort's header (#961 row 7), as the old window's
+    ``refCorrections`` says them, from the settings ``st`` it was made with: the frames' normalisation and absorbers,
+    the ROI and background, the error model, the patch, the normalisation of R, and the frames left out (its
+    provenance's, with why)."""
+    from .errors import describe as errors_describe
+    r = model.result
+    out = ['frames normalised: %s' % rows_label(model, st),
+           'ROI %s pixels, background from the side boxes at offset %g (%s)' % (st['slit'], float(st['bg_offset']),
+                                                                              st['direction'])]
+    if st.get('roi_bad_pixel'):
+        out.append('ROI bad-pixel pass, factor %d' % ROI_BAD_PIXEL_FACTOR)
+    out.append('error model: %s' % errors_describe(st))
+    how = 'joint fit' if r.method == 'joint' else 'legacy patch'
+    output = OUTPUT_WORDS.get((r.settings or {}).get('output'))
+    out.append('scans joined by the %s%s%s' % (how, '; %s' % output if output else '',
+                                               '; between-scan step error' if (r.settings or {}).get('between_scans')
+                                               else ''))
+    if st.get('factors'):                          # a join's factor chosen on Patching: (factor, error) or a factor
+        typed = {int(j) + 1: f[0] if isinstance(f, (list, tuple)) else f for j, f in st['factors'].items()}
+        out.append('join factors typed: %s' % ', '.join('join %d × %g' % (j, float(f))
+                                                        for j, f in sorted(typed.items())))
+    if st.get('norm'):
+        out.append('divided by the normalisation factor %g' % float(st['norm']))
+    else:
+        out.append('normalised to the plateau below Qc %g' % float(st['qc']))
+    gone = getattr(getattr(r, 'provenance', None), 'left_out', ())
+    if gone:
+        out.append('frames left out: %s' % '; '.join('S# %d point %d (%s)' % x for x in gone))
+    return out
+
+
+def orso_header(model, st):
+    """The .ort's header a save keeps with the result on show (``settings['orso']``, which ``lss_core.export``
+    writes from; #961 row 7: the layout kept none, so its saved results could not be written as ORSO), as the old
+    window's ``refExportSettings`` builds it: the wavelength and the start of the first scan, the sample its series
+    macro names, the corrections (``corrections``, from the settings ``st`` it was made with), and the Qc and beta
+    of the edge fit."""
+    from lss_core import naming, timing
+    par = model.exp.scans[min(int(n) for n in model.scans)].parameters
+    wl = par.get('Wavelength')
+    o = dict(wavelength=float(wl) if isinstance(wl, (int, float)) and wl > 0 else None, start=None,
+             sample=naming.sample_from_macro(par.get('SeriesMacro', '')), corrections=corrections(model, st))
+    try:
+        o['start'] = float(timing.parse_date(par['Date']))
+    except (KeyError, TypeError, ValueError):
+        pass
+    if o['wavelength']:
+        o['qc'], o['beta'] = edge_subphase(float(st['qc']), o['wavelength'])
+    return o
 
 
 def provenance(model, st=None):
@@ -2007,6 +2089,12 @@ class DynamicsPage(base.ExportsOnShow, QWidget):
         """'reducing' while a burn test runs; the burn test on show is the one drawn."""
         w = getattr(self.model, '_burn_worker', None)
         return 'reducing' if w is not None and w.isRunning() else ''
+
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('Reflectivity Dynamics', self.model.burn)
 
     def export_provenance(self):
         """The burn test's provenance: its frames' (Experiment.burn's reflectivity)."""

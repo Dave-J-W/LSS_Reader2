@@ -194,6 +194,17 @@ class ExportsOnShow:
         spectrum or point it was made with; None where it has none (by default its result's ``provenance``)."""
         return getattr(self.model.result, 'provenance', None)
 
+    def export_made(self):
+        """How the run on show was made, which File › Export… records in its provenance (#961 row 2,
+        ``expgui.madewith``): by default the model's (``madewith.of_model``: the recipes of the result as made, the
+        settings it was made with, its error model, whether its reductions take the monitor rule, the result); a page
+        whose written result is held inside the model's names that one as ``core``."""
+        how = getattr(self.model, 'how_made', None)   # not ``made_with``: the model's (scans, settings key)
+        if callable(how):
+            return how()
+        from . import madewith
+        return madewith.of_model(self.model)
+
     def export_to(self, stem):
         try:
             if self.has_export():
@@ -623,7 +634,8 @@ class ExperimentModel(QObject):
             it = dict(it)
             recipe = it.pop('recipe')
             todo.append((kind, it, recipe))
-        todo = with_provenance(todo, self.result_provenance())      # #961 row 6: kept with each item
+        from . import madewith                     # #961 rows 2 and 6: kept with each item, as File › Export…
+        todo = with_provenance(todo, madewith.complete_saved(self, self.result_provenance()))   # writes it on show
         first = write_items(self.workbook_path(), todo, auto=auto, note=note)
         if self.records_key():
             self.saved_keys[key] = first
@@ -635,6 +647,14 @@ class ExperimentModel(QObject):
         """[(workbook kind, item with its 'recipe')] of the result on show, made with the settings ``st``
         (``save_settings``); none by default."""
         return []
+
+    def how_made(self):
+        """How the result on show was made (#961 rows 2 and 6, ``expgui.madewith.of_model``): what File › Export…
+        records for the run on show (``ExportsOnShow.export_made``) and a save for the result it keeps (not
+        ``made_with``, the (scans, settings key) of the result on show). A model whose
+        monitor rule's report lives inside its result (``core``), or whose method takes no rule, says so here."""
+        from . import madewith
+        return madewith.of_model(self)
 
     def result_provenance(self):
         """The lss_core.prereduce.Provenance of the result on show, which ``save`` keeps with each item it stores

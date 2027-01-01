@@ -418,6 +418,22 @@ REF_OUTPUTS = ('stitched', 'points', 'averaged')
 DEFAULT_REF_OUTPUT = 'stitched'      # owner, 2026-12-02 (#379): fit every factor, then merge the measured points
 # #938: what a Reflectivity's provenance says of the gain (its rows' gain is 1 whatever the settings say)
 REFL_NO_GAIN = "no gain or per-photon factor: Reflectivity's patch takes each scan's level out"
+# #961 row 9: where the rest of what made R is, which the provenance's rows (the frames' own factors) do not hold
+REFL_STITCH_NOTE = ("each scan's join factor and R's normalisation to 1 below Qc are in the exported _ref.cov.json: "
+                    'terms[stitch].provenance.fac (one per scan of its scans) and normalisation.norm')
+
+
+def refl_notes(notes, order):
+    """Reflectivity's notes (``ReflectivityResult.notes``, (join or None, text)) as sentences for its provenance
+    (#961 row 9): a join's numbered from 1 with its scans, as the atlas numbers them."""
+    out = []
+    for j, text in notes:
+        if isinstance(j, (int, np.integer)) and 0 <= j < len(order) - 1:
+            text = 'join %d (S# %s → S# %s): %s' % (j + 1, order[j], order[j + 1], text)
+        elif j is not None:
+            text = 'join %s: %s' % (j, text)
+        out.append(str(text))
+    return tuple(out)
 
 
 def output_used(output, method, factors=None):
@@ -1471,10 +1487,14 @@ class Experiment:
                 alias[m] = group[0]
         pts0 = {k: list(v) for k, v in pts.items()}  # #669: every pass maps repeats through the lists as merged
         masked = self._apply_mask(per_scan, pts, alias, mask, pts0) if mask else []
+        gone = [(s_, p_, 'masked') for s_, p_ in masked]      # #961 row 9: each frame read and left out, and why
         if full and saturated == 'exclude':          # lower bounds: out of the patch and the fits (#388)
-            self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full], pts0)
+            gone += [(s_, p_, 'saturated') for s_, p_ in
+                     self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full], pts0)]
         if doubt is not None and doubt.left_out():    # #601: the monitor rule's points, as masked ones
-            self._apply_mask(per_scan, pts, alias, doubt.left_out(), pts0)
+            why = doubt.reasons() if callable(getattr(doubt, 'reasons', None)) else {}    # each one's test
+            gone += [(s_, p_, 'monitor rule (%s)' % why[(s_, p_)] if (s_, p_) in why else 'monitor rule')
+                     for s_, p_ in self._apply_mask(per_scan, pts, alias, doubt.left_out(), pts0)]
         if not per_scan:
             raise ValueError('points= leaves no frame of scans %s' % ', '.join(str(n) for n in sorted(scans)))
         order = refl.order_scans(per_scan)
@@ -1553,10 +1573,40 @@ class Experiment:
         res.masked_boxes = lost
         res.row_band = band
         res.doubt = doubt
-        res.provenance = prereduce.frame_provenance(        # #938: each frame read, its divisor and absorbers as applied
-            self, frames, pre, 'Experiment.reflectivity', absorber_factors=afac if absorbers_out else {},
-            notes=(REFL_NO_GAIN,))
+        import dataclasses
+        res.provenance = dataclasses.replace(prereduce.frame_provenance(   # #938: each frame read, its divisor and
+            self, frames, pre, 'Experiment.reflectivity', absorber_factors=afac if absorbers_out else {},  # absorbers
+            notes=(REFL_NO_GAIN,) + refl_notes(notes, order) + (REFL_STITCH_NOTE,), errors=as_model(errors)),
+            left_out=self._refl_left_out(gone, per_scan, order, pts, drops, alias, pts0))    # #961 rows 2 and 9
         return res
+
+    @staticmethod
+    def _refl_left_out(gone, per_scan, order, pts, drops, alias, pts0):
+        """#961 row 9: ((scan, point, why), ...) of the frames ``reflectivity`` read and its curve does not use:
+        ``gone``, those the mask, the saturated exclusion and the monitor rule took out (in that order: the first to
+        take a frame out is its reason), then those dropped at a join ('dropped at join j', numbered from 1); a
+        frame of a repeat merged into another scan follows the point it went into. Drops that cannot be placed point
+        by point (``reflectivity.drop_points``) are left unnamed."""
+        out = list(gone)
+        if drops:
+            try:
+                removed, _ = refl.drop_points(per_scan, order, pts, drops)
+            except ValueError:
+                removed = []
+            k = 0
+            for j in range(len(order) - 1):
+                n = sum(len(a) for a in refl._drop_actions(drops, j))
+                out += [(s_, p_, 'dropped at join %d' % (j + 1)) for s_, p_ in removed[k:k + n]]
+                k += n
+        why = {(s_, p_): w for s_, p_, w in out}
+        for m in sorted(alias):                  # a repeat merged away: its point at the same place as the one it
+            tgt = alias[m]                       # went into (Experiment._apply_mask)
+            while tgt in alias:
+                tgt = alias[tgt]
+            for i, p_ in enumerate(pts0.get(m, ())):
+                if i < len(pts0.get(tgt, ())) and (tgt, pts0[tgt][i]) in why:
+                    out.append((m, p_, '%s (merged into scan %s)' % (why[(tgt, pts0[tgt][i])], tgt)))
+        return tuple((int(s_), int(p_), str(w)) for s_, p_, w in out)
 
     def _reflectivity_doubt(self, per_scan, pts, settings, qc, divide_by=None):
         """``reflectivity(monitor_doubt=)``: the rule's Report on the frames read, each scan's background boxes over

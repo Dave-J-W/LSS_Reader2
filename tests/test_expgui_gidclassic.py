@@ -514,6 +514,11 @@ def test_file_export_offers_the_classic_map_and_cuts_once_made_and_writes_them(o
     assert cut.shape[1] == 3 and np.allclose(cut[:, 0], np.round(old.cutData[:, 0], 4))
     said = lay.panes.views['messages'].toPlainText()
     assert 'GID › Map & cuts (classic), the run on show' in said
+    # #961 row 13: no provenance beside these files, and Messages says why, once for the three write-outs
+    from expgui.gidclassic import ClassicPage
+    assert not any(n.endswith('.provenance.json') for n in names)
+    told = [(x, warn) for _t, x, warn in lay.panes.messages if 'provenance' in x]
+    assert told == [('Export: GID › Map & cuts (classic): ' + ClassicPage.NO_PROVENANCE, False)]
     assert recorder.exceptions == []
     lay.close()
 

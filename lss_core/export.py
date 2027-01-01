@@ -32,7 +32,9 @@ from the reduction's numbers by one unit in the last place. Its %.4e text files 
 lies within that of a rounding tie of its fifth digit.
 
 A result saved before 2026-12-01 holds no Qc, Qoff or ORSO header: its R/R_F comes from its recipe's qc= and
-qoff=, else from an R/R_F saved beside it, else it is said to be missing; its .ort is missing.
+qoff=, else from an R/R_F saved beside it, else it is said to be missing; its .ort is missing. One the Experiment
+layout saved before 2027-01-01 holds its Qc and Qoff but no ORSO header either (#961 row 7): its .ort is missing
+until it is reduced again and saved.
 """
 import datetime
 import json
@@ -286,9 +288,10 @@ def _write_ort(rec, path, spec_file, options):
         raise RuntimeError('orsopy is not installed')
     st = rec.settings or {}
     o = st.get('orso')
-    if not o:
-        raise ValueError('the ORSO header was not saved with %s (saved before 2026-12-01): reduce it again and '
-                         'Save' % (rec.rid or 'this result'))
+    if not o:                                      # #961 row 7: the layout's saves kept none before 2027-01-01
+        raise ValueError('%s was saved without the ORSO header (the old window kept none before 2026-12-01, the '
+                         'Experiment layout none before 2027-01-01): reduce it again and Save, in either window'
+                         % (rec.rid or 'this result'))
     wl = o.get('wavelength')
     if not isinstance(wl, (int, float)) or wl <= 0:
         raise ValueError('the wavelength of scan %s is not known (no #W line)' % (min(rec.scans) if rec.scans else '?'))

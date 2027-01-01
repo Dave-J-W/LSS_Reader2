@@ -407,6 +407,29 @@ settings, every row, the reader's version and the files it goes with); a result'
 such file, so no file format changes. A recipe carries the settings (`pre=PreReduction(...)` where its
 keywords cannot say them); its remake works the factors out again.
 
+Since version 3 (2027-01-01, #961 row 2) the sidecar also says how the run was made, each a dict (null where not
+recorded; a script's own `Provenance` has none of them):
+
+- `recipe`: `text`, the recipe of the run as made, as the Script pane shows it (runnable in the SPEC file's folder),
+  and `calls`, each reduction's call as `lss_core.live.parse` reads it (`method`, `args`, `kwargs`; null for one it
+  cannot read);
+- `error_model`: `name` ('budget' or 'legacy'), `terms` (every term, as `lss_core.errors.as_model` reads back:
+  `ErrorModel.terms()`) and `describe`; `{'name': 'none', 'why': ...}` where the reductions take none;
+- `monitor_rule`: `taken` (False with `why` where the reduction does not take the rule); `applied`, `settings` (the
+  whole rule as the reduction took it), `left_out` (each point's `scan`, `point` and the test, `why`; null where the
+  result does not say point by point, as EXAFS) and `notes`.
+
+`prereduce.error_record(errors)` gives the error model's record. `Provenance.from_dict(d)` reads back what
+`to_dict()` gives or `save` wrote (the settings from their script, read as a recipe's, never executed).
+
+`p.left_out` (#961 row 9; the sidecar's `left_out`, each `scan`, `point`, `why`) names the rows read that the result
+does not use, with why. Reflectivity's rows are every frame read; its `left_out` holds those masked (`'masked'`),
+excluded for full counters (`'saturated'`), left out by the monitor rule (`'monitor rule (spike)'`, the test) or
+dropped at a join (`'dropped at join 2'`, numbered from 1), so `len(p.rows) - len(p.left_out)` frames make the curve;
+`describe()` says "96 Pilatus frames of scans 6–9 (94 used; 2 masked)". Its `errors` names its model, and its notes
+are the result's (`'join 1 (S# 6 → S# 7): ...'`) and where each scan's join factor and the normalisation are: the
+`_ref.cov.json`'s `terms[stitch].provenance.fac` and `normalisation.norm`.
+
 ## How a result was made: `result.provenance.derivation()` (2027-01-01, #960)
 
 A result's derivation is the mathematical operations performed on its data, in order, built from its provenance (the
@@ -426,7 +449,7 @@ settings as resolved, a `Factors` row per frame, spectrum or point) and the chai
 - An experiment's own steps after its chain say "formula to come" for now. They get theirs one experiment at a time.
 - The provenance records what the derivation needs: `flat_field_reading` ('exact' or 'stored', as a flat field of
   None resolved when the result was made) and `errors` ('budget' or 'legacy'). `Provenance.save` writes the
-  derivation into the `.provenance.json` sidecar (version 2).
+  derivation into the `.provenance.json` sidecar (version 2; 3 since #961 row 2, above).
 - `python -m lss_core.derivation NAME.provenance.json --latex OUT.tex --mermaid OUT.mmd --dot OUT.dot` renders a
   sidecar's derivation; with no option it prints the text.
 
@@ -544,7 +567,11 @@ files from the same workbook row (`lss_core.export`):
 - **Formats:**
   - a reflectivity has `ref` (`_ref.txt`), `rrf` (`_rrf.txt`, made from R with the Qc and Qoff it was saved
     with), `ort` and `cov`. The `cov` sidecars are made again from the recipe, so they need `spec_file`; they
-    are written only when the patch made again is the saved one.
+    are written only when the patch made again is the saved one. The `.ort` needs the header saved with the
+    result (`settings['orso']`): the old window's saves keep it since 2026-12-01, the Experiment layout's since
+    2027-01-01 (#961 row 7, the corrections in the layout's words, `expgui.refl.corrections`); a result saved
+    without one has `('ort', '<id> was saved without the ORSO header (...): reduce it again and Save, in either
+    window')` in `done.missing`.
   - Every other kind has `txt`: the saved columns, under a line of their names.
 - **The record:** `export_result` records the export in the workbook and saves it. Pass `record=False` to
   leave the workbook alone, or use `export.export(export.Record.from_workbook(wb, rid), base, formats)`.

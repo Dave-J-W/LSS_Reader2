@@ -1317,11 +1317,19 @@ class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
         trend: lss_core.gisaxs.track_items); the window marks the Data dock's rows of the scans (``savedOf``).
         Returns its id."""
         from lss_core import gisaxs as gisaxsmod
+        from . import madewith
         tr = out.track
         return self.save_once((tuple(scans), tr.recipe), scans,      # #961 row 6: its provenance kept with it
-                              lambda: base.with_provenance(gisaxsmod.track_items(tr), tr.provenance))
+                              lambda: base.with_provenance(gisaxsmod.track_items(tr), madewith.completed_run(
+                                  'GISAXS Dynamics', tr, tr.provenance, madewith.spec_of(self.model))))
 
     # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('GISAXS Dynamics', getattr(self.result, 'track', None))
+
     def export_provenance(self):
         """The track's provenance: the frames it read, each as its map took it, and the background taken off them."""
         return getattr(getattr(self.result, 'track', None), 'provenance', None)

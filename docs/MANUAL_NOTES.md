@@ -4028,3 +4028,50 @@ whose `.provenance.json` left out part of how they were made. No number in any d
   saved before 2027-01-01 has none: nothing is written beside it, and its Messages line says "No provenance: saved
   before results kept their provenance …". Pressing Save with it on show keeps one. The old GUI's Export all… writes
   no provenance, as before.
+
+- **Where the two provenance changes meet (2027-01-01, #961 rows 2, 6 and 8).**
+  - A saved result's `.provenance.json` holds the same recipe, error model and monitor rule as the one written
+    on show: the save records them from the model (`ExperimentModel.how_made`, `madewith.complete_saved`).
+  - The four Dynamics pages that export since then (GIXOS, GISAXS, Fluorescence, Reflectivity) record their
+    run's own recipe where it keeps one (the tracks'). They leave the error model and the monitor rule `null`,
+    not recorded, rather than record the Reduce page's. GID › Dynamics records all three, as before.
+
+## The provenance sidecar says how (2027-01-01, #961)
+
+The black-box audit of #961 (the owner: "We must make the reduction less black-boxed in all cases") found what an
+exported run's files could not say about how it was made. No number in any data file moves: these are records.
+
+- **The recipe, the error model and the monitor rule** (row 2). File › Export…'s `<stem>.provenance.json`
+  (version 3) now also holds the recipe of the run as it was made (as the Script pane shows it, with each reduction's
+  call read into its method and keywords), never of settings changed on show since; the error model that made the
+  error column, by name and with every term (the monitor's model, the counting scale, X, Reflectivity's
+  low-background count), or that the reduction takes none (Alignment's curves); and the monitor rule as the
+  reduction took it, with each point it left out and the test that did, or why it took none (GIXOS, GISAXS,
+  Alignment, GID Dynamics and the legacy patch do not take it). An exported run can now be remade from its own files.
+  How: `expgui.madewith`, through each page's `export_made`; `Provenance.from_dict` reads a sidecar back.
+- **Reflectivity's frames left out, and its error model** (rows 2 and 9). A Reflectivity sidecar's rows are every
+  frame read, as before; `left_out` now names each frame the curve does not use, with why: masked, saturated (full
+  counters, excluded), left out by the monitor rule (and by which test) or dropped at a join. The sentence says so:
+  "96 Pilatus frames of scans 6–9 (94 used; 2 masked)". It names its error model, as the cut, GIXOS and GISAXS did,
+  and carries the reduction's notes (each join's fit, numbered from 1 with its scans), with where the rest of R is:
+  each scan's join factor and the normalisation to 1 below Qc are in the exported `_ref.cov.json`
+  (`terms[stitch].provenance.fac`, `normalisation.norm`). Why a list and not a flag on every row: the rows stay what
+  they were (each frame's own factors), and the list is short where little is left out.
+- **Exported figures say what they show** (row 12). Each figure File › Export… writes now carries, in the file
+  itself, the figure's title, the provenance sentence of the run on show (on a page that writes a run: Reduce & fit,
+  GID Dynamics) and the reader with its version: a PNG's Title, Description and Software text, a PDF's Title,
+  Subject and Creator, an SVG's Dublin Core title, description and creator. Any viewer's file properties show them.
+  How: `madewith.figure_metadata`, passed to Matplotlib's `savefig(metadata=)`.
+- **The classic GID page says it writes no provenance** (row 13). An export of GID › Map & cuts (classic) writes its
+  files as before and no `.provenance.json`; Messages now says so once, in one sentence: "no provenance is written
+  beside its files, because this page's map is the old window's". How: the page's `NO_PROVENANCE`, said by
+  `ExperimentWindow.export_run`.
+- **ORSO from a Reflectivity the layout saved** (row 7). File › Export… (and Export all) refused the `.ort` of a
+  Reflectivity saved by the Experiment layout, saying it was "saved before 2026-12-01", which was untrue, and
+  reducing again and saving did not help: the layout's save kept no ORSO header. It now keeps the header the old
+  window's save keeps (the first scan's wavelength and start, the sample its series macro names, the Qc and beta of
+  the edge fit) with the corrections in the layout's settings: the frames' normalisation and absorbers, the ROI and
+  background, the error model, the patch, the normalisation of R, and the frames left out with why. A result saved
+  without a header (by the old window before 2026-12-01, by the layout before today) is refused in words that say
+  so and that reducing it again and saving, in either window, gives it one. How: `expgui.refl.orso_header` in
+  `ReflModel.save`; `lss_core.export` unchanged but for its message.

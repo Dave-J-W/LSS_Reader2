@@ -483,6 +483,16 @@ class FluoModel(ExperimentModel):
         return True
 
     # ---- saving
+    def how_made(self):
+        """How the result on show was made (#961 rows 2 and 6): the model's, its monitor rule's report being the
+        fluorescence's or the EXAFS's inside the result (``core``)."""
+        from . import madewith
+        made = madewith.of_model(self)
+        r = self.result
+        if made and r is not None:
+            made['core'] = r.exafs if r.mode == 'exafs' else r.flu
+        return made
+
     def result_provenance(self):
         """The EXAFS curve's provenance, else XFNTR's (#961 row 6, as ``ReducePage.export_provenance``)."""
         r = self.result
@@ -1852,12 +1862,21 @@ class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
         from lss_core import burn, live
         recipe = burn.fluorescence_script(scans, **kw)
 
+        from . import madewith
+
         def items():
             kind, its = live.item_for(live.parse(recipe), result, scans)
-            return base.with_provenance([(kind, its[0], recipe)], result.provenance)     # #961 row 6
+            return base.with_provenance([(kind, its[0], recipe)], madewith.completed_run(     # #961 rows 6, 8
+                'Fluorescence Dynamics', result, result.provenance, madewith.spec_of(self.model)))
         return self.save_once((tuple(scans), recipe), scans, items)
 
     # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_made(self):
+        """How the run on show was made (#961 rows 2 and 8, ``madewith.of_run``): its own recipe where it keeps one;
+        not the Reduce page's recipe, error model or monitor rule."""
+        from . import madewith
+        return madewith.of_run('Fluorescence Dynamics', self.result)
+
     def export_provenance(self):
         """The burn test's provenance: its spectra's (Experiment.burn_fluorescence's run)."""
         return getattr(self.result, 'provenance', None)
