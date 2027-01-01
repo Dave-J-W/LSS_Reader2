@@ -737,6 +737,15 @@ class ReducePage(base.ExportsOnShow, QWidget):
         """The map's provenance (#938): its cuts and peaks are made from it."""
         return getattr(getattr(self.model.result, 'gid', None), 'provenance', None)
 
+    def export_made(self):
+        """The model's (``base.ExportsOnShow``), with the map as the result written: its report of the monitor rule
+        (#961 row 2)."""
+        from . import madewith
+        made = madewith.of_model(self.model)
+        if made:
+            made['core'] = getattr(self.model.result, 'gid', None)
+        return made
+
     def __init__(self, model):
         super().__init__()
         self.model = model
@@ -1364,6 +1373,18 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
     def export_provenance(self):
         """The run's provenance (#938): its GID frames' and its MCA spectra's."""
         return getattr(getattr(self.result, 'run', None), 'provenance', None)
+
+    def export_made(self):
+        """How the run on show was made (#961 row 2, ``expgui.madewith``): its recipe as its save writes it, the
+        error model it ran with, and no monitor rule: GID Dynamics does not take it (``monitorrule.TAKEN_BY``)."""
+        from lss_core import dynamics
+        r = self.result
+        if r is None or r.run is None:
+            return {}
+        kw = r.kw
+        return dict(what='GID Dynamics', settings=dict(kw), errors=kw['errors'], takes_rule=False, core=r.run,
+                    recipes=[dynamics.recipe(r.scans, fit=kw['fit'], dose=kw['dose'], errors=kw['errors'],
+                                             **dict(kw.get('norm') or {}))])
 
     def export_state(self):
         """'reducing' while a run is in flight; 'settings changed since' when the run on show is not of the series and

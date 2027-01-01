@@ -742,29 +742,36 @@ class ExperimentWindow(QMainWindow):
         return []
 
     @staticmethod
-    def provenance_beside(page, stem, paths, part=()):
+    def provenance_beside(page, stem, paths, part=(), spec=''):
         """[``<stem>.provenance.json``] for the run ``page`` just wrote from ``stem`` as ``paths`` (#938; the owner:
         "Exports and recipes carry them, as Mantid's NormaliseToMonitor can return its normalisation factors"): the
         settings and the factors per frame, spectrum or point it was made with (``page.export_provenance``, a
-        lss_core.prereduce.Provenance), naming the files it goes with; [] where the page wrote nothing or its run has
-        none. A sidecar: the files themselves are as the page wrote them."""
+        lss_core.prereduce.Provenance), with its recipe as made, its error model and its monitor rule (#961 row 2,
+        ``madewith.complete``; ``spec`` the SPEC file the recipe opens), naming the files it goes with; [] where the
+        page wrote nothing or its run has none. A sidecar: the files themselves are as the page wrote them."""
+        from . import madewith
         get = getattr(page, 'export_provenance', None)
         prov = get(*part) if paths and callable(get) else None
-        return [prov.save(stem, files=paths)] if prov is not None else []
+        if prov is None:
+            return []
+        return [madewith.complete(page, prov, part, spec).save(stem, files=paths)]
 
     def export_run(self, plan):
         """Write ``plan`` (``ExportDialog.plan()``) into its folder: each ticked run on show by its page (``export_to``,
         the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced data is auto saved"),
-        with its provenance beside its files (``provenance_beside``, #938);
+        with its provenance beside its files (``provenance_beside``, #938; a page that writes none says why once, its
+        ``NO_PROVENANCE``, #961 row 13);
         the ticked saved results in the formats ticked (``lss_core.export.export_all`` with Export all's options, the
         ORSO owner; each export recorded in the workbook, saved once after, as ``MainWindow.exportAllRun`` does); the
-        figures of the page on show; a copy of the workbook. The folder is made just before the first write, and
-        taken away again when nothing went into it. Messages says one line per run, result, the figures and the copy
-        (naming a file of the same name replaced), and one for a folder made; a failure is said as a warning and never
-        raised, and one failure stops nothing else. The formats are kept in the preferences ('export_all_formats',
-        as Export all keeps them) when saved results were ticked. Returns the paths written."""
+        figures of the page on show, each with its title, the run's provenance sentence and the program in the file's
+        metadata (``madewith.figure_metadata``, #961 row 12); a copy of the workbook. The folder is made just before
+        the first write, and taken away again when nothing went into it. Messages says one line per run, result, the
+        figures and the copy (naming a file of the same name replaced), and one for a folder made; a failure is said
+        as a warning and never raised, and one failure stops nothing else. The formats are kept in the preferences
+        ('export_all_formats', as Export all keeps them) when saved results were ticked. Returns the paths written."""
         import shutil
         from lss_core import export, preferences, workbook
+        from . import madewith
         from .base import series_label
         from .exportdialog import workbook_copy_name
         written, lines = [], []                     # lines: (text, warning), said once the folder's fate is known
@@ -799,6 +806,7 @@ class ExperimentWindow(QMainWindow):
             lines.append((text + '.', False))
 
         spec_part = export.slug(os.path.basename(self.spec_path))
+        told = set()                               # #961 row 13: the pages that said why they write no provenance
         for key in plan.get('on_show') or []:
             key = tuple(key)
             what = '%s, the run on show' % self.page_name(key)
@@ -811,12 +819,18 @@ class ExperimentWindow(QMainWindow):
             except Exception as e:                 # noqa: BLE001 (said)
                 lines.append(('Export: %s was not written: %s' % (what, e), True))
                 continue
+            side = None
             try:                                   # #938: what the run was made with, beside its files (never in them)
-                paths += self.provenance_beside(page, stem, paths, key[2:])
+                side = self.provenance_beside(page, stem, paths, key[2:], self.spec_path)
             except Exception as e:                 # noqa: BLE001 (said; its files stand)
                 lines.append(('Export: %s: its provenance was not written: %s' % (what, e), True))
+            paths += side or []
             written += paths
             said(what, paths, [p for p in paths if os.path.basename(p) in before])
+            why = getattr(page, 'NO_PROVENANCE', '')   # #961 row 13: a page that writes none says why, once
+            if paths and side == [] and why and key[:2] not in told:
+                told.add(key[:2])
+                lines.append(('Export: %s: %s' % (self.page_name(key[:2]), why), False))
         if rids:
             try:
                 ensure()
@@ -852,13 +866,20 @@ class ExperimentWindow(QMainWindow):
             stem = os.path.join(folder, '_'.join(p for p in (spec_part, export.slug(series)) if p))
             paths, replaced = [], []
             canvases = self.export_canvases(page) if page is not None else []
+            sentence, by = '', madewith.program() if canvases else ''
+            try:                                   # #961 row 12: the run's provenance sentence in each file
+                prov = page.export_provenance() if callable(getattr(page, 'export_provenance', None)) else None
+                sentence = prov.describe() if prov is not None else ''
+            except Exception:                      # noqa: BLE001 (the figures are written without it)
+                log.exception('Export: the provenance sentence of %s could not be had', what)
             for n, (canvas, title) in enumerate(canvases, 1):
                 for ext in exts:
                     path = '%s_%d_%s.%s' % (stem, n, export.slug(title) or 'figure', ext)
                     try:
                         ensure()
                         existed = os.path.exists(path)
-                        canvas.figure.savefig(path, format=ext)
+                        canvas.figure.savefig(path, format=ext,
+                                              metadata=madewith.figure_metadata(ext, title, sentence, by))
                     except Exception as e:         # noqa: BLE001 (said; the other figures go on)
                         lines.append(('Export: %s: figure %d (%s) was not written: %s' % (what, n, ext.upper(), e),
                                       True))
@@ -1638,8 +1659,8 @@ class ExperimentWindow(QMainWindow):
         except Exception:                          # a recipe that cannot be written is no reason to fail the page
             text = ''
         if text:                                   # runnable as copied, in the SPEC file's folder (SCRIPTING.md)
-            text = ('from lss_core.experiment import Experiment\nexp = Experiment(%r)\n\n'
-                    % os.path.basename(self.spec_path or 'the SPEC file')) + text
+            from .madewith import script_head
+            text = script_head(self.spec_path) + text
         self.panes.set_script(text)
 
     def goto(self, exp, stage):

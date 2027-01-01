@@ -1142,6 +1142,16 @@ class ReducePage(base.ExportsOnShow, QWidget):
             return None
         return getattr(r.exafs if r.mode == 'exafs' else r.flu, 'provenance', None)
 
+    def export_made(self):
+        """The model's (``base.ExportsOnShow``), with the EXAFS curve or XFNTR as the result written: its report of
+        the monitor rule, or its notes (#961 row 2)."""
+        from . import madewith
+        made = madewith.of_model(self.model)
+        r = self.model.result
+        if made and r is not None:
+            made['core'] = r.exafs if r.mode == 'exafs' else r.flu
+        return made
+
     # ---- drawing
     def show_result(self, *_a):
         m = self.model

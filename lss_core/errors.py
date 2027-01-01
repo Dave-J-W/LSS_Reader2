@@ -89,6 +89,9 @@ MODES = ('legacy', 'budget')
 
 KINDS = ('gaussian', 'student_t', 'counting')
 ELECTRONICS = 'SR570 current amplifier + V2F converter'
+# the fields each kind of monitor model uses (``MonitorModel.script``, ``ErrorModel.terms``)
+MONITOR_FIELDS = {'gaussian': ('sigma',), 'student_t': ('sigma_scan', 'width', 'nu'),
+                  'counting': ('f', 'sigma_dark', 'g')}
 
 
 @dataclass
@@ -135,10 +138,8 @@ class MonitorModel:
 
     def script(self):
         """The model as a dict literal for ``errors=``, only the fields its kind uses."""
-        keys = {'gaussian': ('sigma',), 'student_t': ('sigma_scan', 'width', 'nu'),
-                'counting': ('f', 'sigma_dark', 'g')}[self.kind]
         return '{' + ', '.join(["'mode': 'budget'", "'kind': %r" % self.kind]
-                               + ['%r: %r' % (k, getattr(self, k)) for k in keys]) + '}'
+                               + ['%r: %r' % (k, getattr(self, k)) for k in MONITOR_FIELDS[self.kind]]) + '}'
 
 
 # #448 (owner, 2026-12-04: "threshold the background and use the best method for it"): below this many
@@ -196,6 +197,18 @@ class ErrorModel:
             scale += ('; one count per box below %g background counts' % self.low_background
                       if self.low_background > 0 else '; no count added on a dark background')
         return 'budget (monitor on whole sums; %s%s)' % (self.monitor.describe(), scale)
+
+    def terms(self):
+        """The model's terms, every one named, as the dict ``as_model`` reads back (#961: what a provenance sidecar
+        records): {'mode': 'legacy'}, or the budget model's monitor kind and the fields that kind uses, its counting
+        scale, low-background count and X."""
+        if not self.budget:
+            return {'mode': 'legacy'}
+        d = {'mode': 'budget', 'kind': self.monitor.kind}
+        d.update((k, float(getattr(self.monitor, k))) for k in MONITOR_FIELDS[self.monitor.kind])
+        d.update(counting_scale=self.counting_scale, low_background=self.low_background,
+                 excess_fraction=self.excess_fraction)
+        return d
 
 
 LEGACY = ErrorModel('legacy')

@@ -191,6 +191,14 @@ class ExportsOnShow:
         spectrum or point it was made with; None where it has none (by default its result's ``provenance``)."""
         return getattr(self.model.result, 'provenance', None)
 
+    def export_made(self):
+        """How the run on show was made, which File › Export… records in its provenance (#961 row 2,
+        ``expgui.madewith``): by default the model's (``madewith.of_model``: the recipes of the result as made, the
+        settings it was made with, its error model, whether its reductions take the monitor rule, the result); a page
+        whose written result is held inside the model's names that one as ``core``."""
+        from . import madewith
+        return madewith.of_model(self.model)
+
     def export_to(self, stem):
         try:
             if self.has_export():
