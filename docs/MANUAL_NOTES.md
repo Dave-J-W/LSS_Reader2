@@ -3849,4 +3849,23 @@ with the setting before until its series changed.
   values (on NX scan 6, 7 % of the pixels move, by 0.75 % at the median); a bad-pixel pass replaces hot pixels in raw
   counts too.
 - The Addendum's `exp.gisaxs.counts` and `exp.norm.pilatus` say so; the before and after is the ledger row of the same
-  day.
+  day. (The next day the raw-counts mode left the layout: "GISAXS follows both badges", below.)
+
+## GISAXS follows both badges; its raw counts are the badges' counts (2027-01-01)
+
+- **GISAXS** in the Experiment layout has no raw-counts mode of its own any more. It divides its frames as the norm
+  badge and the absorbers badge say, as every page does (the owner, 2027-01-01: "'neither badge affects them' sounds
+  like something that needs to be fixed"; before, the old GUI's preference "GISAXS: raw counts" made it ignore both).
+- **Raw counts** are the norm badge's counts with the absorbers badge off: the same numbers, bit for bit (NX scan 6,
+  the frame, its errors and the map). A background is now subtracted from them too, where the raw-counts mode refused
+  one.
+- **The preference** "GISAXS: raw counts" is the old GUI's alone: greyed in the layout's Preferences, its tooltip
+  says where the layout's choice is.
+- **Labels:** the Raw data page's line under Log scale, the frame's and the map's titles and the page's status say
+  what the frames are in, from both badges ("counts / Monc / gain, absorbers out", "counts, absorbers in"), where they
+  said "per Monc" or "raw counts" whatever the badges said (`expgui/divide.frame_label`). "/ gain" is said of Monp
+  only where the open file records Monp's gain, as on the badge. Frames combined are named "ΣN/Σn of N frames", where
+  the titles said "sum of N frames": their counts summed over their normalisation numbers summed, which is the mean
+  of the counts when nothing is divided by (the labels audit, 2027-01-01).
+- The Addendum's `exp.gisaxs.counts`, `prefs.gisaxs-raw` and `exp.norm.pilatus`; the ledger row of the same day.
+

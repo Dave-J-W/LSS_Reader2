@@ -249,6 +249,19 @@ def badge_text(value, exp=None, gain_known=True):
     return ' · '.join([text] + more)
 
 
+def frame_label(value, exp=None, *, gain_known):
+    """What a page's counts are in, as the norm badge and the absorbers badge say, for a label or a title (the owner,
+    2027-01-01: "We must make the reduction less black-boxed in all cases"): 'counts / Monc / gain, absorbers out',
+    'counts / s, absorbers in', or 'counts, absorbers in', the detector's counts as recorded (once GISAXS's raw
+    counts). On a page of Pilatus frames the Pilatus tab's settings away from their defaults follow, as on the badge
+    ('counts / Monc / gain, absorbers out · flat field as stored'). ``gain_known``: the open file records Monp's gain
+    (``monp_gain_known``), as the badge is told, so that '/ gain' is said of Monp only where one was applied; it must
+    be given."""
+    words = badge_text(value, exp, gain_known).split(' · ')
+    head = 'counts ' + words[0] if words[0].startswith('/') else words[0]
+    return ' · '.join(['%s, %s' % (head, absorbers_text(value))] + words[1:])
+
+
 def divide_default(value):
     """True where what is divided by is the default, Monc with its gain (Monp's gain tick matters only for Monp)."""
     v = value_of(value)

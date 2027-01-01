@@ -113,7 +113,8 @@ def test_the_model_reduces_the_scans_and_equals_the_core(qapp, recorder, tmp_pat
         assert np.array_equal(cut.covariance, ref.covariance)
     assert [k for k, _it in m.items()] == ['gisaxs map', 'gisaxs cut', 'gisaxs cut']
     text = X.provenance(m)
-    assert 'Experiment.gisaxs, per Monc, ΣN/ΣM of %d frames' % POINTS in text and 'background S# 1' in text
+    assert ('Experiment.gisaxs, counts / Monc / gain, absorbers out, ΣN/Σn of %d frames' % POINTS in text
+            and 'background S# 1' in text)                        # 2027-01-01: what the frames are in, from the badges
     assert 'qy cut, Qz' in text and 'qz cut, Qxy' in text and 'SPEC header' in text and 'keV' in text
     assert recorder.exceptions == []
 
@@ -147,29 +148,34 @@ def test_other_settings_reach_the_core_call(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
-def test_raw_counts_follow_the_preference_and_a_background_with_them_is_refused(qapp, recorder, tmp_path):
+def test_raw_counts_are_the_badges_counts_and_the_old_preference_does_not_reach_the_layout(qapp, recorder, tmp_path):
+    """2027-01-01 (the owner: "'neither badge affects them' sounds like something that needs to be fixed"): GISAXS has
+    no raw-counts mode of its own in the layout. The old GUI's preference gisaxs_raw_counts leaves it as the badges
+    say, and the norm badge's counts with the absorbers badge off give the raw counts, bit for bit, with a background
+    subtracted from them when one is set (the raw-counts mode refused one)."""
     spec = _set(tmp_path)
-    m = X.GISAXSModel()
-    assert m.settings['raw_counts'] is False
     prefs = preferences.load()
-    prefs['gisaxs_raw_counts'] = True
+    prefs['gisaxs_raw_counts'] = True                              # the old GUI's alone now
     preferences.save(prefs)
+    m = X.GISAXSModel()
+    assert 'raw_counts' not in m.settings
     m.open(spec, str(tmp_path / 'out'), [])
     m.select(list(SAMPLE))
-    assert m.reduce() and m.settings['raw_counts'] is True        # taken as the reduction starts, in the GUI thread
-    _settle(qapp, m)
-    assert m.error is None
-    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE), raw_counts=True))
-    assert 'raw counts, their mean' in X.provenance(m) and 'raw_counts=True' in m.result.map.recipe
-    m.change(background=tuple(BACKGROUND))                        # refused with a message, not an exception
-    _settle(qapp, m)
-    assert isinstance(m.error, ValueError) and 'raw counts' in X.status_text(m) and 'Background' in X.status_text(m)
-    prefs['gisaxs_raw_counts'] = False                            # the preference unticked: per Monc, the next run
-    preferences.save(prefs)
     assert m.reduce()
     _settle(qapp, m)
-    assert m.error is None and m.settings['raw_counts'] is False
-    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE), background=BG_POINTS))
+    assert m.error is None
+    _same_map(m.result.map, Experiment(spec).gisaxs(list(SAMPLE)))             # per Monc: the badges' defaults
+    assert 'raw_counts=False' in m.result.map.recipe and 'counts / Monc / gain, absorbers out' in X.provenance(m)
+    m.change(divide={'by': 'none', 'absorbers': False})
+    _settle(qapp, m)
+    assert m.error is None
+    raw, got = Experiment(spec).gisaxs(list(SAMPLE), raw_counts=True), m.result.map    # another call: another recipe
+    assert np.array_equal(got.data, raw.data) and np.array_equal(got.error, raw.error)  # the raw counts, bit for bit
+    assert np.array_equal(got.qxy, raw.qxy) and got.geometry == raw.geometry and got.labels == raw.labels
+    assert 'counts, absorbers in' in X.provenance(m)
+    m.change(background=tuple(BACKGROUND))                        # subtracted from the counts
+    _settle(qapp, m)
+    assert m.error is None and m.result.background
     assert recorder.exceptions == []
 
 
@@ -314,7 +320,7 @@ def test_the_raw_page_shows_the_cores_frame_before_regridding(qapp, recorder, tm
     assert type(ax.images[0].norm).__name__ == 'LogNorm'           # log colour by default
     assert any(np.allclose(line.get_xdata(), [g.xcenter] * 2) for line in ax.lines)      # the direct beam
     assert any(np.allclose(line.get_ydata(), [g.ycenter] * 2) for line in ax.lines)
-    assert 'Sum of %d frames' % POINTS in page.geometry.text() and 'SPEC header' in page.geometry.text()
+    assert 'ΣN/Σn of %d frames' % POINTS in page.geometry.text() and 'SPEC header' in page.geometry.text()
     assert page.frameCombo.count() == POINTS + 1 and page.frameCombo.itemText(1) == 'S# 2 · F# 0'
     am = page.figM.axes[0]
     frames = exp.frames(list(SAMPLE))
@@ -332,7 +338,7 @@ def test_the_raw_page_shows_the_cores_frame_before_regridding(qapp, recorder, tm
     assert recorder.exceptions == []
 
 
-def test_the_raw_frame_follows_raw_counts_background_and_geometry(qapp, recorder, tmp_path):
+def test_the_raw_frame_follows_the_badges_background_and_geometry(qapp, recorder, tmp_path):
     spec = _set(tmp_path)
     exp = Experiment(spec)
     m = _model(qapp, spec, str(tmp_path / 'out'))
@@ -362,18 +368,13 @@ def test_the_raw_frame_follows_raw_counts_background_and_geometry(qapp, recorder
     page.dbEdit.setText('97')                                      # unreadable: said, nothing changes
     page.db_typed()
     assert 'column, row' in page.status.text() and m.settings['db_pos'] == (60.0, 90.0)
-    # raw counts (the preference): the raw frame, and a background with it is refused with a message
-    prefs = preferences.load()
-    prefs['gisaxs_raw_counts'] = True
-    preferences.save(prefs)
-    page.series_changed()
-    _settle(qapp, page)
-    raw = Experiment(spec).gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0), pinhole=False, raw_counts=True)
-    assert np.array_equal(page.frame.data.ravel(), raw.pixel_data) and 'raw counts' in page.counts.text()
-    m.change(background=tuple(BACKGROUND))
+    # the badges' counts with the absorbers in: the raw frame, what the old GUI's preference gave (2027-01-01)
+    assert page.counts.text() == 'counts / Monc / gain, absorbers out'
+    m.change(divide={'by': 'none', 'absorbers': False})
     _settle(qapp, m)
     _settle(qapp, page)
-    assert page.frame is None and 'raw_counts=True' in page.status.text()
+    raw = Experiment(spec).gisaxs(list(SAMPLE), distance=600.0, db_pos=(60.0, 90.0), pinhole=False, raw_counts=True)
+    assert np.array_equal(page.frame.data.ravel(), raw.pixel_data) and page.counts.text() == 'counts, absorbers in'
     page.close()
     assert recorder.exceptions == []
 
@@ -548,19 +549,15 @@ def test_a_frame_error_is_read_again_once_the_setting_is_corrected(qapp, recorde
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))
     page = _raw(qapp, m)
-    prefs = preferences.load()
-    prefs['gisaxs_raw_counts'] = True
-    preferences.save(prefs)
-    m.follow_preference()                                          # raw counts, as the window would on its next run
-    m.change(background=tuple(BACKGROUND))                         # refused: the frame cannot be made
+    m.change(background=(999,))                                    # a scan not in the file: the frame cannot be made
     _settle(qapp, m)
     _settle(qapp, page)
-    assert page.frame is None and page.frame_error is not None and 'raw_counts=True' in page.status.text()
+    assert page.frame is None and page.frame_error is not None
     m.change(background=None)                                      # corrected: a frame is shown again
     _settle(qapp, m)
     _settle(qapp, page)
     assert page.frame is not None and page.frame_error is None
-    assert np.array_equal(page.frame.data, Experiment(spec).gisaxs_frame(list(SAMPLE), raw_counts=True).data)
+    assert np.array_equal(page.frame.data, Experiment(spec).gisaxs_frame(list(SAMPLE)).data)
     page.close()
     assert recorder.exceptions == []
 
@@ -583,23 +580,6 @@ def test_the_frame_is_redrawn_only_when_it_depends_on_what_changed(qapp, recorde
     assert recorder.exceptions == []
 
 
-def test_a_preference_change_is_announced_and_starts_no_second_reduction(qapp, recorder, tmp_path):
-    spec = _set(tmp_path)
-    m = X.GISAXSModel()
-    m.open(spec, str(tmp_path / 'out'), [])
-    m.select(list(SAMPLE))
-    heard, runs = [], []
-    m.settingsChanged.connect(lambda: heard.append(m.settings['raw_counts']))
-    m.busy.connect(runs.append)
-    prefs = preferences.load()
-    prefs['gisaxs_raw_counts'] = True
-    preferences.save(prefs)
-    assert m.reduce()
-    _settle(qapp, m)
-    assert heard == [True] and len(runs) == 1 and m.error is None
-    m.follow_preference()                                          # no change: nothing announced
-    assert heard == [True]
-    assert recorder.exceptions == []
 
 
 # ---------------------------------------------------------------- Reduce & fit (Task 4)
@@ -1062,7 +1042,7 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     _run(qapp, page)
     out = page.result
     assert out is not None and page.error is None and out.scans == list(SAMPLE)
-    assert out.kw == dict(direction='H', band=QY_BAND, time='clock', background=tuple(BACKGROUND), raw_counts=False,
+    assert out.kw == dict(direction='H', band=QY_BAND, time='clock', background=tuple(BACKGROUND),
                           distance=None, db_pos=None, pinhole=True, divide=None)   # #921: the global normalisation
     want = Experiment(spec).gisaxs_track(list(SAMPLE), 'H', QY_BAND, background=BG_POINTS)   # the model's: the core's
     _same_track(out.track, want)
@@ -1187,15 +1167,6 @@ def test_dynamics_says_how_to_set_a_band_and_what_cannot_be_run(qapp, recorder, 
     assert recorder.exceptions == []
 
 
-def test_a_background_with_raw_counts_is_refused_on_dynamics_too(qapp, recorder, tmp_path):
-    spec = _set(tmp_path)
-    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND)
-    page = _dyn_page(qapp, m)
-    m.settings.update(raw_counts=True, background=tuple(BACKGROUND))
-    page.run()
-    assert not page.running and page.status.text() == X.RAW_BACKGROUND
-    page.close()
-    assert recorder.exceptions == []
 
 
 def test_dynamics_tooltips_say_what_the_numbers_are(qapp, recorder, tmp_path):

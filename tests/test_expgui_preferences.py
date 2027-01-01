@@ -87,9 +87,8 @@ def test_a_followed_row_acts_at_once(qapp, recorder, tmp_path, prefs, monkeypatc
         qapp.processEvents()
         assert preferences.load()['state_badges'] == 'off'
         assert not w.badgeBar.labels and w.badgeBar.isHidden()                             # the badges went at once
-        if 'gisaxs' in w.models:
-            d.prefGisaxsRawCheckBox.setChecked(True)
-            assert w.models['gisaxs'].settings['raw_counts'] is True
+        if 'gisaxs' in w.models:                  # 2027-01-01: the old GUI's alone; GISAXS follows the badges here
+            assert not d.prefGisaxsRawCheckBox.isEnabled() and 'raw_counts' not in w.models['gisaxs'].settings
         d.prefWorkerProcessesCheckBox.setChecked(False)
         d.prefWorkerProcessesCheckBox.setChecked(True)
         assert calls == ['stop', 'start']

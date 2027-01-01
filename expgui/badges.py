@@ -57,9 +57,6 @@ def norm_badge(exp, st, gain_known=False):
     experiment's, Alignment's too, from the global normalisation (``st['divide']``, ``expgui.divide``; the owner,
     2026-12-27: "No exceptions"). ``gain_known``: the open file records Monp's gain. A click drops down the choices."""
     from . import divide as D
-    if exp == 'gisaxs' and st.get('raw_counts'):
-        return Badge('norm', 'raw counts', False, 'GISAXS shows the detector\'s raw counts, not per Monc (the '
-                                                  'preference for raw counts).', NORM_TARGET)
     if exp in D.TAKES:
         v = st.get('divide')
         return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp), D.badge_tip(v, exp),

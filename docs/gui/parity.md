@@ -108,7 +108,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `prefNguiCheckBox` | ngui (new layout, prototype) | Preferences > Layout | old GUI only | opens the older ngui prototype from the old window; greyed in the layout's Preferences |
 | `prefSumAllLegacyCheckBox` | Sum All: average of normalised frames (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the old frame list's Sum All (gap frames) |
 | `prefRepeatsLegacyCheckBox` | Ref Patch repeats: average (legacy) | Preferences > Reduction options | gap | prefs-follow — greyed: the layout merges no repeated scans |
-| `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | hosted | `expPreferencesAction` — GISAXS's reductions and frames follow it, at once (follow_preference) |
+| `prefGisaxsRawCheckBox` | GISAXS: raw counts (legacy) | Preferences > Reduction options | hosted | `expPreferencesAction` — greyed: the old GUI's only; the layout's GISAXS follows the norm badge and the absorbers badge (2027-01-01) |
 | `prefMcaFitLegacyCheckBox` | Fluorescence fit: legacy Fit dialog | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
 | `prefMcaFitDataWeightsCheckBox` | Fit lines: data weights (legacy) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout's Fit lines takes it when a file opens |
 | `prefMcaPymcaCheckBox` | Fit lines: PyMca beside (SNIP 15) | Preferences > Reduction options | gap | mca-fit-options — in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it |
