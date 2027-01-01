@@ -3863,6 +3863,9 @@ with the setting before until its series changed.
   says where the layout's choice is.
 - **Labels:** the Raw data page's line under Log scale, the frame's and the map's titles and the page's status say
   what the frames are in, from both badges ("counts / Monc / gain, absorbers out", "counts, absorbers in"), where they
-  said "per Monc" or "raw counts" whatever the badges said (`expgui/divide.frame_label`).
+  said "per Monc" or "raw counts" whatever the badges said (`expgui/divide.frame_label`). "/ gain" is said of Monp
+  only where the open file records Monp's gain, as on the badge. Frames combined are named "ΣN/Σn of N frames", where
+  the titles said "sum of N frames": their counts summed over their normalisation numbers summed, which is the mean
+  of the counts when nothing is divided by (the labels audit, 2027-01-01).
 - The Addendum's `exp.gisaxs.counts`, `prefs.gisaxs-raw` and `exp.norm.pilatus`; the ledger row of the same day.
 

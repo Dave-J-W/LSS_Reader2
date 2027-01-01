@@ -113,7 +113,7 @@ def test_the_model_reduces_the_scans_and_equals_the_core(qapp, recorder, tmp_pat
         assert np.array_equal(cut.covariance, ref.covariance)
     assert [k for k, _it in m.items()] == ['gisaxs map', 'gisaxs cut', 'gisaxs cut']
     text = X.provenance(m)
-    assert ('Experiment.gisaxs, counts / Monc / gain, absorbers out, ΣN/ΣM of %d frames' % POINTS in text
+    assert ('Experiment.gisaxs, counts / Monc / gain, absorbers out, ΣN/Σn of %d frames' % POINTS in text
             and 'background S# 1' in text)                        # 2027-01-01: what the frames are in, from the badges
     assert 'qy cut, Qz' in text and 'qz cut, Qxy' in text and 'SPEC header' in text and 'keV' in text
     assert recorder.exceptions == []
@@ -320,7 +320,7 @@ def test_the_raw_page_shows_the_cores_frame_before_regridding(qapp, recorder, tm
     assert type(ax.images[0].norm).__name__ == 'LogNorm'           # log colour by default
     assert any(np.allclose(line.get_xdata(), [g.xcenter] * 2) for line in ax.lines)      # the direct beam
     assert any(np.allclose(line.get_ydata(), [g.ycenter] * 2) for line in ax.lines)
-    assert 'Sum of %d frames' % POINTS in page.geometry.text() and 'SPEC header' in page.geometry.text()
+    assert 'ΣN/Σn of %d frames' % POINTS in page.geometry.text() and 'SPEC header' in page.geometry.text()
     assert page.frameCombo.count() == POINTS + 1 and page.frameCombo.itemText(1) == 'S# 2 · F# 0'
     am = page.figM.axes[0]
     frames = exp.frames(list(SAMPLE))

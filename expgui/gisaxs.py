@@ -11,10 +11,11 @@ ratio to the first ticked of each direction).
   Background box is filled from the dock's selection ("Use the dock's selection") or typed; an empty one means no
   subtraction (ruling 3 of the plan: GISAXS-1 has no background, the box is offered all the same, as GIXOS does);
 - Raw data: the frame as Experiment.gisaxs takes it, before it is regridded (``Experiment.gisaxs_frame``): one frame
-  or the sum of the series on show, divided as the norm badge and the absorbers badge say (the detector's counts as
-  recorded: the norm badge's counts with the absorbers badge off; the old GUI's preference ``gisaxs_raw_counts`` no
-  longer reaches the layout, 2027-01-01), the background subtracted when there is one; log colour, the direct beam marked, the geometry the map is made with (typed distance
-  and DBPos, the pinhole box: ruling 1) and Monc and the absorber per frame.
+  or the frames of the series on show combined (ΣN/Σn), divided as the norm badge and the absorbers badge say (the
+  detector's counts as recorded: the norm badge's counts with the absorbers badge off; the old GUI's preference
+  ``gisaxs_raw_counts`` no longer reaches the layout, 2027-01-01), the background subtracted when there is one; log
+  colour, the direct beam marked, the geometry the map is made with (typed distance and DBPos, the pinhole box:
+  ruling 1) and Monc and the absorber per frame.
 
 The model's job makes the q map (Experiment.gisaxs) and, for each band that is set, the cut of that map (the qy cut:
 a Qz range; the qz cut: a Qxy range; ruling 4) as Experiment.gisaxs_cut makes it. A band is typed or dragged by the
@@ -50,6 +51,17 @@ STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING
 NO_BACKGROUND = 'no background: nothing subtracted'
 EV_ANGSTROM = 12.398419843320026      # keV·Å: the photon energy of a wavelength, for the geometry line only
+# frames combined: their counts summed and divided by their normalisation numbers summed, ΣN/Σn (cuts.CountSum; the
+# legacy model's ΣN/ΣM), so the mean of the counts when nothing is divided by: not their sum (the labels audit,
+# 2027-01-01)
+SUMMED = 'ΣN/Σn of %d frames'
+
+
+def counts_words(model, st):
+    """What ``model``'s frames are in under the settings ``st``, from both badges (``divide.frame_label``), Monp's
+    gain said only where the open file records one, as the badge says it."""
+    known = _divide.monp_gain_known(getattr(model, 'exp', None))
+    return _divide.frame_label(st.get('divide'), 'gisaxs', gain_known=known)
 
 
 def map_kwargs(exp, st):
@@ -308,7 +320,7 @@ def provenance(model):
     if r is not None:
         m = r.map
         frames = len(m.labels)
-        how = _divide.frame_label(st.get('divide'), 'gisaxs') + (', ΣN/ΣM of %d frames' % frames if frames > 1 else '')
+        how = counts_words(model, st) + (', ΣN/Σn of %d frames' % frames if frames > 1 else '')
         bits.append('Experiment.gisaxs, %s' % how)
         bits.append(geometry_text(m.geometry, st))
         bits.append('background S# %s' % base.scans_text(sorted(r.background)) if r.background else NO_BACKGROUND)
@@ -491,7 +503,7 @@ class RawPage(QWidget):
             QTimer.singleShot(0, self.draw_frame)
 
     def show_counts(self):
-        self.counts.setText(_divide.frame_label(self.model.settings.get('divide'), 'gisaxs'))
+        self.counts.setText(counts_words(self.model, self.model.settings))
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
@@ -648,9 +660,9 @@ class RawPage(QWidget):
         ax.set_ylabel('row (pixel)')
         self._drawn = (self.frame_for, bool(self.model.settings.get('log', True)))
         n = len(m.labels)
-        ax.set_title('%s · %s' % (m.labels[0] if n == 1 else 'sum of %d frames' % n,
-                                  _divide.frame_label(self.model.settings.get('divide'), 'gisaxs')), fontsize=8)
-        self.geometry.setText('%s: %s' % ('Frame ' + m.labels[0] if n == 1 else 'Sum of %d frames' % n,
+        what = m.labels[0] if n == 1 else SUMMED % n
+        ax.set_title('%s · %s' % (what, counts_words(self.model, self.model.settings)), fontsize=8)
+        self.geometry.setText('%s: %s' % ('Frame ' + m.labels[0] if n == 1 else SUMMED % n,
                                           geometry_text(g, self.model.settings)))
         self.lineCut.attach(ax)
         self.canF.draw_idle()
@@ -1089,8 +1101,7 @@ class ReducePage(base.ExportsOnShow, QWidget):
         ax.set_ylabel('Qz (1/Å)')
         n = len(m.labels)
         made = self.model.made_settings if self.model.made_settings is not None else self.model.settings
-        ax.set_title('%s · %s' % (m.labels[0] if n == 1 else 'sum of %d frames' % n,
-                                  _divide.frame_label(made.get('divide'), 'gisaxs')), fontsize=8)
+        ax.set_title('%s · %s' % (m.labels[0] if n == 1 else SUMMED % n, counts_words(self.model, made)), fontsize=8)
         self.make_selector(ax)
         self.draw_bands()
         self.canQ.draw_idle()
