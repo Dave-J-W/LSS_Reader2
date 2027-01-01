@@ -371,8 +371,8 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `mcaPreset_background_scatter_rate_blur` | rate blur | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPresetDetectorComboBox` | Detector | Fit options (MCA) > Background (per-element fits), under Scatter held | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
 | `mcaPreset_background_scatter_other_lines` | Other lines | Fit options (MCA) > Background (per-element fits) | gap | mca-fit-options — MCA fit presets and pile-up settings cannot be edited in the layout |
-| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `fluoExafsLevelComboBox`, `expPreferencesAction` — Monitor rule level of the EXAFS box; File › Preferences…'s level, which every reduction of the layout takes |
-| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | hosted | `expPreferencesAction` — the monitor rule's tests and thresholds of File › Preferences…, which every reduction of the layout takes |
+| `prefMonitorDoubtLevelComboBox` | Level | Preferences > Monitor doubt | hosted | `normMonitorRuleLevelComboBox`, `fluoExafsLevelComboBox`, `expPreferencesAction` — Monitors and detectors › Monitors: Monitor rule's level, the same preference (#961 batch C); the EXAFS box's level; File › Preferences…'s level |
+| `prefMonitorDoubtTestsPushButton` | Tests and thresholds... | Preferences > Monitor doubt | hosted | `normMonitorRuleTestsPushButton`, `expPreferencesAction` — Monitors and detectors › Monitors: Monitor rule › Tests and thresholds…, the same preference (#961 batch C); File › Preferences…'s |
 
 ## dynamics
 

@@ -52,15 +52,17 @@ NORM_TARGET = 'normBadgeMenu'   # #918, #921: the norm badge drops down the divi
 ABSORBERS_TARGET = 'absorbersDialog'   # the absorbers badge's button opens the Absorbers dialog
 
 
-def norm_badge(exp, st, gain_known=False):
+def norm_badge(exp, st, gain_known=False, rule=None):
     """The core ``norm`` badge of experiment ``exp`` with settings ``st``; None on the Session page. Every
     experiment's, Alignment's too, from the global normalisation (``st['divide']``, ``expgui.divide``; the owner,
-    2026-12-27: "No exceptions"). ``gain_known``: the open file records Monp's gain. A click drops down the choices."""
+    2026-12-27: "No exceptions"). ``gain_known``: the open file records Monp's gain. ``rule``: the monitor rule where
+    the page's reductions take it (#961 batch C), which its tooltip names away from its defaults; None elsewhere. A
+    click drops down the choices."""
     from . import divide as D
     if exp in D.TAKES:
         v = st.get('divide')
-        return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp), D.badge_tip(v, exp, gain_known),
-                     NORM_TARGET)
+        return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp),
+                     D.badge_tip(v, exp, gain_known, rule), NORM_TARGET)
     return None
 
 
@@ -245,13 +247,15 @@ OWN = {'reflectivity': _reflectivity, 'gid': _gid, 'fluorescence': _fluorescence
        'gisaxs': _gisaxs}
 
 
-def page_badges(exp, model, monitor_model, shared=()):
+def page_badges(exp, model, monitor_model, shared=(), rule=None):
     """The badges of the page of experiment ``exp`` (its ``model``, None on the Session page), in order: the core
-    set, then its own."""
+    set, then its own. ``rule``: the monitor rule (the preference ``monitor_doubt``), named on the norm badge's
+    tooltip of a page whose model takes it (``MONITOR_DOUBT``, #961 batch C)."""
     from . import divide as D
     st = dict(model.settings) if model is not None else {}
     out = []
-    nb = norm_badge(exp, st, D.monp_gain_known(getattr(model, 'exp', None))) if model is not None else None
+    its_rule = rule if getattr(model, 'MONITOR_DOUBT', False) else None
+    nb = norm_badge(exp, st, D.monp_gain_known(getattr(model, 'exp', None)), its_rule) if model is not None else None
     if nb is not None:
         out.append(nb)
     if model is not None:

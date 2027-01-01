@@ -322,10 +322,13 @@ def divide_words(value, gain_known=True):
     return 'Every experiment divides by %s%s' % (words, gain)
 
 
-def badge_tip(value, exp, gain_known=True):
+def badge_tip(value, exp, gain_known=True, rule=None):
     """The norm badge's tooltip, one sentence (the badge's words may be long, its tooltip stays short); on a page of
     Pilatus frames with the Pilatus tab away from its defaults, its words in place of '(click to choose)'.
-    ``gain_known``: as for ``divide_words``."""
+    ``gain_known``: as for ``divide_words``. ``rule``: the monitor rule (the preference ``monitor_doubt``) on a page
+    whose reductions take it, None elsewhere (#961 batch C): away from its defaults its words follow too
+    (``monitorrule.word_forms``, the longest that keeps the tooltip one short sentence)."""
+    from lss_core.addendum import too_long
     v = value_of(value)
     if exp == 'reflectivity':
         words = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'the counting time',
@@ -334,8 +337,15 @@ def badge_tip(value, exp, gain_known=True):
     else:
         head = divide_words(v, gain_known)
     own = pilatus_words(v) if exp in PILATUS_PAGES else []
-    if own:
-        return '%s; Pilatus: %s.' % (head, ', '.join(own))
+    more = ['Pilatus: %s' % ', '.join(own)] if own else []
+    if rule is not None:
+        from . import monitorrule
+        for form in monitorrule.word_forms(rule):
+            tip = '%s; %s.' % (head, '; '.join(more + [form]))
+            if not too_long(tip):
+                return tip
+    if more:
+        return '%s; %s.' % (head, '; '.join(more))
     return '%s (click to choose).' % head
 
 

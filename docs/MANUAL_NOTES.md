@@ -3944,3 +3944,22 @@ did not follow a setting the layout shows; each has its before and after in the 
   from the default model, and a remake reads a GID recipe without it as Legacy (a recipe of before 2026-11-28). Now
   they always name it, as every other recipe does. No number moves today: the pinhole patch reads no frame errors, so
   NX 12's map remade the same to the bit either way; one would the day a legacy patch or a background reaches the page.
+
+## Hidden settings made visible (2027-01-01, #961 batch C)
+
+The owner, 2027-01-01: "on all the hidden options you are finding: make accessible in the detector GUI panels
+(pilatus, vortex, monitors) or if only applicable to a single experiment-type, find somewhere to put for now until we
+decide whether to make it a preferences dialog, a new experiment subtab, or to integrate into existing experiment
+subtabs." Each setting below changed the layout's numbers with no control where the data or the experiment is. Each
+control reads and writes the same stored setting or preference the code already read, so nothing changes for a user
+who touches nothing.
+
+- **Monitors and detectors › Monitors: Monitor rule.** The preference `monitor_doubt` (lss_core.monitordoubt), shared
+  with the old GUI and File › Preferences…'s Monitor doubt row: its level (0 none, 1 steps, the default, 2 drifts,
+  3 strict) in a box, its tests and thresholds behind "Tests and thresholds…", the old row's. A line says who takes
+  it: Reflectivity, the GID maps, the burn tests, XFNTR and EXAFS; not GIXOS, GISAXS, the tracks, GID Dynamics or
+  Fluorescence's burn. A change applies at once: those experiments reduce their series on show again, Messages says
+  the rule, and away from its defaults the norm badge's tooltip on Reflectivity, GID and Fluorescence names it
+  ("monitor rule at level 2 (drifts)"). Restore defaults puts it back too. Which experiments take it, and how it meets
+  the SDD/Vortex tab's Slow points tick, are unchanged: both are the owner's decisions (#961, decision 3). Addendum:
+  `exp.norm.monitor-rule`.

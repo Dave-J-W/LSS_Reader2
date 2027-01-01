@@ -564,10 +564,13 @@ ROWS = {
         'MCA fit presets and pile-up settings cannot be edited in the layout'),
     'mcaPreset_background_scatter_other_lines': ('gap', ['mca-fit-options'],
         'MCA fit presets and pile-up settings cannot be edited in the layout'),
-    'prefMonitorDoubtLevelComboBox': ('hosted', ['fluoExafsLevelComboBox', 'expPreferencesAction'],
-        "Monitor rule level of the EXAFS box; File › Preferences…'s level, which every reduction of the layout takes"),
-    'prefMonitorDoubtTestsPushButton': ('hosted', ['expPreferencesAction'],
-        "the monitor rule's tests and thresholds of File › Preferences…, which every reduction of the layout takes"),
+    'prefMonitorDoubtLevelComboBox': ('hosted', ['normMonitorRuleLevelComboBox', 'fluoExafsLevelComboBox',
+                                                 'expPreferencesAction'],
+        "Monitors and detectors › Monitors: Monitor rule's level, the same preference (#961 batch C); the EXAFS box's "
+        "level; File › Preferences…'s level"),
+    'prefMonitorDoubtTestsPushButton': ('hosted', ['normMonitorRuleTestsPushButton', 'expPreferencesAction'],
+        "Monitors and detectors › Monitors: Monitor rule › Tests and thresholds…, the same preference (#961 batch C); "
+        "File › Preferences…'s"),
     # ---- dynamics.yaml ----
     'dynamicsTab': ('hosted', ['dynamicsTab'], 'GID > Dynamics & burn embeds the old Dynamics tab'),
     'dynamicsUsePushButton': ('hosted', ['dynamicsUsePushButton'],
