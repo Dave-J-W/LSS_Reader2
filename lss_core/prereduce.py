@@ -331,7 +331,7 @@ KIND_WORDS = {'pilatus': ('Pilatus frame', 'Pilatus frames'), 'vortex': ('Vortex
               'columns': ('SPEC point', 'SPEC points')}
 DIVIDED_BY = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Seconds', 'none': 'nothing'}
 PROVENANCE_FORMAT = 'lss_reader-provenance'
-PROVENANCE_VERSION = 1
+PROVENANCE_VERSION = 2       # 2 (2027-01-01, #960): the flat-field reading, the error model and the derivation
 PROVENANCE_ENDING = '.provenance.json'
 
 
@@ -445,10 +445,14 @@ class Provenance:
     - ``gain_applied``: False where the reduction applies no gain and no per-photon factor whatever ``pre`` says
       (Reflectivity: its patch takes each scan's level out), so that every row's gain is 1;
     - ``parts``: a result that gathers several kinds of data (a Dynamics run: its frames and its spectra) holds one
-      record of each here.
+      record of each here;
+    - ``flat_field_reading``: Pilatus frames' reading as resolved when the result was made, 'exact' or 'stored' (a
+      ``flat_field`` of None follows ``images.FLAT_FIELD_EXACT``, the old GUI's preference, which ``pre`` alone does
+      not say; the black-box audit, #961), '' where not recorded; ``errors``: the error model's name, 'budget' or
+      'legacy', '' where not recorded (#960).
 
-    ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON, ``save(name)`` writes
-    ``<name>.provenance.json``. The Experiment layout's File › Export… writes that beside each run's files; a result's
+    ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON, ``derivation()`` gives the mathematics
+    performed (``lss_core.derivation``), ``save(name)`` writes ``<name>.provenance.json`` with both. The Experiment layout's File › Export… writes that beside each run's files; a result's
     own ``save`` writes none, so no file changes. A recipe carries the settings (``pre=PreReduction(...)`` where its
     keywords cannot say them), and a remake works the factors out again."""
     pre: PreReduction
@@ -459,9 +463,16 @@ class Provenance:
     notes: tuple = ()
     parts: tuple = ()
     gain_applied: bool = True
+    flat_field_reading: str = ''
+    errors: str = ''
 
     def __repr__(self):
         return '<Provenance: %s>' % self.describe()
+
+    def derivation(self):
+        """The mathematical operations performed on the data, in order (``lss_core.derivation.derive``, #960)."""
+        from . import derivation
+        return derivation.derive(self)
 
     def scans(self):
         """The scans of its rows (its parts' too), sorted."""
@@ -496,7 +507,8 @@ class Provenance:
              'kind': self.kind, 'describe': self.describe(),
              'pre': {'script': self.pre.script(), 'describe': self.pre.describe(),
                      'fields': {f.name: _json(getattr(self.pre, f.name)) for f in dataclasses.fields(self.pre)}},
-             'divided_by': self.divided_by, 'gain_applied': self.gain_applied, 'notes': list(self.notes),
+             'divided_by': self.divided_by, 'gain_applied': self.gain_applied,
+             'flat_field_reading': self.flat_field_reading, 'errors': self.errors, 'notes': list(self.notes),
              'rows': [r.to_dict() for r in self.rows]}
         if self.parts:
             d['parts'] = [p.to_dict() for p in self.parts]
@@ -513,6 +525,7 @@ class Provenance:
         if files:
             out['files'] = [os.path.basename(str(p)) for p in files]
         out.update(d)
+        out['derivation'] = self.derivation().to_dict()          # #960: the mathematics performed, in order
         path = str(name) + PROVENANCE_ENDING
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             json.dump(out, f, indent=1, ensure_ascii=False, allow_nan=False)
@@ -553,12 +566,35 @@ class Provenance:
                    all(p.gain_applied for p in parts))
 
 
-def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=None, notes=()):
+def _model_name(errors):
+    """The error model's name, 'budget' or 'legacy', from a model (its ``budget``), a dict (its 'mode') or a name; ''
+    for None."""
+    if errors is None:
+        return ''
+    if isinstance(errors, str):
+        return errors
+    if isinstance(errors, dict):
+        return str(errors.get('mode', ''))
+    budget = getattr(errors, 'budget', None)
+    return '' if budget is None else ('budget' if budget else 'legacy')
+
+
+def flat_field_reading(pre):
+    """'exact' or 'stored': how Pilatus frames are read under ``pre`` now, a ``flat_field`` of None resolved by
+    ``images.FLAT_FIELD_EXACT`` (the old GUI's preference)."""
+    from . import images
+    exact = pre.exact_flat_field
+    return 'exact' if (images.FLAT_FIELD_EXACT if exact is None else exact) else 'stored'
+
+
+def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=None, notes=(), errors=None):
     """The ``Provenance`` of Pilatus ``frames`` (Frames of ``exp.frames``, listed with ``pre``'s divisor) reduced under
     ``pre`` by ``reduction``: each row from ``frame_factors``, the one place a frame's factors are worked out.
     ``raw``: the frames taken as read, nothing divided or multiplied (GISAXS's raw counts). ``absorber_factors``:
     {scan: A(n)} a reduction applied itself with no gain or per-photon factor (Reflectivity, whose patch takes each
-    scan's level out: ``gain_applied`` False; a scan not in it kept its absorbers in)."""
+    scan's level out: ``gain_applied`` False; a scan not in it kept its absorbers in). ``errors``: the error model the
+    reduction used (a model, a dict or a name), recorded by name. The flat-field reading is recorded as it resolves
+    now (``flat_field_reading``), so a reading a default followed is said (#960, #961)."""
     from .absorbers import attenuation
     rows = []
     for f in frames:
@@ -572,7 +608,8 @@ def frame_provenance(exp, frames, pre, reduction, raw=False, absorber_factors=No
             rows.append(Factors.of(f.scan, f.index, ff.divisor, ff.gain, ff.absorber,
                                    float(attenuation(ff.absfac, ff.absorber)), photons=pre.per_photon))
     return Provenance(pre, 'pilatus', tuple(rows), reduction, 'nothing' if raw else divided_by(pre, 'pilatus'),
-                      tuple(notes), gain_applied=absorber_factors is None)
+                      tuple(notes), gain_applied=absorber_factors is None, flat_field_reading=flat_field_reading(pre),
+                      errors=_model_name(errors))
 
 
 def recipe(pre, **given):

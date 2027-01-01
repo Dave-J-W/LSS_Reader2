@@ -3850,3 +3850,16 @@ with the setting before until its series changed.
   counts too.
 - The Addendum's `exp.gisaxs.counts` and `exp.norm.pilatus` say so; the before and after is the ledger row of the same
   day.
+
+## The provenance sidecar says how the numbers were made (2027-01-01, #960)
+
+- **File › Export…'s `<stem>.provenance.json`** now also holds:
+  - the PILATUS3 reading the frames were read with ('exact' or 'stored'), which a Pilatus tab at its default takes
+    from the old GUI's preference;
+  - the error model's name;
+  - the **derivation**: every mathematical operation performed on the data, in order, each with its equation, how
+    its errors were propagated, the settings that chose it and the values it used.
+- `python -m lss_core.derivation <stem>.provenance.json --latex <out>.tex` writes that as a LaTeX document, and
+  `--mermaid` or `--dot` writes a flow chart. No window shows it yet: the owner will brainstorm one.
+- The sidecar's version is 2. An experiment's own steps after its data type's chain say "formula to come" for now.
+
