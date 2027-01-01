@@ -38,6 +38,7 @@ import sys
 from dataclasses import dataclass, field
 
 from . import chains, prereduce
+from .images import PIXEL_MM           # the pixel size, written once (tests/test_detector_sizes)
 
 DERIVATION_FORMAT = 'lss_reader-derivation'
 DERIVATION_VERSION = 2       # 2 (2027-01-01, #960 item 5): the experiments' own formulas, each step's ``refs``
@@ -1467,7 +1468,7 @@ _GD_ANGLES = _rows(
     r"2\theta_{k,ij} = \delta_k - \operatorname{atan2}(u, v),\quad \beta_{k,ij} = \operatorname{atan2}\big(w,\ "
     r"\sqrt{u^2 + v^2}\big)")
 _GD_GEOMETRY = ((r'\delta_k', "frame k's Det_Th"), (r'c_0, r_0', "the direct beam's column and row"),
-                (r'p', 'the pixel size (0.172 mm)'),
+                (r'p', 'the pixel size (%g mm)' % PIXEL_MM),
                 (r'D_p', 'the S4–detector distance the map is made at (Pinhole map)'),
                 (r'D_s, g_{l3}', "the sample–detector distance (#B1 3rd number) and the arm's g_l3 (#G0 8th; 0 "
                                  "without the arm correction)"),

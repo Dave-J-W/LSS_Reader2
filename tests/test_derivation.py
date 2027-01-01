@@ -1725,7 +1725,8 @@ def test_a_gid_distance_is_calibrated_from_its_single_frames(tmp_path, monkeypat
     one level of 11 frames over Det_Th 14.6-16.4°, drawn at 271 mm under NX's narrow beam, the header saying 276 mm;
     seed 1): the map is made at the calibration's distance (its bins one column, p/D̂, wide), which is the vertex of
     the least-squares parabola through the five grid points about the least χ²_ν (1e-12; measured 1e-14), its error
-    √(χ²_ν,min / (b₂ (K − 1))), the χ² scaled to 1 per degree of freedom (1e-12; measured 5e-13); the least grid
+    √(χ²_ν,min / (b₂ (K − 1))), the χ² scaled to 1 per degree of freedom (1e-9: its b₀ − b₁²/(4b₂) cancels, and the
+    rounding of two least-squares solutions differs between machines; measured 5e-13 here, 5e-11 on CI); the least grid
     point's χ²_ν and centre are the single frames' weighted χ² about their weighted mean (1e-12; measured equal); a
     frame's centre is the fit of the written (x, y, e) at the distance, the light divided out, and its error the
     covariance's times √(χ²/ν) of its fit (1e-10: curve_fit's Jacobian against the model's at the reported θ,
@@ -1763,7 +1764,8 @@ def test_a_gid_distance_is_calibrated_from_its_single_frames(tmp_path, monkeypat
     b2, b1, b0 = np.linalg.lstsq(np.column_stack([(scan[lo:hi, 0] - D0) ** 2, scan[lo:hi, 0] - D0, np.ones(hi - lo)]),
                                  scan[lo:hi, 3], rcond=None)[0]
     assert c.distance_mm == pytest.approx(D0 - b1 / (2 * b2), rel=1e-12)
-    assert c.error_mm == pytest.approx(math.sqrt((b0 - b1 ** 2 / (4 * b2)) / (b2 * (scan[k, 1] - 1))), rel=1e-12)
+    # b0 − b1²/(4 b2) cancels, so the two least-squares solutions' rounding shows: 5e-13 here, 5e-11 on CI's BLAS
+    assert c.error_mm == pytest.approx(math.sqrt((b0 - b1 ** 2 / (4 * b2)) / (b2 * (scan[k, 1] - 1))), rel=1e-9)
     frames, _ = exp.gid_frames(truth.scan_numbers())
     level = gidmod.pinhole_frames(gidmod.measured_frames(frames), dataclasses.replace(res.params,
                                                                                        pinhole_distance_mm=0.0))[0]
