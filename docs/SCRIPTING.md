@@ -447,7 +447,7 @@ settings as resolved, a `Factors` row per frame, spectrum or point) and the chai
 - A step that did not apply (the absorbers kept in, no bad-pixel pass, the counting time's gain) is listed with why.
   It is dashed in the flow charts.
 - An experiment's own steps after its chain get their formulas one experiment at a time (#960 item 5;
-  `lss_core.derivation.DONE` lists those written: Line cuts so far). The others say "formula to come". A step reads
+  `lss_core.derivation.DONE` lists those written: Line cuts, and GIXOS and the diffuse track, so far). The others say "formula to come". A step reads
   the recipe's call where the record keeps one (`Provenance.recipe`, which File › Export… and the saves record; a
   script's own `result.provenance` has none, so its formulas stay general and say so) and the factor of the
   record's background part: `derivation.own_context(prov)` gives what the steps read. To see a recipe's effect from a

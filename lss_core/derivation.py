@@ -426,7 +426,7 @@ def _c_absorbers(ctx):
 # not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
 # (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
 
-DONE = ('Line cuts',)          # the experiments whose own steps have their formulas; the others' are "to come"
+DONE = ('Line cuts', 'GIXOS and the diffuse track')     # whose own steps have their formulas; the others' to come
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
@@ -438,7 +438,10 @@ POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diff
               'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
               'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',)}
 DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
-                        background_factor=1.0, ignore_negative=False)}
+                        background_factor=1.0, ignore_negative=False),
+            'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
+            'diffuse_track': dict(band=None, background=None, direction='Pix V', time='clock', background_factor=1.0,
+                                  ignore_negative=False)}
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
 BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
              '3rd ed., McGraw-Hill, 2003 (least squares and its error matrix)')
@@ -509,8 +512,14 @@ def _said(v):
 # the recipe's arguments each step shows among its values, where recorded
 SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
          ('Line cuts', 'Sum All'): ('summed', 'sum_mode', 'reject'),
-         ('Line cuts', 'Cut'): ('direction', 'range', 'axes')}
-BACKGROUND_STEPS = {('Line cuts', 'Background subtracted')}
+         ('Line cuts', 'Cut'): ('direction', 'range', 'axes'),
+         ('GIXOS and the diffuse track', 'Mean frame of each group'): ('aveframe',),
+         ('GIXOS and the diffuse track', 'Qz profile of the band'): ('band',),
+         ('GIXOS and the diffuse track', 'Background and neighbours'): ('avepoint',),
+         ('GIXOS and the diffuse track', 'Diffuse track'): ('band', 'direction', 'time', 'ignore_negative')}
+BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
+                    ('GIXOS and the diffuse track', 'Background and neighbours'),
+                    ('GIXOS and the diffuse track', 'Diffuse track')}
 
 
 def _own_values(experiment, step, ctx):
@@ -767,6 +776,152 @@ def _lc_fits(ctx):
     why = ("the recipe's %s: %s" % (c.get('fit') or 'FitOptions()', how) if isinstance(c, dict) else
            'whether peaks were fitted is %s; where they were (CutResult.fit): %s' % (NOT_RECORDED, how))
     return peak_fit_math(shape, background, why)
+
+
+# ---- GIXOS and the diffuse track (Experiment.gioxs, gioxs_frame, diffuse_track; lss_core.gioxs)
+GX = 'GIXOS and the diffuse track'
+_GX_PROFILES = ('Experiment.gioxs',)
+
+
+def _gx_not(ctx, value, words):
+    """The Math of a GIXOS step its reduction does not take."""
+    return Math(value, '', (), applied=False, why='%s: %s' % (ctx.reduction or 'this result', words))
+
+
+_QZ_ROW = (r'Q_{z,i} = \frac{2\pi}{\lambda}\Big(\sin\big(\arctan\frac{(i - i_0)\,p}{D} + '
+           r'\arcsin(2\sin\alpha - \sin\alpha_t)\big) + \sin\alpha_t\Big)')
+
+
+@_math(GX, 'Mean frame of each group')
+def _gx_mean(ctx):
+    if ctx.reduction == 'Experiment.diffuse_track':
+        return _gx_not(ctx, r'R_{k,ij}', 'each frame is cut alone (no mean frame)')
+    frame = ctx.reduction == 'Experiment.gioxs_frame'
+    legacy = _legacy(ctx)
+    value = _rows(r'\bar R_{g,ij} = \frac{1}{m_g}\sum_{k\in g} R_{k,ij}',
+                  r'R_{k,ij} = \frac{N_{k,ij}}{n_k}' if not legacy else
+                  r'R_{k,ij} = \frac{N_{k,ij}}{n_k}\ \text{(normalised pixel by pixel)}')
+    error = r'\sigma_{\bar R,g,ij} = \frac{1}{m_g}\sqrt{\sum_{k\in g}\sigma^2_{R,k,ij}}'
+    if not legacy:
+        error = _rows(error + r',\qquad \sigma_{R,k,ij} = \frac{\sigma_{k,ij}}{n_k}',
+                      r'a_{k,ij} = \frac{u_M\,N_{k,ij}}{m_g\,n_k}')
+    syms = ((r'g', 'a group of frames: aveframe frames each, in order, the remainder last (all in one by default)'),
+            (r'm_g', 'the frames in group g'))
+    if not legacy:
+        syms += ((r'a_{k,ij}', "frame k's monitor amplitude in the mean (budget model), kept apart from σ"),)
+    if frame:
+        why = 'the Raw data\'s mean frame: every frame in one group, the whole frame (gioxs.mean_frame)'
+    else:
+        known, avef = _arg(ctx, 'aveframe')
+        why = ('%s; only the band\'s columns are read on (#935)'
+               % (('aveframe = %s' % avef if avef is not None else 'all the frames in one group (aveframe None)')
+                  if known else 'the groups (aveframe) are %s' % NOT_RECORDED))
+    return Math(value, error, syms, why=why + ('; the legacy error model' if legacy else ''))
+
+
+def _gx_band(ctx):
+    """(the band's columns as LaTeX, the words): the recipe's band, or the direct beam's column ± 4 by default."""
+    known, band = _arg(ctx, 'band')
+    if known and isinstance(band, (list, tuple)) and len(band) == 2:
+        return r'j_1 = %d,\ j_2 = %d' % (int(band[0]), int(band[1])), 'the band %s' % _said(band)
+    if known:
+        return r'j_{1,2} = \operatorname{int}(j_0 \mp 4)', "the direct beam's column ± 4 (band None)"
+    return r'j_{1,2}\ \text{the band (by default } \operatorname{int}(j_0 \mp 4))', 'the band is %s' % NOT_RECORDED
+
+
+@_math(GX, 'Qz profile of the band')
+def _gx_profile(ctx):
+    if ctx.reduction not in _GX_PROFILES:
+        return _gx_not(ctx, r'P_{g,i}', 'no profile' + (' (the mean frame alone)' if
+                                                        ctx.reduction == 'Experiment.gioxs_frame' else
+                                                        ' (the track cuts each frame)'))
+    ends, words = _gx_band(ctx)
+    value = _rows(r'P_{g,i} = \sum_{j=j_1}^{j_2} \bar R_{g,ij},\qquad ' + ends, _QZ_ROW)
+    error = r'\sigma^2_{P,g,i} = \sum_{j=j_1}^{j_2} \sigma^2_{\bar R,g,ij}'
+    if not _legacy(ctx):
+        error += r',\qquad A_{k,i} = \sum_{j=j_1}^{j_2} a_{k,ij}'
+    return Math(value, error, ((r'i, j', 'row and column'), (r'A_{k,i}', "frame k's monitor amplitude on row i, kept "
+                                                                          "apart (budget model)")) + _GEOMETRY_SYMBOLS,
+                why='%s, both ends included (their int), summed on every row; every group at the first frame\'s '
+                    'geometry (D the header\'s S2D_Dist)' % words)
+
+
+@_math(GX, 'Background and neighbours')
+def _gx_background(ctx):
+    if ctx.reduction not in _GX_PROFILES:
+        return _gx_not(ctx, r'y_{g,i}', 'no profile' + (' (the track takes the background off in its cut)' if
+                                                        ctx.reduction == 'Experiment.diffuse_track' else ''))
+    known, ave = _arg(ctx, 'avepoint')
+    back = ctx.background_factor is not None
+    budget = not _legacy(ctx)
+    mon = (r' + \sum_{k}\Big(\frac{1}{|G|}\sum_{i\in G} A_{k,i}\Big)^2' if budget else '')
+    if back:
+        bval, bvar, bamp = _background_image(ctx)
+        value = _rows(bval, r'P^{B}_{i} = \sum_{j=j_1}^{j_2} B_{ij},\qquad y_{g,i} = P_{g,i} - P^{B}_{i}',
+                      r'\bar y_{g,G} = \frac{1}{|G|}\sum_{i\in G} y_{g,i},\qquad \bar Q_{z,G} = \frac{1}{|G|}'
+                      r'\sum_{i\in G} Q_{z,i}')
+        error = _rows(bvar + r',\qquad \sigma^2_{P^B,i} = \sum_{j=j_1}^{j_2} \sigma^2_{B,ij}',
+                      r'\sigma^2_{\bar y,G} = \frac{1}{|G|^2}\sum_{i\in G}\big(\sigma^2_{P,g,i} + \sigma^2_{P^B,i}'
+                      r'\big)' + mon + (r' + \sum_{l}\Big(\frac{1}{|G|}\sum_{i\in G} A^{B}_{l,i}\Big)^2' if budget
+                                        else ''),
+                      r'A^{B}_{l,i} = \frac{u_M}{K_B\,n^{B}_{l}}\sum_{j=j_1}^{j_2} N^{B}_{l,ij}' if budget else '')
+        syms = _B_SYMBOLS[:3] + ((r'G', 'a group of avepoint neighbouring rows, in order, the last fewer'),
+                                 (r'A^{B}_{l,i}', "background frame l's monitor amplitude on row i (budget model)"))
+        why = ("the background's profile on the sample's rows and Qz, taken off row by row at factor %g (GIXOS "
+               "takes it at 1), then neighbours averaged, the errors exact (#448)" % ctx.background_factor)
+    else:
+        value = (r'\bar y_{g,G} = \frac{1}{|G|}\sum_{i\in G} P_{g,i},\qquad \bar Q_{z,G} = \frac{1}{|G|}'
+                 r'\sum_{i\in G} Q_{z,i}')
+        error = r'\sigma^2_{\bar y,G} = \frac{1}{|G|^2}\sum_{i\in G}\sigma^2_{P,g,i}' + mon
+        syms = ((r'G', 'a group of avepoint neighbouring rows, in order, the last fewer'),)
+        why = 'no background (the record has no background part): the neighbours averaged only'
+    why += '; avepoint = %s' % ave if known else '; avepoint is %s' % NOT_RECORDED
+    return Math(value, error, syms, why=why)
+
+
+@_math(GX, 'Diffuse track')
+def _gx_track(ctx):
+    if ctx.reduction != 'Experiment.diffuse_track':
+        return _gx_not(ctx, r'y_k', 'not a track')
+    known, direction = _arg(ctx, 'direction')
+    _, band = _arg(ctx, 'band')
+    _, time = _arg(ctx, 'time')
+    _, clip = _arg(ctx, 'ignore_negative')
+    f = ctx.background_factor
+    budget = not _legacy(ctx)
+    inner = r'\frac{N_{k,xy}}{n_k}' + (r' - f\,B_{xy}' if f is not None else '')
+    clock = r't_k = t^{0}_k + \tfrac{1}{2}\Delta t_k - \min_{k\prime} t^{0}_{k\prime}'
+    exposure = r't_k = \sum_{k\prime < k}\Delta t_{k\prime} + \tfrac{1}{2}\Delta t_k'
+    value = _rows(r'y_k = \sum_{x}\sum_{y\in\mathrm{band}}\Big(%s\Big)' % inner,
+                  exposure if known and time == 'exposure' else clock if known else
+                  clock + r'\quad\text{or}\quad ' + exposure)
+    if budget:
+        error = _rows(r'\sigma^2_{y_k} = \sum_{x}\Big(\sigma^2_{I_{k,x}} - \sum_{q} a^2_{q,x}\Big) + \sum_{q}\Big('
+                      r'\sum_{x} a_{q,x}\Big)^2',
+                      (r'\sigma^2_{\mathrm{frame},k} = \sigma^2_{y_k} - s^2,\qquad s^2\ \text{the same of } f\,B'
+                       r'\text{\ cut alone}') if f is not None else '')
+    else:
+        error = _rows(r'\sigma^2_{y_k} = \sum_{x} \sigma^2_{I_{k,x}}',
+                      (r'\sigma^2_{\mathrm{frame},k} = \sigma^2_{y_k} - s^2') if f is not None else '')
+    syms = ((r'y_k', "frame k's cut (Line cuts: that frame alone, the background off it) summed over its points"),
+            (r'I_{k,x}', "the cut's point x and its error"),
+            (r'a_{q,x}', "the monitor amplitudes of frame k and of each background frame on point x: each key's "
+                         "summed over the points first, as they move every point together (gioxs.cut_total)"),
+            (r's', "the part every frame shares, from the one background subtracted: given to none of the trend's "
+                   "tests (trends.compare gets sigma_frame)"),
+            (r't^{0}_k, \Delta t_k', "frame k's start (the scan's point times) and counting time (Seconds): on the "
+                                      "clock, the middle of each exposure since the first began; on 'exposure', the "
+                                      "counting time accumulated (Experiment._track_times; the clock falls back to "
+                                      "it where it cannot be read)"))
+    if known:
+        where = "the recipe's %s over %s, time %r" % (direction, _said(band) if band is not None else
+                                                      "the direct beam's column ± 4", time)
+    else:
+        where = 'the direction, band and time are %s' % NOT_RECORDED
+    why = where + ('; background at f = %g' % f if f is not None else '; no background')
+    if clip:
+        why += "; ignore negative: the shared part is that of B before the clamp (approximate)"
+    return Math(value, error, syms + (_B_SYMBOLS[:1] + _B_SYMBOLS[3:4] if f is not None else ()), why=why)
 
 
 # ---------------------------------------------------------------- the records
@@ -1124,7 +1279,7 @@ def _own(experiment, prov):
     for s in red.steps:
         fn = MATH.get((experiment, s.name))
         m = fn(ctx) if fn is not None else Math(why=TO_COME)
-        vals = _own_values(experiment, s.name, ctx) if fn is not None else ()
+        vals = _own_values(experiment, s.name, ctx) if fn is not None and m.applied else ()
         out.append(Operation(experiment, s.name, s.function, s.gives, m, _settings(s, prov.pre), vals))
     return tuple(out)
 

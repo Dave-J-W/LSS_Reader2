@@ -57,3 +57,37 @@ the data". Nothing here changes a number: the formulas are written down, and no 
 - A point whose σ is 0 or not finite is weighted by the median of the positive σ's, not left out
   (`peaks.noise_sigma`). A cut point with no counts has σ 0 with the flat field as stored, so it counts in the fit
   at a typical point's weight.
+
+## GIXOS and the diffuse track (`Experiment.gioxs`, `gioxs_frame`, `diffuse_track`)
+
+Each reduction takes its own steps. The profiles take the first three. The Raw data's frame takes the mean alone
+(every frame in one group, the whole frame). The track takes the last: each frame's cut, with the background, summed.
+
+- **Mean frame of each group:** the equal-weight mean of the frames over their n, (1/m) Σ N_k/n_k. In the budget
+  model each frame's monitor amplitude is kept apart, at 1/m.
+- **Qz profile of the band:** the band's columns summed on every row, both ends included (their int). The default
+  band is the direct beam's column ± 4. Qz comes from the first frame's geometry, with D the header's S2D_Dist.
+- **Background and neighbours:** the background's profile (B, taken at factor 1) is taken off row by row, then
+  avepoint rows are averaged. σ² is the counting parts over |G|², plus each frame's and each background frame's
+  amplitudes averaged over G, then squared (#448's exact errors).
+- **Diffuse track:** y_k is frame k's cut (Line cuts: that frame alone, the background off it) summed over its
+  points. Each key's monitor amplitudes are summed linearly over the points. σ_frame leaves out s, the part the one
+  background gives every frame. The times are the middle of each exposure on the clock, or the counting time
+  accumulated.
+
+**Checked on NX (measured):**
+
+- **A GIXOS profile (I63).** NX scan 6: frames 0, 3, 5, 7 and 8 in groups of 3, columns 40–52, frames 1 and 2 as
+  the background. Each point and its Qz and σ are the formulas, with avepoint 1 and 3, to 1e-12 of the terms' size
+  (measured 2.5e-15). The Raw data's frame is the mean of the counts over n (measured: equal).
+- **A diffuse track (I64).** Frames 0, 3 and 5, with the background at f = 0.7. Each frame's y times n is its
+  band's counts less f n times B's. Its σ_frame, the shared s and σ are the formulas, to 1e-12 (measured 3e-16).
+
+**Found (read and measured):**
+
+- The background's profile is taken off through a cubic interpolation at its own rows (`gioxs.subtract`), since
+  both profiles have the same Qz. In value this is the identity to rounding, but the rounding spreads between rows:
+  an empty row reads about 1e-20, not 0. In σ the interpolation is exactly the identity. The test counts the
+  background profile's largest value in a point's size for this reason.
+- GIXOS's groups are equal-weight means of the normalised frames. Line cuts and GISAXS sum frames as Σ N / Σ n.
+  The chain's words say so ("Σ / n", n the frames); the two differ where the frames' n differ.

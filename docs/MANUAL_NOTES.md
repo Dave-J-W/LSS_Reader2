@@ -4089,6 +4089,10 @@ moves: these are records.
   the legacy one); the cut's band summed, both ends included, and its x axis; the peak fits' weighted least squares,
   their errors from the fit's covariance, never scaled by √(χ²/dof). Checked on NX: a cut's points are the formulas
   of the frames' counts, to 1e-12.
+- **GIXOS and the diffuse track.** Each group's mean frame (the frames over their n, averaged), the band's profile
+  against Qz (the formula of the rows' Qz), the background's profile taken off and avepoint rows averaged, with the
+  exact errors; the track's frame as its cut summed, the part the one background gives every frame (s) kept apart,
+  and the clock's or the exposure's times. The Raw data's frame takes the mean alone. Checked on NX, to 1e-12.
 - **Where the steps are written.** For a result with a background, the experiment's steps now come once, after the
   frames' and the background's chains (before, they were written twice).
 - **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is

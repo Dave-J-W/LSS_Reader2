@@ -276,7 +276,10 @@ def test_the_latex_compiles(tmp_path):
 def _own_records():
     """Records of each experiment written (#960 item 5) under the settings that choose each form of its formulas."""
     fits = "\nfits = cut.fit(FitOptions(shape='pseudo-voigt'))"
-    return [_cut_record(summed=True, fit=fits), _cut_record(summed=False, ignore_negative=True),
+    return [_gx_record(), _gx_record(background=False, band=None, errors='legacy'),
+            _gx_record('Experiment.gioxs_frame', background=False),
+            _gx_record('Experiment.diffuse_track', factor=0.7, ignore_negative=True), _gx_record(recipe=False),
+            _cut_record(summed=True, fit=fits), _cut_record(summed=False, ignore_negative=True),
             _cut_record(summed=True, errors='legacy'), _cut_record(recipe=False),
             _cut_record(background=False, direction='Q V', rng=(-0.01, 0.01), axes='beta-alpha'),
             _cut_record(background=False, direction='Pix H', rng=(50, 56), axes='Qxy'),
@@ -451,3 +454,147 @@ def test_a_peak_fit_s_errors_are_its_covariance_not_scaled():
     area = h * w * np.sqrt(np.pi / (4 * np.log(2)))
     assert pk.area == pytest.approx(area, rel=1e-12)
     assert pk.area_err == pytest.approx(area * np.hypot(err[0] / h, err[2] / w), rel=1e-12)
+
+
+def _gx_record(reduction='Experiment.gioxs', background=True, factor=1.0, recipe=True, **kw):
+    """A GIXOS record (its frames, and its background's part) with the recipe of ``reduction``'s page."""
+    from lss_core import gioxs
+    prov = _prov('pilatus', reduction=reduction, errors=kw.pop('errors', 'budget'), flat_field_reading='exact')
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=factor))
+    if not recipe:
+        return prov
+    bg = {6: [1, 2]} if background else None
+    if reduction == 'Experiment.diffuse_track':
+        text = gioxs.track_script([6], kw.pop('band', (40, 52)), bg, kw.pop('direction', 'Pix V'),
+                                  kw.pop('time', 'clock'), None, factor, **kw)
+    else:
+        text = gioxs.script(SPEC, [6], bg, kw.pop('band', (40, 52)), kw.pop('aveframe', 3), kw.pop('avepoint', 2),
+                            None, **kw)
+    return _with_recipe(prov, text)
+
+
+GX = 'GIXOS and the diffuse track'
+
+
+def test_gixos_formulas_follow_its_record():
+    """Each of GIXOS's reductions takes its own steps: the profiles the mean frame of each group, the band's profile
+    and the background with neighbours averaged; the Raw data's frame the mean alone; the track each frame's cut
+    summed. The recipe's band, groups and neighbours, and the background's factor, are in the formulas."""
+    prof = _own_ops(D.derive(_gx_record()), GX)
+    assert [o.math.applied for o in prof.values()] == [True, True, True, False]
+    assert 'aveframe = 3' in prof['Mean frame of each group'].math.why
+    assert dict(prof['Mean frame of each group'].values)['aveframe'] == '3'
+    assert 'j_1 = 40,\\ j_2 = 52' in prof['Qz profile of the band'].math.value
+    qz = prof['Qz profile of the band'].math
+    assert 'Q_{z,i}' in qz.value and 'A_{k,i}' in qz.error
+    bn = prof['Background and neighbours'].math
+    assert 'y_{g,i} = P_{g,i} - P^{B}_{i}' in bn.value and 'avepoint = 2' in bn.why and 'A^{B}_{l,i}' in bn.error
+    plain = _own_ops(D.derive(_gx_record(background=False, band=None)), GX)
+    assert 'no background' in plain['Background and neighbours'].math.why
+    assert '\\operatorname{int}(j_0 \\mp 4)' in plain['Qz profile of the band'].math.value
+    frame = _own_ops(D.derive(_gx_record('Experiment.gioxs_frame', background=False)), GX)
+    assert [o.math.applied for o in frame.values()] == [True, False, False, False]
+    assert 'whole frame' in frame['Mean frame of each group'].math.why
+    track = _own_ops(D.derive(_gx_record('Experiment.diffuse_track', factor=0.7, ignore_negative=True)), GX)
+    assert [o.math.applied for o in track.values()] == [False, False, False, True]
+    t = track['Diffuse track'].math
+    assert 'f\\,B_{xy}' in t.value and 'sigma^2_{\\mathrm{frame},k}' in t.error and 'f = 0.7' in t.why
+    assert 'approximate' in t.why and dict(track['Diffuse track'].values)['f'] == '0.7'
+    bare = _own_ops(D.derive(_gx_record(recipe=False)), GX)
+    assert D.NOT_RECORDED in bare['Qz profile of the band'].math.why and bare['Qz profile of the band'].math.applied
+
+
+@needs_nx
+@pytest.mark.parametrize('avepoint', [1, 3])
+def test_a_gixos_profile_s_numbers_are_its_formulas(avepoint):
+    """GIXOS of NX scan 6 (frames 0, 3, 5, 7 and 8 in groups of 3, band columns 40 to 52, frames 1 and 2 the
+    background): each point is the mean over its group of the band's counts over n, less the background frames'
+    counts over their n averaged, then averaged over avepoint rows, y = ⟨(1/m) Σ_k Σ_j N_k/n_k − Σ_j B⟩_G; its Qz the
+    rows' mean Qz from the first frame's geometry; its σ² the counting parts over |G|² plus each frame's and each
+    background frame's monitor amplitude averaged over G, squared. To 1e-12 of the size of the terms (measured
+    2.5e-15 with avepoint 1): the background's profile passes through a cubic interpolation at its own rows
+    (gioxs.subtract), which spreads rounding between rows, so a value's size includes the background profile's
+    largest (an empty row then reads 1e-20, not 0)."""
+    from lss_core import gioxs
+    from lss_core.experiment import Experiment
+    from lss_core.images import PIXEL_MM
+    exp = Experiment(SPEC)
+    band = (40.0, 52.0)
+    res = exp.gioxs([6], points={6: [0, 3, 5, 7, 8]}, background={6: [1, 2]}, band=band, aveframe=3,
+                    avepoint=avepoint, pre=P())
+    frames, back = res.provenance.parts
+    assert back.background_factor == 1.0
+    counts = _frame_counts(exp, 6)
+    cols = np.s_[:, int(band[0]):int(band[1]) + 1]
+    K = len(back.rows)
+    B = sum(counts[r.point][0][cols] / r.n for r in back.rows) / K
+    var_B = sum(counts[r.point][1][cols] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    amp_B = [_u_m(r.divisor) * counts[r.point][0][cols].sum(axis=1) / (K * r.n) for r in back.rows]
+    first = next(f for f in exp.frames([6]) if f.index == frames.rows[0].point)
+    g = exp._gioxs_geometry(first, 195)
+    i = np.arange(B.shape[0])
+    qz = (np.sin(np.arctan((i - g.cen[1]) * PIXEL_MM / g.distance) + np.arcsin(2 * np.sin(g.alpha) -
+                                                                              np.sin(g.truealpha)))
+          + np.sin(g.truealpha)) * 2 * np.pi / g.wavelength
+    starts = np.arange(0, len(i), avepoint)
+    sizes = np.minimum(starts + avepoint, len(i)) - starts
+
+    def mean(a):
+        return np.add.reduceat(a, starts) / sizes
+    groups = gioxs.groups(len(frames.rows), 3)
+    assert len(res.profiles) == len(groups) == 2
+    for (_label, got), sl in zip(res.profiles, groups):
+        rows = frames.rows[sl]
+        m = len(rows)
+        y = sum(counts[r.point][0][cols].sum(axis=1) / r.n for r in rows) / m - B.sum(axis=1)
+        size = sum(np.abs(counts[r.point][0][cols]).sum(axis=1) / r.n for r in rows) / m + np.abs(B).sum(axis=1)
+        var = (np.add.reduceat(sum((counts[r.point][1][cols] ** 2).sum(axis=1) / r.n ** 2 for r in rows) / m ** 2
+                               + var_B.sum(axis=1), starts) / sizes ** 2
+               + sum(mean(_u_m(r.divisor) * counts[r.point][0][cols].sum(axis=1) / (r.n * m)) ** 2 for r in rows)
+               + sum(mean(a) ** 2 for a in amp_B))
+        _same(got[:, 1], mean(y), mean(size) + np.abs(B.sum(axis=1)).max())
+        _same(got[:, 0], mean(qz), np.abs(mean(qz)))
+        _same(got[:, 2], np.sqrt(var), np.sqrt(var))
+
+
+@needs_nx
+def test_the_gixos_raw_data_frame_is_the_mean_of_the_counts_over_n():
+    """The Raw data's frame (Experiment.gioxs_frame, the mean frame of one group): (1/m) Σ_k N_k / n_k pixel by
+    pixel, to 1e-12 (measured: equal)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fr = exp.gioxs_frame([6], points={6: [0, 3, 5]}, pre=P())
+    counts = _frame_counts(exp, 6)
+    rows = fr.provenance.rows
+    want = sum(counts[r.point][0] / r.n for r in rows) / len(rows)
+    _same(fr.image, want, sum(np.abs(counts[r.point][0]) / r.n for r in rows) / len(rows))
+
+
+@needs_nx
+def test_a_diffuse_track_s_numbers_are_its_formulas():
+    """The diffuse track of NX scan 6 (frames 0, 3 and 5, columns 40 to 52, frames 1 and 2 the background at
+    f = 0.7): each frame's y times n is the counts in its band less f n times B's, y_k n_k = Σ N_k − f n_k Σ B; its
+    independent error σ_frame² = Σ σ_k² / n_k² + (u_M Σ N_k / n_k)² (the frame's monitor amplitudes added linearly
+    over the cut's points), the shared s² = f² Σ σ_B² + Σ_l (f u_M Σ N^B_l / (K n^B_l))², and σ² = σ_frame² + s².
+    To 1e-12 (measured 3e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.7
+    tr = exp.diffuse_track([6], (40, 52), background={6: [1, 2]}, points={6: [0, 3, 5]}, background_factor=fac,
+                           time='exposure', pre=P())
+    frames, back = tr.provenance.parts
+    counts = _frame_counts(exp, 6)
+    cols = np.s_[:, 40:53]
+    K = len(back.rows)
+    B = sum(counts[r.point][0][cols] / r.n for r in back.rows) / K
+    shared2 = (fac ** 2 * (sum(counts[r.point][1][cols] ** 2 / r.n ** 2 for r in back.rows) / K ** 2).sum()
+               + sum((fac * _u_m(r.divisor) * counts[r.point][0][cols].sum() / (K * r.n)) ** 2 for r in back.rows))
+    assert tr.shared == pytest.approx(np.sqrt(shared2), rel=1e-12)
+    for k, r in enumerate(frames.rows):
+        N, s = counts[r.point][0][cols], counts[r.point][1][cols]
+        assert abs(tr.y[k] * r.n - (N.sum() - fac * r.n * B.sum())) <= 1e-12 * (np.abs(N).sum() +
+                                                                                fac * r.n * np.abs(B).sum())
+        frame2 = (s ** 2).sum() / r.n ** 2 + (_u_m(r.divisor) * N.sum() / r.n) ** 2
+        assert tr.sigma_frame[k] == pytest.approx(np.sqrt(frame2), rel=1e-12)
+        assert tr.sigma[k] == pytest.approx(np.sqrt(frame2 + shared2), rel=1e-12)
