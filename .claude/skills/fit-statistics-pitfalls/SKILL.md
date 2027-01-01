@@ -50,3 +50,14 @@ Each entry: the symptom you will see, why it happens, the fix, and where it was 
     coarse, and the estimate moved from 90 to 95. Use 0 plus a log-spaced grid.
 12. **Check every quoted number against the tool's output** before committing. Prose written from memory
     drifts: "≈ 2σ" was 2.8σ, "300 million" was 270 million.
+13. **Misfit scalings still in the code.** Writing the derivation (#960 item 5) found two more: the joint
+    patch's join errors (max(1, √(χ²/ν)), sandwich and bootstrap) and GID's distance calibration (each frame's
+    centre error and σ_D). They are issue #969's items 1 and 22, waiting with #799. Write them as the code does
+    them, and add no new ones.
+14. **Two least-squares solutions compared through a cancelling expression.** GID's σ_D rests on b₀ − b₁²/(4b₂):
+    the code's and a test's solutions agreed to 5e-13 here and 5e-11 on CI, whose BLAS rounds differently. Give
+    such a test about 100× the agreement measured here, and say why in it. Keep 1e-12 for exact identities.
+15. **Check which statistic a fit really minimises before naming it.** Fit lines' sum shape is weighted least
+    squares, though its words say Poisson; the per-element fits' "Cash statistic" takes stripped counts below 0
+    as max(n, 0). These are #969's items 12 and 14; `lss_core.derivation` writes what the code does.
+
