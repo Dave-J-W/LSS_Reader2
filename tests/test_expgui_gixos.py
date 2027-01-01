@@ -955,6 +955,29 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
+    """#961 batch B: the track takes the page's error model (the Errors pane: here the shared monitor's), as the
+    profiles do, and its recipe names it; a change of it drops the track drawn. Until then the track took the default
+    whatever the pane said (on NX 11 a 1 % monitor moves its errors by 7 to 18 %)."""
+    from expgui.errors import model_of
+    spec = _set(tmp_path)
+    mon = {'kind': 'gaussian', 'sigma': 0.01}
+    m = _model(qapp, spec, str(tmp_path / 'out'), monitor_model=mon)
+    page = _dyn_page(qapp, m)
+    _run(qapp, page)
+    out = page.result
+    assert out is not None and out.kw['monitor_model'] == mon
+    exp = Experiment(spec)
+    _same_track(out.track, exp.diffuse_track(list(SAMPLE), errors=model_of(m.settings)))
+    assert not np.array_equal(out.track.sigma, exp.diffuse_track(list(SAMPLE)).sigma)    # the default's differ
+    assert "'sigma': 0.01" in out.track.recipe
+    m.change(monitor_model=None)                                    # the pane back at its default: the track goes
+    _settle(qapp, m)
+    assert page.result is None
+    page.close()
+    assert recorder.exceptions == []
+
+
 def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))

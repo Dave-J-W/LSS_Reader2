@@ -110,6 +110,17 @@ def errors_kw(settings):
     return {} if m is None else {'errors': m}
 
 
+MODEL_KEYS = ('errors', 'monitor_model', 'low_background')     # the settings model_of reads
+
+
+def model_settings(settings):
+    """The settings ``model_of`` reads (``MODEL_KEYS``), those that are set: what a Dynamics run's keywords carry, so
+    that the page's model reaches the run (``errors_kw`` of them) and a change of it drops a run drawn with another
+    (#961); {} at the defaults, the keywords as before."""
+    settings = settings or {}
+    return {k: settings[k] for k in MODEL_KEYS if settings.get(k) is not None}
+
+
 def describe(settings):
     """The model in words (``ErrorModel.describe``)."""
     return (model_of(settings) or errmod.DEFAULT).describe()

@@ -3894,3 +3894,9 @@ did not follow a setting the layout shows; each has its before and after in the 
   box's Divided by and the line under the result read "Monc per photon, no dark rate", and the recipe names
   `pre=PreReduction(by='photons', photons_dark=False)`, so a remake divides the same way. On NX the curves move by
   1.6e-4 to 5.9e-4; with the tick on, the default, nothing changes. Addendum: `exp.align.divided-by`.
+- **The Errors pane's model reaches GIXOS's and GISAXS's Dynamics tracks and Reflectivity's burn test.** They took the
+  default model whatever the pane said, and their recipes named the default; now they take the page's model, as the
+  page's reductions do, and a change of it drops a track drawn with another. On NX a 1 % monitor model moves GIXOS's
+  track errors (scan 11) by 7 to 18 % and Reflectivity's burn change time (scan 7) from 1.95 to 2.40 s; GISAXS's
+  track errors move by at most 2.5e-6 (Legacy). GID's Dynamics burn test keeps the default model on purpose (ruling
+  P10).

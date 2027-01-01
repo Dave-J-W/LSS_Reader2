@@ -33,7 +33,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBox
 
 from expgui import base
 from expgui import divide as _divide
-from expgui.errors import errors_kw
+from expgui.errors import errors_kw, model_settings
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -1300,7 +1300,8 @@ class DynamicsPage(base.DynamicsBase):
                     background=tuple(sorted(int(s) for s in bg)) if bg else None,
                     distance=None if dist is None else float(dist),
                     db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
-                    divide=st.get('divide'))       # #921: the global normalisation
+                    divide=st.get('divide'),       # #921: the global normalisation
+                    **model_settings(st))          # #961: the page's error model (map_kwargs: errors_kw)
 
     def job(self):
         return track_job
