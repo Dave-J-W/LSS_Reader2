@@ -1022,10 +1022,12 @@ GD_ROWS = (Factors.of(11, 0, 2.2e6, 1.0, absorber=12, absorber_factor=1.0),
 
 
 def _gd_record(recipe=True, background=False, pre=P(gain=False, gain_monp=False, absorbers=False), text=None,
-               **settings):
-    """A GID map's record (its frames, and its background's part) with the map's recipe as the layout writes it
-    (gid.script), the settings ``settings`` on GIDParams'."""
+               cuts=True, **settings):
+    """A GID map's record (its frames, and its background's part) with the recipes the layout's export records: the
+    map's (gid.script, the settings ``settings`` on GIDParams'), and with ``cuts`` its Qxy cut with its peaks fitted
+    and its rod (gid.cut_script)."""
     from lss_core import gid as gidmod
+    from lss_core.fitcore import peaks
     prov = _prov('pilatus', pre, 'Experiment.gid', rows=GD_ROWS)
     if background:
         prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=0.5))
@@ -1033,7 +1035,11 @@ def _gd_record(recipe=True, background=False, pre=P(gain=False, gain_monp=False,
         return prov
     more = ['background={12: [0, 1]}', 'background_factor=0.5'] if background else []
     text = text or gidmod.script([11, 12], 'Q', gidmod.GIDParams(**settings), (487, 195), more=more)
-    return _with_recipe(prov, text)
+    texts = [text]
+    if cuts and 'exp.gid(' in text:
+        texts += [gidmod.cut_script(text, 'Q H', 0.02, 0.2, peaks.FitOptions(shape='lorentzian')),
+                  gidmod.cut_script(text, 'Q V', 1.40, 1.46)]
+    return _with_recipe(prov, *texts)
 
 
 def test_gid_formulas_follow_its_record():
@@ -1079,6 +1085,17 @@ def test_gid_formulas_follow_its_record():
     assert D.NOT_RECORDED in bare['Pinhole map'].math.why and 'response' not in dict(bare['Pinhole map'].values)
     odd = _own_ops(D.derive(_gd_record(text="gid = exp.gid([11, 12], params={'no_such_setting': 1})")), GD)
     assert "could not be read" in odd['Pinhole map'].math.why and 'R(x_{k,j})' in odd['Pinhole map'].math.value
+    cut = ops['Cuts and rods']
+    assert r'I_{\xi} = \sum_{\zeta=\zeta_1}^{\zeta_2 - 1} M_{\xi\zeta}' in cut.math.value and 'Q_1 = 0.02' in cut.math.value
+    assert r'I_{\zeta} = \sum_{\xi=\xi_1}^{\xi_2 - 1}' in cut.math.value and r'4\,(x-c)^2' in cut.math.value
+    assert r'\sigma_{c,D}' in cut.math.error and r'\Big(\sum_{\zeta=\zeta_1}^{\zeta_2 - 1}' in cut.math.error
+    assert cut.math.refs == (D.BEVINGTON,) and 'not scaled' in cut.math.why and "calibrated distance's σ" in cut.math.why
+    assert cut.values[0] == ('cut', 'Q H (0.02, 0.2)') and [k for k, _ in cut.values] == ['cut', 'fit', 'cut']
+    header = _own_ops(D.derive(_gd_record(**gidmod_before_483())), GD)['Cuts and rods'].math
+    assert r'\sigma_{c,D}' not in header.error and 'no distance σ' in header.why
+    alone = _own_ops(D.derive(_gd_record(cuts=False)), GD)['Cuts and rods'].math
+    assert not alone.applied and 'no cut' in alone.why
+    assert D.NOT_RECORDED in bare['Cuts and rods'].math.why and 'a rod' in bare['Cuts and rods'].math.value
 
 
 def gidmod_before_483():
@@ -1265,7 +1282,7 @@ def _gd_joined(res, cells):
     from lss_core import gid as gidmod
     infos = res.info['levels']
     ji = res.info['join']
-    lam = [ji['factors'][gidmod.LEVEL_NAMES[k]] for k in range(len(infos))]
+    lam = [ji['factors'].get(gidmod.LEVEL_NAMES[k], (1.0, 0.0)) for k in range(len(infos))]     # one level: none
     edges = np.asarray(infos[0]['edges'])
     nb = len(edges) - 1
     bstep = max(float(np.max(np.abs(np.diff(lv['beta'])))) for lv in infos)
@@ -1505,3 +1522,140 @@ def test_the_gid_raw_view_is_a_frame_over_its_divisor():
         t, b = _gd_angles(view.geom, np.arange(-0.5, nrows), np.arange(-0.5, ncols))
         assert view.distance_mm == 271.0
         assert np.max(np.abs(np.degrees(t) - tth)) <= 1e-12 and np.max(np.abs(np.degrees(b) - beta)) <= 1e-12
+
+
+def _gd_block_sigma(parts, blk, axis):
+    """A band's σ as the Cuts and rods step writes it: √(Σ c² + (Σ j)² + φ²), φ one count once (the largest υ among
+    its nodes where their counting variance Σ (c/υ)² is below 3.5; a band of one row: that row's floor)."""
+    c, j, u, floor = (parts[k][blk] for k in ('counting', 'join', 'one_count', 'floor'))
+    if c.shape[axis] == 1:
+        phi = np.take(np.nan_to_num(floor), 0, axis=axis)
+    else:
+        ok = np.isfinite(u) & (u > 0) & np.isfinite(c)
+        var = np.where(ok, (c / np.where(ok, u, 1.0)) ** 2, 0.0)
+        phi = np.where(var.sum(axis=axis) < 3.5, np.where(ok, u, 0.0).max(axis=axis, initial=0.0), 0.0)
+    return np.sqrt(np.sum(c ** 2, axis=axis) + np.sum(j, axis=axis) ** 2 + phi ** 2)
+
+
+@needs_nx
+def test_a_gid_cut_is_its_q_map_band_summed():
+    """The Cuts and rods step on NX 11 + 12 ('fit' at the header; two levels, so the join part is there): the Q grid
+    is the first row's Qxy inside the last row's range and the rows' Qz, from Q_xy = k0 √(cos²α_t + cos²β −
+    2 cos α_t cos β cos 2θ) and Q_z = k0 (sin α_t + sin β) (1e-12); each node of the map, of its σ and of σ's parts is
+    the barycentric interpolation in the Delaunay triangle of the cells' (Q_xy, Q_z) it falls in, NaN where a corner
+    is (1e-11 of the neighbouring cells' size: the nodes' Q, about 1 Å⁻¹, are some 500 times the triangles' size, and
+    their barycentric coordinates keep that rounding, measured 1.2e-12; on an edge scipy may take the neighbouring
+    triangle); a Qz band summed along Qxy from its first row at or above the band's start up to, not including, its
+    last at or below the end, and a Qxy band along Qz, with σ² = Σ c² + (Σ j)² + φ², one row keeping its own floor
+    (measured equal)."""
+    from scipy.ndimage import maximum_filter
+    from scipy.spatial import Delaunay
+    from lss_core import gid as gidmod
+    from lss_core.experiment import Experiment
+    res = Experiment(SPEC).gid([11, 12], params=dict(GD_FIT), pre=P())
+    q = res.products('Q')
+    k0, a, tt, beta = 2 * np.pi / res.wavelength, res.alpha, np.radians(res.x), np.radians(res.y)
+    qxy = k0 * np.sqrt(np.cos(a) ** 2 + np.cos(beta) ** 2 - 2 * np.cos(a) * np.cos(beta) * np.cos(tt))
+    qz = k0 * (np.sin(a) + np.sin(beta))
+    inner = (qxy[0] < qxy[-1][-1]) & (qxy[0] > qxy[-1][0])
+    assert np.allclose(q['x'][0], qxy[0][inner], rtol=1e-12, atol=0) and np.allclose(q['y'][:, 0], qz[:, 0], rtol=1e-12,
+                                                                                      atol=0)
+    tri = Delaunay(np.column_stack([qxy.ravel(), qz.ravel()]))
+    nodes = np.column_stack([q['x'].ravel(), q['y'].ravel()])
+    simplex = tri.find_simplex(nodes)
+    assert np.all(simplex >= 0)
+    T = tri.transform[simplex]
+    d0, d1 = nodes[:, 0] - T[:, 2, 0], nodes[:, 1] - T[:, 2, 1]
+    b0, b1 = T[:, 0, 0] * d0 + T[:, 0, 1] * d1, T[:, 1, 0] * d0 + T[:, 1, 1] * d1
+    corners = tri.simplices[simplex]
+    cells = [(res.data, q['data']), (res.err, q['err'])] + list(zip(gidmod.error_parts(res.info['join'], res.data.shape),
+                                                                  (q['err_parts'][k] for k in ('counting', 'join',
+                                                                                               'one_count'))))
+    for angles, grid in cells:
+        v = angles.ravel()[corners]
+        want = v[:, 0] * b0 + v[:, 1] * b1 + v[:, 2] * (1.0 - b0 - b1)
+        assert np.array_equal(np.isnan(want), np.isnan(grid.ravel()))
+        near = maximum_filter(np.nan_to_num(np.abs(angles)), size=3).ravel()[corners].max(axis=1)
+        _same(grid.ravel(), want, near + 1e-300, rtol=1e-11)
+    rows, cols = q['y'][:, 0], q['x'][0]
+    bands = [('Q H', (0.5 * (rows[99] + rows[100]), 0.5 * (rows[300] + rows[301])), 100, 300),
+             ('Q H', (rows[400], rows[401]), 400, 401), ('Q V', (cols[10], cols[20]), 10, 20)]
+    for direction, rng, first, stop in bands:
+        got = res.cut(direction, rng)
+        along = direction == 'Q H'
+        blk = np.s_[first:stop, :] if along else np.s_[:, first:stop]
+        axis = 0 if along else 1
+        assert np.array_equal(got[:, 0], cols if along else rows)
+        want, size = q['data'][blk].sum(axis=axis), np.abs(q['data'][blk]).sum(axis=axis)
+        ok = np.isfinite(want)
+        assert ok.sum() > 40 and np.all(np.abs(got[ok, 1] - want[ok]) <= 1e-12 * size[ok])
+        sigma = _gd_block_sigma(q['err_parts'], blk, axis)
+        assert np.allclose(got[:, 2], sigma, rtol=1e-12, atol=0, equal_nan=True) and np.isfinite(sigma).sum() > 40
+    assert np.nanmax(q['err_parts']['join']) > 0
+
+
+@needs_nx
+def test_a_gid_cut_s_peak_errors_are_its_covariance_and_the_distance_s():
+    """The Cuts and rods step's peak fit and the distance's part of a centre, on NX scan 11's map ('fit' at the header,
+    one level): a Gaussian on a line through the Qxy cut over Qz 0 to 0.1 (its peak at 1.467 Å⁻¹, χ²/ν 15) has each
+    error √ of the diagonal of (Jᵀ S⁻² J)⁻¹ from the model's derivatives, not scaled by √(χ²/ν) (1e-12); each bin's
+    ∂2θ/∂D_p is its kept cells' pixels' central differences (± 0.5 mm, at the middle row) weighted by W (1e-10 of
+    itself: a difference of two angles 1e-5 rad apart keeps their rounding, measured 8e-12); a centre's distance σ is
+    |k0² cos α_t cos β sin 2θ / Q_xy| |∂2θ/∂D_p| σ_D at the band's middle β (1e-12, measured equal), and none where
+    the distance is the header's."""
+    import dataclasses
+    from lss_core import gid as gidmod
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    exp = Experiment(SPEC)
+    res = exp.gid([11], params=dict(GD_FIT), pre=P())
+    frames, _ = exp.gid_frames([11], pre=P())
+    _joined, pxs, resp = _gd_check_map(res, frames)
+    band = (0.0, 0.1)
+    fit = res.fit_cut('Q H', band, peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1))[0]
+    x, y, s = res.cut('Q H', band).T
+    s = peaks.noise_sigma(y, s)
+    use = (x >= fit.window[0]) & (x <= fit.window[1]) & np.isfinite(y) & np.isfinite(s)
+    x, y, s = x[use], y[use], s[use]
+    pk = fit.peaks[0]
+    h, c, w = pk.height, pk.centre, pk.fwhm
+    u = (x - fit.x0) / fit.xs
+    prof = np.exp(-4 * np.log(2) * (x - c) ** 2 / w ** 2)
+    F = h * prof + fit.background[0] + fit.background[1] * u
+    assert np.sum(((y - F) / s) ** 2) / (len(x) - 5) == pytest.approx(fit.chi2_dof, rel=1e-12) and fit.chi2_dof > 5
+    J = np.column_stack([prof, h * prof * 8 * np.log(2) * (x - c) / w ** 2, h * prof * 8 * np.log(2) * (x - c) ** 2 /
+                         w ** 3, np.ones_like(x), u])
+    err = np.sqrt(np.diag(np.linalg.inv((J / s[:, None] ** 2).T @ J)))
+    assert np.allclose(err[:3], [pk.height_err, pk.centre_err, pk.fwhm_err], rtol=1e-12, atol=0)
+    assert 1.46 < c < 1.475
+    gp, info = res.params, res.info['levels'][0]
+    edges = np.asarray(info['edges'])
+    nb = len(edges) - 1
+    bedges = np.asarray(info['beta_edges'])
+    bc = 0.5 * (bedges[1:] + bedges[:-1])
+    keep_b = np.zeros(len(bc), bool)
+    keep_b[[int(np.argmin(np.abs(bc - b))) for b in info['beta']]] = True
+    num, den = np.zeros(nb), np.zeros(nb)
+    middle = 0.5 * (gp.row_min + gp.row_max)
+    (level,), (px,), (r_,) = gidmod.pinhole_frames(frames, gp), pxs, resp
+    i, j = np.digitize(px['theta'], edges) - 1, np.digitize(px['beta'], bedges) - 1
+    ok = np.isfinite(px['theta']) & (i >= 0) & (i < nb) & (j >= 0) & (j < len(bc))
+    ok &= keep_b[np.clip(j, 0, len(bc) - 1)] & info['keep'][np.clip(i, 0, nb - 1)]
+    for k, f in enumerate(level):
+        cols = np.arange(f.counts.shape[1])
+        up, down = (dataclasses.replace(f.geom, d_pinhole=f.geom.d_pinhole + d) for d in (0.5, -0.5))
+        delta = np.degrees(_gd_angles(up, [middle], cols)[0][0] - _gd_angles(down, [middle], cols)[0][0]) / 1.0
+        wk = (px['w'][k] * r_[k][None, :])[ok[k]]
+        np.add.at(num, i[k][ok[k]], wk * np.broadcast_to(delta, ok[k].shape)[ok[k]])
+        np.add.at(den, i[k][ok[k]], wk)
+    per = res.info['join']['two_theta_per_mm']
+    at = np.clip(np.digitize(per['two_theta_deg'], edges) - 1, 0, nb - 1)
+    assert np.allclose(per['per_mm'], num[at] / den[at], rtol=1e-10, atol=0) and len(at) > 100
+    beta = gidmod.cut_beta(band, res.alpha, res.wavelength)
+    k0, ca, cb = 2 * np.pi / res.wavelength, np.cos(res.alpha), np.cos(np.radians(beta))
+    t = np.degrees(np.arccos((ca ** 2 + cb ** 2 - (c / k0) ** 2) / (2 * ca * cb)))
+    want = abs(k0 ** 2 * ca * cb * np.sin(np.radians(t)) / c * np.radians(np.interp(t, per['two_theta_deg'],
+                                                                                    per['per_mm']))) * 1.2
+    got = gidmod.centre_distance_error(res.info['join'], c, 'Q', res.alpha, res.wavelength, beta, error_mm=1.2)
+    assert got == pytest.approx(want, rel=1e-12) and got > 0
+    assert res.cut_distance_errors('Q H', band, [fit]) is None          # the header's distance: no error known

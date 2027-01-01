@@ -4122,3 +4122,9 @@ recipe, it writes the defaults and says so. No number in any data file moves: th
   NX 11 + 12, with 'fit' and with 'beam': the map and its σ rebuilt from the frames' pixels agree to 1e-12.
 - **The Raw data view** is written as one frame over its divisor, times its gain and A(n), on its pixels' exact 2θ
   and β. In a map's derivation it shows as no step of the map.
+- **The cuts and rods.** The map regridded on (Qxy, Qz): its cells' Q, and each node the linear interpolation of
+  its triangle's cells. A band is summed from its first row to the one before its last, the join part adding
+  linearly and one count once. The peak fits' errors are the fit's covariance's own, never scaled by √(χ²/dof). With
+  a calibrated distance, a centre along Qxy also takes the distance's error. The derivation writes each cut the
+  export recorded: the Qxy cut with its fit, and the rod. Checked on NX: the cuts, their σ and a fit's errors agree
+  to 1e-12.

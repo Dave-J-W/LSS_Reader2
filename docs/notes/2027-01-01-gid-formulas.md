@@ -13,7 +13,11 @@ a number: the formulas are written down, and no reduction changes. The pattern i
 
 - **Written in steps.** `derivation.PARTLY` holds an experiment being written, step by step: the steps that have
   their formulas so far. The others keep "formula to come". `tests/test_derivation.py` keeps `MATH` to `DONE`'s steps
-  and these. The first commit wrote the map's steps and the Raw data view.
+  and these. The first commit wrote the map's steps and the Raw data view; the second the cuts and rods, and GID
+  moved to `DONE` (`PARTLY` is empty again).
+- **Every recorded call.** The layout's export records three recipes for a map: the map's, its Qxy cut with the peaks
+  fitted, and its rod, each the map's call with its `gid_cut`. `Context.calls` holds all of them (`calls_of`); the
+  map's steps read the first, `call_of`'s.
 - **The recipe's map call.** `CALLS['Experiment.gid']` is `('gid',)`. Its `params` are read, never executed: a
   GIDParams' text through `lss_core.live.value`, or a dict of settings on GIDParams' defaults, as `Experiment.gid` takes
   one. The record's `pre` says the frame scale. Where no recipe is recorded, the defaults are written, and the map's
@@ -58,6 +62,32 @@ a number: the formulas are written down, and no reduction changes. The pattern i
   photon were read, not measured.
 - **The Raw data view (I74).** NX scan 11, frames 0 and 20: the image and the corners' angles, measured equal.
 
+## The cuts and rods (`GIDResult.cut`, `fit_cut`, `cut_distance_errors`; `gid.products`, `cut_map`)
+
+- **The Q map:** each cell at Q_xy = k0 √(cos²α_t + cos²β − 2 cos α_t cos β cos 2θ) and Q_z = k0 (sin α_t + sin β),
+  α_t the first frame's true incidence. The grid is the first row's Q_xy inside the last row's range and the rows'
+  Q_z; with relax it is the largest rectangle, filled with 1e-10. The map, its σ and σ's parts are interpolated
+  linearly in the Delaunay triangles of the cells' Q (scipy's griddata): σ is regridded, not the variance.
+- **A cut:** a Qz band summed along Qxy ('Q H'), or a Qxy band along Qz ('Q V'), from the first row at or above the
+  band's start up to, not including, the last at or below its end (the window's arithmetic). σ² = Σ c² + (Σ j)² +
+  φ²: the join part adds linearly, and one count φ is added once where the band's counting variance is below 3.5.
+- **Its peaks:** the Line cuts' weighted least squares, the errors the covariance's own, not scaled by √(χ²/ν).
+  Along Q_xy, a centre also takes the calibrated distance's σ: |∂Q_xy/∂2θ| |∂2θ/∂D_p| σ_D at the band's middle β,
+  where ∂2θ/∂D_p is each bin's W-weighted central difference (± 0.5 mm). It is added to the fit's in quadrature. A
+  header or typed distance gives none.
+
+**Checked on NX (measured):**
+
+- **The cuts (I75).** NX 11 + 12, 'fit' at the header. The grid agrees to 1e-12 (measured 2e-15). The regridding
+  agrees to 1e-11 of the neighbouring cells' size (measured 1.2e-12): the nodes' Q, about 1 Å⁻¹, are some 500 times
+  the triangles' size, and their barycentric coordinates keep that rounding. On an edge, scipy may take the
+  neighbouring triangle. A Qz band of 200 rows, a band of one row, and a Qxy band of 10 columns: the sums and σ were
+  measured equal.
+- **The fits (I76).** NX scan 11's map: a Gaussian on a line through its Qxy peak at 1.467 Å⁻¹ (χ²/ν 15). Its errors
+  are √ of the diagonal of (Jᵀ S⁻² J)⁻¹ to 1e-12; scaled they would be √15 ≈ 3.9 times larger. Each bin's ∂2θ/∂D_p
+  agrees to 1e-10 of itself (measured 8e-12: a difference of two angles 1e-5 rad apart keeps their rounding). A
+  centre's distance σ at σ_D = 1.2 mm was measured equal. With the header's distance there is none.
+
 **Where the code differs from its words (read):**
 
 - `pinhole`'s module docstring writes W = M · A(2θ_c) · P(2θ_c, β_r) · R(c) and σ = √ΣN/ΣW on one 2θ grid. The code
@@ -80,5 +110,7 @@ a number: the formulas are written down, and no reduction changes. The pattern i
   variance of FF·n is FF²·n, not FF·n. This is noted here, not changed.
 - The layout's Raw data page lists its frames at the header's distance (`gid_views` without params), whatever
   distance the map was made at.
+- A cut's grid takes its Q_xy from the map's first row. The cells' own Q_xy move with β along each 2θ bin, so a node
+  sits between cells, and its value is interpolated. Only the first row's nodes are cells.
 - The record holds the distance mode, not the calibrated distance. Its value is in the result's
   `info['join']['distance']`, so the derivation writes D̂_p as a symbol.

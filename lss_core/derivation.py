@@ -89,7 +89,8 @@ class Context:
     call that made it (a dict of 'method', 'args' and 'kwargs' as ``Provenance.recipe`` keeps it; None where no recipe
     is recorded, as in a script's own result); ``background_factor``, the factor of the record's background part
     (None: nothing subtracted) and ``background_rows`` its rows; ``error_terms``, the error model's terms where the
-    record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used."""
+    record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used; ``calls``, every call of
+    the recipe that makes the reduction (``calls_of``: a GID map's and those of its cut and rod)."""
     pre: object
     kind: str
     rows: tuple = ()
@@ -103,6 +104,7 @@ class Context:
     background_rows: tuple = ()
     error_terms: object = field(default=None, compare=False, hash=False)
     left_out: tuple = ()
+    calls: tuple = field(default=(), compare=False, hash=False)
 
 
 MATH = {}
@@ -427,10 +429,10 @@ def _c_absorbers(ctx):
 # not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
 # (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
 
-DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity')     # with formulas; the others' to come
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'GID')    # with formulas; others to come
 # an experiment being written step by step: the steps that have their formulas so far (the others say "formula to
 # come"; tests/test_derivation.py keeps MATH to DONE's steps and these)
-PARTLY = {'GID': ('Frame scale', 'Background in counts', 'Per-frame weights', 'Pinhole map', 'Raw data view')}
+PARTLY = {}
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
@@ -471,6 +473,16 @@ def call_of(prov):
         if isinstance(c, dict) and c.get('method') in want:
             return c
     return None
+
+
+def calls_of(prov):
+    """Every call of ``prov``'s recipe whose method makes its reduction (``CALLS``), in order: ``call_of``'s first, and
+    the others (a GID map's recipe, then its cut's and its rod's, each the map's call with its ``gid_cut``)."""
+    rec = getattr(prov, 'recipe', None)
+    if not isinstance(rec, dict):
+        return ()
+    want = CALLS.get(prov.reduction, ())
+    return tuple(c for c in rec.get('calls') or () if isinstance(c, dict) and c.get('method') in want)
 
 
 def _arg(ctx, name):
@@ -561,6 +573,14 @@ def _own_values(experiment, step, ctx):
     if (experiment, step) == ('GID', 'Frame scale') and ctx.rows:
         spans = (('s_k', _span([r.scale for r in ctx.rows])), ('n_k', _span([r.n for r in ctx.rows])))
         out += [(k, s) for k, s in spans if s]
+    if (experiment, step) == ('GID', 'Cuts and rods') and ctx.calls:
+        try:
+            for direction, rng, fitted, fit in _gd_cut_calls(ctx):
+                out.append(('cut', '%s %s' % (direction, _said(rng))))
+                if fitted:
+                    out.append(('fit', str(fit or 'FitOptions()')))
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+            pass
     if experiment == 'GID' and step in GID_SHOWN and ctx.call is not None:
         try:                           # a recipe is a file a user can edit: its values never stop a derivation
             p = _gd_params(ctx)[1]
@@ -1628,6 +1648,106 @@ def _gd_map(ctx):
     return Math(value, error, syms, why='; '.join(words), refs=(COWAN,))
 
 
+def _gd_cut_calls(ctx):
+    """(direction, (lo, hi), fitted, the fit's FitOptions text) of each GID cut the recipe records (a call's
+    ``gid_cut``: the layout's Qxy cut with its fit, and its rod), in order."""
+    out = []
+    for c in ctx.calls:
+        gc = c.get('gid_cut')
+        if not gc:
+            continue
+        args, kws = list(gc[0] or ()), dict(gc[1] or {}) if len(gc) > 1 else {}
+        direction = str(args[0] if args else kws.get('direction'))
+        rng = args[1] if len(args) > 1 else kws.get('range')
+        out.append((direction, (float(rng[0]), float(rng[1])), bool(c.get('fitted')), c.get('fit')))
+    return out
+
+
+_GD_Q = _rows(
+    r'Q_{xy,b\beta} = k_0\sqrt{\cos^2\alpha_t + \cos^2\beta - 2\cos\alpha_t\cos\beta\cos 2\theta_b},\qquad Q_{z,\beta} = '
+    r'k_0\big(\sin\alpha_t + \sin\beta\big),\qquad k_0 = \frac{2\pi}{\lambda}',
+    r'M_{\xi\zeta} = \sum_{c\,\in\,\triangle_{\xi\zeta}} \omega_{\xi\zeta,c}\,I_c,\qquad \sigma_{\xi\zeta} = '
+    r'\sum_{c\,\in\,\triangle_{\xi\zeta}} \omega_{\xi\zeta,c}\,\sigma_c\ \ \text{(each of its parts likewise)}')
+_GD_CUT_SYMBOLS = (
+    (r'I_c, \sigma_c', "the map's cells (Pinhole map) at their (Q_xy, Q_z)"),
+    (r'\xi, \zeta', "a node of the Q grid: Q_xy the first row's cells inside the last row's Q_xy range, Q_z the rows' "
+                     "(with relax, the largest rectangle: ncols × the map's Q_xy span over the first row's bins, "
+                     "evenly, 1e-10 outside)"),
+    (r'\triangle_{\xi\zeta}, \omega', "the Delaunay triangle of the cells' (Q_xy, Q_z) the node falls in and its barycentric "
+                                "coordinates (scipy's linear griddata); NaN outside the data"),
+    (r'c, j, \upsilon', "a node's counting part, join part and the σ of one count, regridded as σ is"),
+    (r'\phi', "one count, once for the band: the largest υ among its nodes where their counting variance Σ(c/υ)² is "
+              "below 3.5 (gid.block_floor); a band of one row keeps that row's own (√(σ² − c² − j²) on the Q grid)"))
+
+
+def _gd_cut_tex(direction, rng):
+    """(value, error) in LaTeX of one GID cut (gid.cut_map): 'H' sums the Qz rows along Qxy, 'V' the Qxy columns along
+    Qz, from the first at or above the range's start up to, not including, the last at or below its end."""
+    h = str(direction).split()[-1].upper().startswith('H')
+    i, a, q = ('\\xi', '\\zeta', 'Q_{z,\\zeta}') if h else ('\\zeta', '\\xi', 'Q_{xy,\\xi}')
+    ends = r'%s_1 = \min\{%s:\ %s \ge Q_1\},\ \ %s_2 = \max\{%s:\ %s \le Q_2\}' % (a, a, q, a, a, q)
+    if rng is not None:
+        ends += r',\qquad Q_1 = %s,\ Q_2 = %s' % (_num(rng[0]), _num(rng[1]))
+    value = r'I_{%s} = \sum_{%s=%s_1}^{%s_2 - 1} M_{\xi\zeta},\qquad %s' % (i, a, a, a, ends)
+    error = (r'\sigma^2_{I_{%s}} = \sum_{%s=%s_1}^{%s_2 - 1} c_{\xi\zeta}^2 + \Big(\sum_{%s=%s_1}^{%s_2 - 1} '
+             r'j_{\xi\zeta}\Big)^2 + \phi^2' % (i, a, a, a, a, a, a))
+    return value, error
+
+
+_GD_DISTANCE_IN_CENTRE = _rows(
+    r'\sigma_{c,D} = \Big|\frac{\partial Q_{xy}}{\partial 2\theta}\Big|\,\Big|\frac{\partial 2\theta}{\partial D_p}\Big|'
+    r'\,\sigma_{D_p},\qquad \frac{\partial Q_{xy}}{\partial 2\theta} = \frac{k_0^2\cos\alpha_t\cos\beta\,\sin 2\theta}'
+    r'{Q_{xy}},\qquad \cos 2\theta = \frac{\cos^2\alpha_t + \cos^2\beta - (Q_{xy}/k_0)^2}{2\cos\alpha_t\cos\beta}',
+    r'\frac{\partial 2\theta}{\partial D_p}\Big|_b = \frac{\sum_{b} W_{k,ij}\,\delta_{k,j}}{\sum_{b} W_{k,ij}},\qquad '
+    r'\delta_{k,j} = \frac{2\theta_{k,i_m j}(D_p + h) - 2\theta_{k,i_m j}(D_p - h)}{2h},\ \ h = 0.5\ \mathrm{mm},\ \ '
+    r'i_m = \tfrac{1}{2}(i_{\min} + i_{\max})')
+
+
+@_math(GD, 'Cuts and rods')
+def _gd_cuts(ctx):
+    known, p = _gd_params(ctx)
+    cuts = _gd_cut_calls(ctx)
+    relax = bool(_arg(ctx, 'relax')[1]) if known else False
+    q = _GD_Q + (r' \\ \text{relax: the largest rectangle, } 10^{-10} \text{ outside the data}' if relax else '')
+    if known and not cuts:
+        return Math(_rows(q, _gd_cut_tex('Q H', None)[0]), '', (), applied=False,
+                    why='the recipe makes no cut: the map alone (a cut is GIDResult.cut, a rod its Q V cut)')
+    if not known:
+        v, e = _gd_cut_tex('Q H', None)
+        return Math(_rows(q, v, r'\text{or, a rod (Q V): } ' + _gd_cut_tex('Q V', None)[0]), e, _GD_CUT_SYMBOLS,
+                    why="a band of the map's Q grid summed (GIDResult.cut, the window's arithmetic); the cuts are %s"
+                        % NOT_RECORDED)
+    values, errors, syms, words, refs = [q], [], _GD_CUT_SYMBOLS, [], ()
+    calibrated = not p.pinhole_distance_mm and p.distance == 'calibrate'
+    for direction, rng, fitted, fit in cuts:
+        v, e = _gd_cut_tex(direction, rng)
+        values.append(v)
+        errors.append(e)
+        words.append('%s over %s%s' % (direction, _said(rng), ', its peaks fitted (%s)' % (fit or 'FitOptions()')
+                                       if fitted else ''))
+        if fitted and not refs:
+            shape, background = _fit_options(fit)
+            f = peak_fit_math(shape, background, '')
+            values.append(f.value)
+            errors.append(f.error)
+            syms += f.symbols + ((r'I_i, x_i', "the cut's points and their Q"),)
+            if calibrated and str(direction).split()[-1].upper().startswith('H'):
+                errors.append(_GD_DISTANCE_IN_CENTRE)
+                syms += ((r'\sigma_{c,D}', "the σ a fitted centre takes from the S4–detector distance's error "
+                                            "(GIDResult.cut_distance_errors, #498, #503): added to the fit's in "
+                                            "quadrature; along Q_xy only, at the β of the band's middle Q_z; ∂2θ/∂D_p "
+                                            "each bin's over its kept cells' pixels (W with the levels' factors), "
+                                            "interpolated linearly between the bins"),)
+            refs = f.refs
+    why = ("the recipe's cuts: %s; the window's arithmetic (a band's last row is not summed); the join part adds "
+           "linearly, one count once (#245, #448)" % '; '.join(words))
+    if any(fitted for _d, _r, fitted, _f in cuts):
+        why += ("; the peaks by weighted least squares, the errors the covariance's own, not scaled by √(χ²/ν) "
+                "(#739)%s" % ("; a centre along Q_xy also takes the calibrated distance's σ" if calibrated else
+                              "; no distance σ in a centre (the header's or a typed D_p has no error known)"))
+    return Math(_rows(*values), _rows(*errors), syms, why=why, refs=refs)
+
+
 @_math(GD, 'Raw data view')
 def _gd_raw(ctx):
     value = _rows(r"R_{ij} = \frac{N_{ij}}{M}\,g\,A(n),\qquad (2\theta, \beta)\ \text{at the pixels' corners } (i \pm "
@@ -1972,7 +2092,8 @@ def derive(prov, experiment=None, own=True):
 def own_context(prov):
     """The ``Context`` of an experiment's own steps for the record ``prov``: the settings, rows, reading and error
     model of its frames (its first part that is not a background, or itself), the factor and rows of its background
-    part, and the recipe's call that made it (``call_of``), the error model's terms and the rows left out."""
+    part, and the recipe's call that made it (``call_of``) with all of its calls (``calls_of``), the error model's
+    terms and the rows left out."""
     parts = prov.parts or (prov,)
     back = next((p for p in parts if p.reduction == prereduce.BACKGROUND), None)
     main = next((p for p in parts if p.reduction != prereduce.BACKGROUND), prov)
@@ -1982,7 +2103,7 @@ def own_context(prov):
                    call_of(prov), None if back is None else back.background_factor,
                    () if back is None else tuple(back.rows),
                    (em or {}).get('terms') if isinstance(em, dict) else None,
-                   tuple(x for p in parts for x in p.left_out))
+                   tuple(x for p in parts for x in p.left_out), calls_of(prov))
 
 
 def _written(fn, ctx):
@@ -1991,7 +2112,7 @@ def _written(fn, ctx):
     try:
         return fn(ctx)
     except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:
-        m = fn(dataclasses.replace(ctx, call=None))
+        m = fn(dataclasses.replace(ctx, call=None, calls=()))
         return dataclasses.replace(m, why="%s (the recipe's values could not be read: %s)" % (m.why, e))
 
 
