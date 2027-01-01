@@ -1860,7 +1860,9 @@ class Experiment:
         else:
             res = self._cut_pixels(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode,
                                    reject, ignore_negative, distance, db_pos, pinhole, progress, scans)
-        res.provenance = prereduce.frame_provenance(self, frames, pre, 'Experiment.cut', errors=model)     # #938
+        res.provenance = prereduce.frame_provenance(                # #938; #961 row 4: the background's frames too
+            self, frames, pre, 'Experiment.cut', errors=model,
+            background=self._background_frames(background, pre) if background else None, background_factor=fac)
         return res
 
     def _cut_pixels(self, det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode, reject,
@@ -2213,8 +2215,9 @@ class Experiment:
                               labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
         res.band = tuple(band)                          # the frame's columns, not the crop's
         res.scans = sorted(int(s) for s in scans)
-        res.provenance = prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs',
-                                                    errors=model)                                 # #938
+        res.provenance = prereduce.frame_provenance(     # #938; #961 row 4: the background's frames, taken off at 1
+            self, [f for _k, f in chosen], pre, 'Experiment.gioxs', errors=model,
+            background=self._background_frames(want, pre) if background else None)
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
@@ -2307,7 +2310,9 @@ class Experiment:
                                      sorted(int(s) for s in scans), settings, [float(g.monitor) for g in chosen],
                                      [int(g.absorber) for g in chosen], provenance=prereduce.frame_provenance(
                                          self, chosen, pre, 'Experiment.gisaxs_frame', raw=bool(raw_counts),
-                                         errors=model))                                           # #938
+                                         errors=model, background_factor=fac, background=(   # #938; #961 row 4
+                                             self._background_frames(self._gisaxs_background_frames(background),
+                                                                     pre, listing) if background else None)))
 
     def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
                absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
@@ -2725,10 +2730,7 @@ class Experiment:
         frame is read. ``pre`` (#933, a PreReduction): what each frame is divided by (``frames``), with its gain, its
         absorber factor (the first background scan's own by default), the bad-pixel pass and the flat field."""
         det = _pilatus(pre, divisor.error_model(as_model(errors), pre.divide_by))
-        want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
-        frames = [f for f in self.frames(sorted(want), **_dkw(pre.divide_by)) if f.index in want[f.scan]]
-        if not frames:
-            raise ValueError('no background frames with images in %s' % (background,))
+        frames = self._background_frames(background, pre)
         af = self._frame_absfac(frames[0].scan, pre)
         data, errs, absn, mons, gains = {}, {}, [], [], []
         for k, f in enumerate(frames):
@@ -2741,6 +2743,16 @@ class Experiment:
             gains.append(self._scan_gain(f.scan, pre))
         det.sumFiles(data, errs, absfac=af, absnum=absn, mon=mons, gain=gains, tag='bg')
         return np.array(det.imageData), np.array(det.errorData), det.monitorTerms
+
+    def _background_frames(self, background, pre, listing=None):
+        """The Frames of ``background`` ({scan: [points]}) that have an image, listed with ``pre``'s divisor: the ones
+        ``_background_image`` averages, and a result's record names (#961 row 4, ``prereduce.background_part``).
+        ValueError where there are none. ``listing``: as ``frames``."""
+        want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
+        frames = [f for f in self.frames(sorted(want), listing, **_dkw(pre.divide_by)) if f.index in want[f.scan]]
+        if not frames:
+            raise ValueError('no background frames with images in %s' % (background,))
+        return frames
 
     def _scan_gain(self, scan, pre):
         """The gain factor of ``scan``'s frames for what ``pre`` (#933, a PreReduction) divides by, as ``cut`` takes
@@ -2836,6 +2848,10 @@ class Experiment:
         res.doubt = doubt
         res.doubt_notes = doubt.notes() if doubt is not None else None
         res.provenance = gidmod.provenance(frames, gp, pre if given is not None else gidmod.pre_of(gp, pre))   # #938
+        if background:                                      # #961 row 4: the background's frames, as B was made
+            res.provenance = prereduce.with_background(res.provenance, prereduce.background_part(
+                self, self._background_frames(background, pre), pre, background_factor,
+                divisor.error_model(as_model(errors), pre.divide_by)))
         return res
 
     def monitor_doubt(self, scans, monitor_doubt=None, witness='auto'):

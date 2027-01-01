@@ -366,6 +366,24 @@ scan's level out. A GID map's settings are those of its `params` (a script's def
 as collected, the absorbers in). A Dynamics run holds two `parts`, its GID frames' and its MCA spectra's;
 `Provenance.combined([...])` joins records (one kind: their rows in turn).
 
+A background subtracted is a part of its own (2027-01-01, #961 row 4): `cut`, `gioxs`, `gisaxs_frame` and
+`gisaxs`, and `gid` called with `background=` give a record of two parts, the frames' own (as without a
+background) and the background's, `reduction == 'background'`, a row per background frame with the factors the
+background image applied (the first background scan's absorber factor for every frame, as
+`Experiment._background_image` takes it) and `background_factor`, the factor it was taken off at (1 for `gioxs`):
+
+```python
+p = exp.gioxs([6], background=[7]).provenance
+own, bg = p.parts                   # own: the record without the background; bg: scan 7's 27 frames
+bg.background_factor                # 1.0
+B = exp._background_image(exp.every_frame([7]), None, PreReduction())[0]   # the mean of their counts over bg.rows' n
+```
+
+`prereduce.frame_provenance(..., background=frames, background_factor=1.0)` makes one (the background's Frames
+as `Experiment._background_frames` lists them); `prereduce.background_part(exp, frames, pre, factor, errors)` and
+`prereduce.with_background(record, part)` are its pieces. `Provenance.combined` keeps a background part apart,
+one per factor, with each of its frames once.
+
 The Experiment layout's File › Export… writes `<stem>.provenance.json` beside each run it writes (the
 settings, every row, the reader's version and the files it goes with); a result's own `save` writes no
 such file, so no file format changes. A recipe carries the settings (`pre=PreReduction(...)` where its

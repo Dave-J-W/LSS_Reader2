@@ -11,6 +11,7 @@ divided by nothing with the absorbers kept in) and on the synthetic energy scan 
 in each spectrum's window). File › Export… writes ``<stem>.provenance.json`` beside a run's files and leaves the
 files as the page writes them; a result's own ``save`` writes none.
 """
+import dataclasses
 import json
 import os
 import shutil
@@ -207,6 +208,80 @@ def test_a_dynamics_run_holds_its_frames_and_its_spectra(tmp_path):
     assert sorted((r.scan, r.point + 1) for r in prov.parts[1].rows) == sorted(res.spectra)
     assert prov.describe().startswith('Experiment.dynamics: %d Pilatus frames of scans 1, 3, 5, 7, 9, 11 and %d '
                                       'Vortex spectra' % (len(res.frames), len(res.spectra)))
+
+
+# ---- a background leaves its trace (#961 row 4)
+
+def _counts(exp, frame):
+    """A frame's counts as the background image reads them (its reading, flat field and bad-pixel pass): the image
+    of that frame alone under ``COUNTS``, divided by 1 with the absorbers in and no gain."""
+    return exp._background_image({frame.scan: [frame.index]}, None, COUNTS)[0]
+
+
+@needs_nx
+def test_a_background_subtracted_is_a_part_of_its_own(nx_gain):
+    """The audit's check (#961 row 4): GIOXS of scan 6 with every frame of scan 7 as its background gave the record of
+    GIOXS without one. Now it holds that record, as it was, and a part for the background: reduction 'background',
+    scan 7's frames, the factor (GIOXS takes B off at 1) and a note; the cut, GISAXS's map and a scripted GID map with
+    ``background=`` too, at the factor given."""
+    pre = P()
+    plain = nx_gain.gioxs([6], pre=pre).provenance
+    sub = nx_gain.gioxs([6], background=[7], pre=pre).provenance
+    assert sub.to_dict() != plain.to_dict() and 'background_factor' not in plain.to_dict()
+    own, bg = sub.parts
+    assert own.to_dict() == plain.to_dict()
+    assert (bg.reduction, bg.kind, bg.background_factor) == ('background', 'pilatus', 1.0)
+    assert [(r.scan, r.point) for r in bg.rows] == [(f.scan, f.index) for f in nx_gain.frames([7])]
+    assert bg.notes[0].startswith('background × 1 subtracted') and {r.gain for r in bg.rows} == {2.5}
+    assert 'and the background (27 Pilatus frames of scan 7) × 1 subtracted;' in sub.describe()
+    d = json.loads(json.dumps(sub.to_dict(), allow_nan=False))
+    assert d['parts'][1]['reduction'] == 'background' and d['parts'][1]['background_factor'] == 1.0
+    some = {7: [0, 3, 5]}
+    for res in (nx_gain.cut([6], 'Pix V', (90, 100), background=some, background_factor=0.5, pre=pre),
+                nx_gain.gisaxs([6], points={6: [0]}, background=some, background_factor=0.5, pre=pre),
+                nx_gain.gid([12], background=some, background_factor=0.5, pre=pre)):
+        part = res.provenance.parts[-1]
+        assert (part.reduction, part.background_factor) == ('background', 0.5), res.provenance.reduction
+        assert [(r.scan, r.point) for r in part.rows] == [(7, 0), (7, 3), (7, 5)]
+        assert res.provenance.parts[0].reduction != 'background' and len(res.provenance.parts) == 2
+
+
+@needs_nx
+def test_the_background_parts_rows_give_back_its_image_and_its_counts(nx_gain):
+    """The background part's rows are the normalisation ``Experiment._background_image`` applies: B is the mean of
+    the frames' counts over their n, and each frame's own image (that frame alone as the background) times its n is
+    its counts (I60), the derivation's n = M / (A(n) g) its row's; 1e-12. Scan 7's absorbers are in at 31 units and
+    scan 8's at 24 (A(n) = 1.5e5 and 5.6e3), Monc's gain 2.5; NX is at one energy, so the first scan's absorber
+    factor, which the image takes for every frame, is each frame's own."""
+    pre = P()
+    bg = {7: [0, 1, 2], 8: [0, 1]}
+    part = nx_gain.cut([6], 'Pix V', (90, 100), background=bg, pre=pre).provenance.parts[-1]
+    frames = [f for f in nx_gain.frames([7, 8]) if f.index in bg[f.scan]]
+    assert [(r.scan, r.point) for r in part.rows] == [(f.scan, f.index) for f in frames]
+    assert {r.gain for r in part.rows} == {2.5} and {r.absorber for r in part.rows} == {31, 24}
+    counts = [_counts(nx_gain, f) for f in frames]
+    _close(np.mean([c / r.n for c, r in zip(counts, part.rows)], axis=0), nx_gain._background_image(bg, None, pre)[0])
+    for f, c, r in zip(frames, counts, part.rows):
+        assert r.divisor / (r.absorber_factor * r.gain) == pytest.approx(r.n, rel=1e-15)
+        _close(nx_gain._background_image({f.scan: [f.index]}, None, pre)[0] * r.n, c)
+
+
+def test_background_parts_stay_apart_and_each_frame_once_when_records_are_combined():
+    """A track's frames each had the one background taken off (#961 row 4): combined, the frames' rows follow one
+    another and the background's frames are there once, a part of its own per factor; ``with_background`` of None is
+    the record as it was."""
+    rows = (Factors.of(6, 0, 2e5, 1.0, 41, 6.3e6), Factors.of(6, 1, 2e5, 1.0, 41, 6.3e6))
+    brow = (Factors.of(7, 0, 2e5, 1.0, 31, 1.5e5),)
+    own = [Provenance(P(), 'pilatus', (r,), 'Experiment.gisaxs_frame', 'Monc') for r in rows]
+    part = Provenance(P(), 'pilatus', brow, 'background', 'Monc', ('note',), background_factor=1.0)
+    frames = [prereduce.with_background(p, part) for p in own]
+    assert prereduce.with_background(own[0], None) is own[0]
+    track = Provenance.combined(frames, 'Experiment.gisaxs_track')
+    assert track.reduction == 'Experiment.gisaxs_track' and [p.reduction for p in track.parts] == [
+        'Experiment.gisaxs_frame', 'background']
+    assert track.parts[0].rows == rows and track.parts[1].rows == brow and track.parts[1].background_factor == 1.0
+    other = dataclasses.replace(part, background_factor=0.5)
+    assert len(Provenance.combined([frames[0], prereduce.with_background(own[1], other)]).parts) == 3
 
 
 # ---- for JSON, and the file

@@ -3990,3 +3990,17 @@ who touches nothing.
   `mca_line_options`: the old GUI's MCA › Fit setup edits them); taken when a file opens, or at File › Reload. Each
   control edits the preference the code already read, through the old window when the layout was opened from it, so
   nothing changes until one is changed. Addendum: `exp.interim` and its three groups.
+
+## Provenance for backgrounds, tracks and saved results (2027-01-01, #961)
+
+The owner, 2027-01-01: "We must make the reduction less black-boxed in all cases." The black-box audit found results
+whose `.provenance.json` left out part of how they were made. No number in any data file changes: these are records.
+
+- **A background subtracted is in the sidecar.** Before, a run with a background had the same `.provenance.json` as
+  the run without one (GIXOS of NX scan 6 with every frame of scan 7 as its background, checked). Now the record of
+  a line cut, GIXOS's profiles, a GISAXS map and a GID map made with a background has two parts: the frames' own, as
+  before, and the background's (reduction `background`): each background frame's scan, point, divisor, gain and
+  absorber factor as the background image applied them, the factor it was taken off at (`background_factor`; GIXOS
+  takes it off at 1), and a note. Its sentence says so: "… and the background (27 Pilatus frames of scan 7) × 1
+  subtracted". The derivation gives the background part every step of the Pilatus chain, the steps that make the
+  background image, and none of the experiment's own.
