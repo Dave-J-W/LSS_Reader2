@@ -175,9 +175,10 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     rod_rows = gidpeaks.rows_summed(np.asarray(prod['x'], float)[0, :], rband)
     md = st.get('monitor_doubt')                           # #621: the monitor rule the map was made with
     more = [] if md is None else ['monitor_doubt=%r' % (md,)]
-    if errors_model(st) is not None:                       # the Errors pane's model, when not the default
-        from lss_core import errors as errmod
-        more.append(errmod.script_kw(errors_model(st)))
+    from lss_core import errors as errmod
+    # the Errors pane's model, always named (#961), as every other recipe names it: lss_core.live remakes a 'gid'
+    # recipe without errors= under 'legacy' (written before 2026-11-28), which the map was not made with
+    more.append(errmod.script_kw(errors_model(st) or errmod.DEFAULT))
     from lss_core import divisor
     p = _divide.pre(st.get('divide'))
     if not p.keywords_say_all():                           # #933: the object, the map's params as made from it

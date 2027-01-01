@@ -120,6 +120,21 @@ def test_the_map_cut_fits_and_rod_equal_the_core(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
+def test_the_recipes_always_name_the_error_model(tmp_path):
+    """#961 batch B: the map's, the cut's and the rod's recipes name the Errors pane's model at the default too, as
+    every other recipe does: lss_core.live remakes a 'gid' recipe without errors= under 'legacy' (a recipe written
+    before 2026-11-28), which the map was not made with. No number moves today (the pinhole patch reads no frame
+    errors: NX 12's map remakes to the bit either way); one would the day a legacy patch or a background reaches it."""
+    from lss_core import errors as errmod
+    spec, scans = _set(tmp_path)
+    r = G.gid_job(Experiment(spec), scans, dict(G.DEFAULTS))
+    for rec in (r.map_recipe, r.cut_recipe, r.rod_recipe):
+        assert errmod.script_kw(errmod.DEFAULT) in rec, rec
+        assert errmod.as_model(live.parse(rec).kwargs['errors']) == errmod.DEFAULT
+    legacy = G.gid_job(Experiment(spec), scans, dict(G.DEFAULTS, errors='legacy'))
+    assert "errors='legacy'" in legacy.map_recipe and errmod.script_kw(errmod.DEFAULT) not in legacy.map_recipe
+
+
 def test_typed_bands_are_used_and_written_back(qapp, recorder, tmp_path):
     spec, scans = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'), scans, qz_range='0:0.3', qxy_range='1.3:1.4')

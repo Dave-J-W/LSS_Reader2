@@ -3908,3 +3908,7 @@ did not follow a setting the layout shows; each has its before and after in the 
   but their recipes (the Script pane, the saved workbook items, Live) named the default, so a remake gave other error
   bars (on NX scan 6, up to 12.7 % under Legacy). Now the recipes name the page's model and remake its error columns;
   at the default they read as before.
+- **GID's recipes always name the error model.** The map's, the cut's and the rod's recipes named `errors=` only away
+  from the default model, and a remake reads a GID recipe without it as Legacy (a recipe of before 2026-11-28). Now
+  they always name it, as every other recipe does. No number moves today: the pinhole patch reads no frame errors, so
+  NX 12's map remade the same to the bit either way; one would the day a legacy patch or a background reaches the page.

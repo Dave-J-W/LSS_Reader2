@@ -290,7 +290,9 @@ The default, a Gaussian of 0.04 % at every count, and the Student t
 (SR570 + V2F). The window's
 Errors pane sets the same model (Budget, counting scale 1.12, by default), and the Script pane always writes
 the matching `errors=`. A saved recipe without `errors=` was written before 2026-11-28 and remakes with
-legacy errors (`lss_core.live.remake`).
+legacy errors (`lss_core.live.remake`). The Experiment layout's GID map, cut and rod recipes name it at the
+default model too since 2027-01-01 (#961); before, a default-model GID recipe without it remade under legacy, with
+the same numbers, since the pinhole patch reads no frame errors.
 
 ## The Script pane
 
