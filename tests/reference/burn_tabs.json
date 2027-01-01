@@ -2566,7 +2566,7 @@
         ""
        ],
        "xlabel": "",
-       "ylabel": "Intensity\n/ Monc"
+       "ylabel": "Intensity / Monc / gain\nabsorbers out"
       },
       {
        "children": [
@@ -5286,7 +5286,7 @@
        ""
       ],
       "xlabel": "Time under the beam (s)",
-      "ylabel": "Reflected\nintensity / Monc"
+      "ylabel": "Reflected intensity / Monc\nabsorbers in"
      },
      {
       "children": [],

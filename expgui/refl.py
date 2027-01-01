@@ -55,6 +55,8 @@ DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0
                 errors='default', low_qz_slit=False, roi_bad_pixel=False,
                 between_scans=bool(_patching.DEFAULT_BETWEEN_SCANS), drops=None, factors=None)
 ROI_BAD_PIXEL_FACTOR = 10           # the owner, 2026-12-02 (#395): when the pass is used, the factor is 10
+# Raw data's ROI and background chart: its tooltip names the rows' units, as its axis does (#961: it said per Monc)
+COUNTS_TIP = 'ROI (●) and background (○) against Qz, by scan, in %s.'
 
 
 def default_errors_text():
@@ -495,14 +497,18 @@ class ReflModel(ExperimentModel):
 
 
 def provenance(model, st=None):
-    """The one line under the result (ngui principle 5): scans, method, errors, normalisation, saved."""
-    st = st or model.settings
+    """The one line under the result (ngui principle 5): scans, method, errors, normalisation, saved. ``st``: the
+    settings to say (a save's); by default those the result on show was made with (``made_settings``), else those on
+    show. The normalisation is the frames', from both badges (#961: it read "/ Monc" whatever they said, in the
+    workbook's ``command`` too): 'frames in counts / Monp, absorbers out'."""
     r = model.result
+    if st is None:
+        st = model.made_settings if r is not None and model.made_settings is not None else model.settings
     bits = [model.label or series_label(model.scans)]
     if r is not None:
         bits.append('%s fit' % r.method if r.method == 'joint' else 'legacy patch')
     bits.append(errors_text(st))
-    bits.append('/ Monc')
+    bits.append('frames in ' + rows_label(model, st))
     bits.append('slit %s, bg %g° %s' % (st['slit'], float(st['bg_offset']), st['direction']))
     if st.get('roi_bad_pixel'):
         bits.append('ROI bad pixels ×%d' % ROI_BAD_PIXEL_FACTOR)
@@ -511,6 +517,18 @@ def provenance(model, st=None):
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
+
+
+def rows_label(model, st=None):
+    """What Reflectivity's rows are in (the per-scan sums before the patch: each frame's ROI over the divisor, times
+    1/T(n) with the absorbers out; no gain, which the patch takes out), from both badges as the settings ``st`` hold
+    them (#961): 'counts / Monc, absorbers out'. ``st``: by default the settings the result on show was made with,
+    else those on show."""
+    if st is None:
+        r = model.result
+        st = model.made_settings if r is not None and model.made_settings is not None else model.settings
+    return _divide.frame_label(st.get('divide'), 'reflectivity',
+                               gain_known=_divide.monp_gain_known(getattr(model, 'exp', None)))
 
 
 # ---------------------------------------------------------------- the Input group
@@ -1608,8 +1626,8 @@ class RawPage(QWidget):
         self.panel = ImagePanel(c1)
         self.panel.setObjectName('reflRawFramePanel')
         self.panel.setMinimumHeight(260)
-        addendumtip.tip(self.panel, 'The frame in counts per Monc, with the boxes Ref Patch sums; the wheel zooms and '
-                                    'a drag pans.', 'exp.ref.raw-frame')
+        addendumtip.tip(self.panel, 'The frame in counts per Monc, the absorbers in, with the boxes Ref Patch sums; '
+                                    'the wheel zooms and a drag pans.', 'exp.ref.raw-frame')
         cv.addWidget(self.panel, 1)
         self.lineCut = base.line_cut(c1, self.panel, ('column', 'row'), ('px', 'px'), 'y', 'reflRawCut', self)
         tv.addWidget(c1, 1)
@@ -1637,8 +1655,8 @@ class RawPage(QWidget):
         bottom = QWidget()
         bl = QHBoxLayout(bottom)
         bl.setContentsMargins(0, 0, 0, 0)
-        c2, self.figN, self.canN = figure_card('ROI and background',
-                                             tip='ROI (●) and background (○) counts per Monc against Qz, by scan.')
+        c2, self.figN, self.canN = figure_card('ROI and background', tip=COUNTS_TIP % 'the rows\' units')
+        self.countsCard = c2                 # its tooltip names the rows' units once a result is drawn (#961)
         c3, self.figM, self.canM = figure_card('Monc and absorber per point')
         bl.addWidget(c2)
         bl.addWidget(c3)
@@ -1800,7 +1818,8 @@ class RawPage(QWidget):
             self._drawn_key = None
             return
         vmin, vmax = display.safe_limits(vmin, vmax, log)
-        panel.set_scale(log, vmin, vmax, unit='counts / Monc' if per else 'counts', redraw=False)   # set_frame draws
+        # #961: what it is, whatever the badges say (the rows follow them; this frame is not divided by them)
+        panel.set_scale(log, vmin, vmax, unit=_divide.PER_MONC if per else 'counts, absorbers in', redraw=False)
         rows, cols = shown.shape
         panel.set_frame(0, shown, (-0.5, cols - 0.5, -0.5, rows - 0.5), '%d / %d' % (k + 1, len(frames)))
         panel.set_labels('column (px)', 'row (px)')
@@ -1838,6 +1857,7 @@ class RawPage(QWidget):
         r = self.model.result
         if r is None:
             message_on(ax, 'Reducing…' if self.model.running else 'The counts appear when the series is reduced')
+            self.countsCard.caption.setToolTip(COUNTS_TIP % 'the rows\' units')
             self.canN.draw_idle()
             return
         for k, n in enumerate(r.order):
@@ -1847,7 +1867,9 @@ class RawPage(QWidget):
             ax.plot(d[:, 0], 0.5 * (d[:, 5] + d[:, 6]), 'o', ms=3, mfc='none', color=c)
         ax.set_yscale('log')
         ax.set_xlabel('Qz (1/Å)')
-        ax.set_ylabel(_divide.count_label(self.model.settings.get('divide')))   # #947: what the rows divide by
+        unit = rows_label(self.model)          # #947, #961: what the rows are in, as the result was made, both badges
+        ax.set_ylabel(unit)
+        self.countsCard.caption.setToolTip(COUNTS_TIP % unit)
         ax.legend(fontsize=7, frameon=False, ncol=2)
         self.canN.draw_idle()
 
@@ -1894,8 +1916,8 @@ class DynamicsPage(QWidget):
         f.addRow('Burn scan', self.combo)
         self.runButton = QPushButton('Burn test')
         self.runButton.setObjectName('reflBurnPushButton')
-        self.runButton.setToolTip('Each frame\'s reflected intensity per Monc against time, the trend models '
-                                  'compared by AICc, the time to a 5 % change')
+        self.runButton.setToolTip('Each frame\'s reflected intensity, divided as the badges say, against time; the '
+                                  'trend models compared by AICc, the time to a 5 % change')
         self.runButton.clicked.connect(self.run)
         f.addRow(self.runButton)
         lv.addWidget(box)

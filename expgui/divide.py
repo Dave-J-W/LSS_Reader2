@@ -249,17 +249,48 @@ def badge_text(value, exp=None, gain_known=True):
     return ' · '.join([text] + more)
 
 
-def frame_label(value, exp=None, *, gain_known):
+def frame_label(value, exp=None, *, gain_known, divisor_only=False):
     """What a page's counts are in, as the norm badge and the absorbers badge say, for a label or a title (the owner,
     2027-01-01: "We must make the reduction less black-boxed in all cases"): 'counts / Monc / gain, absorbers out',
     'counts / s, absorbers in', or 'counts, absorbers in', the detector's counts as recorded (once GISAXS's raw
     counts). On a page of Pilatus frames the Pilatus tab's settings away from their defaults follow, as on the badge
     ('counts / Monc / gain, absorbers out · flat field as stored'). ``gain_known``: the open file records Monp's gain
     (``monp_gain_known``), as the badge is told, so that '/ gain' is said of Monp only where one was applied; it must
-    be given."""
-    words = badge_text(value, exp, gain_known).split(' · ')
+    be given. ``divisor_only``: data divided by the divisor alone, with neither its gain nor a per-photon factor (GID's
+    Raw frame, ``Experiment.gid_view_image``): 'counts / Monc, absorbers out' whatever the gain tick says, per photon
+    too (#961); Reflectivity's words are those already (its patch takes both out)."""
+    v = value_of(value)
+    if divisor_only:
+        words = [divisor.describe('Monc' if v['by'] == 'photons' else v['by'], False)]
+        words += pilatus_words(v) if exp in PILATUS_PAGES else []
+    else:
+        words = badge_text(v, exp, gain_known).split(' · ')
     head = 'counts ' + words[0] if words[0].startswith('/') else words[0]
-    return ' · '.join(['%s, %s' % (head, absorbers_text(value))] + words[1:])
+    return ' · '.join(['%s, %s' % (head, absorbers_text(v))] + words[1:])
+
+
+# #961 (the labels audit, 2027-01-01): Reflectivity's Raw frame and the atlas's close-up divide each frame by its Monc
+# alone and keep the absorbers in, whatever the two badges say (whether they should follow them is the owner's
+# decision); their labels say so
+PER_MONC = 'counts / Monc, absorbers in'
+# what a Raw page's "… and absorber" card plots as each frame's divisor: its Monc (per photon too: the photon factor
+# is a gain on top), Monp, counting time (the Seconds column) or 1
+DIVISOR_NAMES = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Count time (s)',
+                 'none': 'Divisor 1 (none)'}
+
+
+# a Raw page's card of each frame's divisor and absorber (GID, GIXOS): its caption names the divisor plotted
+DIVISOR_CAPTION = '%s and absorber'
+DIVISOR_TIPS = ('What each frame is divided by, and its absorber, frame by frame.',
+                'Each frame\'s divisor (its Monc, Monp, counting time or 1, as the norm badge says) and its absorber '
+                'number, as the SPEC file gives them')
+
+
+def divisor_name(value):
+    """What each frame is divided by under ``value``, as a Raw page's card plots it (the frames listed with the
+    divisor, ``Experiment.frames(divide_by=...)``): 'Monc', 'Monp', 'Count time (s)' or 'Divisor 1 (none)' (#961:
+    the card was labelled Monc whatever it plotted)."""
+    return DIVISOR_NAMES[value_of(value)['by']]
 
 
 def divide_default(value):
@@ -279,36 +310,35 @@ def page_default(value, exp):
     return divide_default(v) and own
 
 
-def count_label(value):
-    """The axis label of counts a Reflectivity reduction divided by what ``value`` says (#947): 'counts / Monc'
-    (Monc, or per photon, which its patch takes out with each scan's level), 'counts / Monp', 'counts / s' or
-    'counts'."""
-    v = value_of(value)
-    text = divisor.describe('Monc' if v['by'] == 'photons' else v['by'], False)
-    return 'counts ' + text if text.startswith('/') else text
+MONP_NO_GAIN = ', without a gain correction as none is recorded'
 
 
-def divide_words(value):
-    """What every experiment divides by, as a clause: 'Every experiment divides by Monc, with its gain correction'."""
+def divide_words(value, gain_known=True):
+    """What every experiment divides by, as a clause: 'Every experiment divides by Monc, with its gain correction'.
+    ``gain_known``: the open file records Monp's gain (``monp_gain_known``); where it does not, Monp's gain tick applies
+    nothing and the clause says so (``MONP_NO_GAIN``, #961), as the badge does."""
     v = value_of(value)
     words = {'Monc': 'Monc', 'photons': 'Monc per incident photon', 'Monp': 'Monp',
              'time': 'the counting time (counts per second)', 'none': 'nothing (counts)'}[v['by']]
     gain = ''
-    if v['by'] in ('Monc', 'Monp'):
+    if v['by'] == 'Monp' and monitor_gain(v) and not gain_known:
+        gain = MONP_NO_GAIN
+    elif v['by'] in ('Monc', 'Monp'):
         gain = ', with its gain correction' if monitor_gain(v) else ', without the gain correction'
     return 'Every experiment divides by %s%s' % (words, gain)
 
 
-def badge_tip(value, exp):
+def badge_tip(value, exp, gain_known=True):
     """The norm badge's tooltip, one sentence (the badge's words may be long, its tooltip stays short); on a page of
-    Pilatus frames with the Pilatus tab away from its defaults, its words in place of '(click to choose)'."""
+    Pilatus frames with the Pilatus tab away from its defaults, its words in place of '(click to choose)'.
+    ``gain_known``: as for ``divide_words``."""
     v = value_of(value)
     if exp == 'reflectivity':
         words = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'the counting time',
                  'none': 'nothing'}[v['by']]
         head = 'Reflectivity divides each frame by %s, and the patch joins the scans' % words
     else:
-        head = divide_words(v)
+        head = divide_words(v, gain_known)
     own = pilatus_words(v) if exp in PILATUS_PAGES else []
     if own:
         return '%s; Pilatus: %s.' % (head, ', '.join(own))
@@ -327,14 +357,14 @@ def absorbers_tip(value):
     return 'The absorbers are kept in: no data is divided by their transmission (tick to take them out).'
 
 
-def describe(value):
+def describe(value, gain_known=True):
     """One sentence for Messages: what every experiment now divides by, its absorbers and, away from their defaults,
     the detectors' settings (``detector_words``; the absorbers then in the badge's two words, so that the sentence
-    stays short)."""
+    stays short). ``gain_known``: as for ``divide_words``."""
     v = value_of(value)
     det = detector_words(v)
     if det:
-        return '%s; %s; %s.' % (divide_words(v), absorbers_text(v), det)
+        return '%s; %s; %s.' % (divide_words(v, gain_known), absorbers_text(v), det)
     ab = ('every detector\'s data over the absorbers\' transmission' if v['absorbers'] else
           'the absorbers kept in')
-    return '%s; %s.' % (divide_words(v), ab)
+    return '%s; %s.' % (divide_words(v, gain_known), ab)

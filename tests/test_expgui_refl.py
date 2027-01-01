@@ -156,7 +156,8 @@ def test_the_raw_movie_shows_counts_per_monc_reads_each_frame_once_and_keeps_the
             want = np.array(det.imageData, float) / frames[k].monitor
             got = raw.panel.state()['frames'][0]
             assert np.allclose(got['data'], want, equal_nan=True)
-            assert raw.panel.state()['scale']['unit'] == 'counts / Monc'
+            # #961: what the frame is, whatever the badges say (it said 'counts / Monc', silent on the absorbers)
+            assert raw.panel.state()['scale']['unit'] == 'counts / Monc, absorbers in'
         # zoom: centre +- span at the start (row 0 at the bottom), then the user's zoom kept while it plays
         from expgui.refl import parse_slit
         raw.zoomCheck.setChecked(False)

@@ -350,7 +350,8 @@ def test_the_points_frame_side_is_readable(page, qapp, recorder):
         assert lab.height() >= lab.heightForWidth(lab.width()), (lab.text(), lab.height())
     assert w.roiTexts.horizontalScrollBarPolicy() == R.Qt.ScrollBarAlwaysOff and w.roiTexts.widgetResizable()
     assert w.pointLabel.objectName() == 'reflAtlasPointLabel' and w.pointLabel.toolTip()
-    assert 'the frame in counts / Monc' in w.pointLabel.text()              # the units, off the image's title
+    # the units, off the image's title: per Monc with the absorbers in, not "as Ref Patch sums" (#961)
+    assert 'the frame in counts / Monc, absorbers in' in w.pointLabel.text()
     # the title is a label of its own above the image (on the plot it set the panel's least width wider than the
     # side, and the colour bar's labels were cut): one line, over the image, nothing on the plot
     tile = w.roiImage._tiles[0]

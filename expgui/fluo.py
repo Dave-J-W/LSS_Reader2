@@ -580,9 +580,12 @@ def provenance(model):
         if st.get('drift_cut') is not None:
             bits[-1] += ', drift cut ±%.3g %%' % (100.0 * st['drift_cut'])
     else:
-        bits.append('Experiment.fluorescence / %s%s' % (st.get('monitor') or 'no monitor',
-                                                        ', Fit lines %s eV' % st['range_ev']
-                                                        if str(st.get('range_ev') or '').strip() else ''))
+        # #961: the normalisation from both badges; it said "/ Monc" (the page's own monitor key) under Monp too
+        known = _divide.monp_gain_known(getattr(model, 'exp', None))
+        bits.append('Experiment.fluorescence, %s%s' % (_divide.frame_label(st.get('divide'), 'fluorescence',
+                                                                           gain_known=known),
+                                                       ', Fit lines %s eV' % st['range_ev']
+                                                       if str(st.get('range_ev') or '').strip() else ''))
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)

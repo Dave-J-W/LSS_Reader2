@@ -981,7 +981,7 @@ Off (default): Sum All adds the counts and the monitors, then normalises once, S
 <!-- key: exp.ref.raw-frame; controls: reflRawFramePanel; also: 4 -->
 *Experiment layout › Reflectivity › Raw data, the frame*
 
-The frame in counts per Monc (counts when the monitor is not positive), row 0 at the bottom, with the boxes Ref Patch sums. The wheel zooms and a drag pans; the zoom is kept while the frames play.
+The frame in counts per Monc with the absorbers in (counts when the monitor is not positive), row 0 at the bottom, with the boxes Ref Patch sums. It is read as the Pilatus tab says (the flat field, the bad-pixel pass), but it is not divided as the norm badge and the absorbers badge say: whatever they say, it is each frame over its own Monc with the absorbers in, and its colour bar says so (#961). The ROI and background chart below shows the rows as the reduction divides them, its axis naming how. The wheel zooms and a drag pans; the zoom is kept while the frames play.
 
 ## 4. Reflectivity reduction
 <!-- section: 4; manual: 05_reflectivity.md -->
@@ -1845,7 +1845,7 @@ The reflectivity atlas (#449): everything that goes into the curve. It opens on 
 <!-- key: exp.ref.roi-sums; controls: -->
 *Experiment layout › Reflectivity › Reduce & fit, the atlas's close-up, under the profiles*
 
-The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI, netROI): S, the signal box ± its error; B, the two background boxes; net = S − (B1 + B2)/2 ± its error, and the error in per cent. The atlas's close-up shows them frame by frame as Ref Patch sums it (lss_core.reflectivity.frame_row), in counts per Monc, before the absorber and join factors. The tooltip of the label itself gives the live values of the frame on show: its centre and offset in pixels from the beam pixel (on a Pilatus 1M, whether the spot was found there or not and the prediction used), the slit used and the background offset.
+The sums of the boxes outlined, as the reduction makes them (TwoDDetector.sumROI, netROI): S, the signal box ± its error; B, the two background boxes; net = S − (B1 + B2)/2 ± its error, and the error in per cent. The atlas's close-up shows them frame by frame, the boxes where Ref Patch sums them (lss_core.reflectivity.frame_row), in counts per Monc with the absorbers in, before the join factors, whatever the norm badge and the absorbers badge say: the reduction's rows are divided as they say, so under the default (absorbers out) a point with absorbers in the beam has rows larger than these sums by 1/T(n) (#961). The tooltip of the label itself gives the live values of the frame on show: its centre and offset in pixels from the beam pixel (on a Pilatus 1M, whether the spot was found there or not and the prediction used), the slit used and the background offset.
 
 <a id="exp.ref.atlas-view"></a>
 ### View (atlas)
@@ -2271,7 +2271,7 @@ The old GUI's own Save to workbook of the GID map (its GID menu): the map with i
 <!-- key: exp.gid.raw-frame; controls: gidRawFrameCard -->
 *Experiment layout › GID › Raw data, the upper figure*
 
-The frame's counts per Monc on its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
+The frame's counts over what the norm badge divides by (each frame's Monc, Monp, counting time or nothing), times 1/T(n) where the absorbers badge takes the absorbers out, as the tooltip says ('counts / Monc, absorbers out'): the divisor alone, without its gain or a per-photon factor (lss_core.Experiment.gid_view_image; #961: it said counts per Monc whatever was divided by). On its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
 
 <a id="exp.gid.raw-geometry"></a>
 ### The frame on show (GID Raw data)
