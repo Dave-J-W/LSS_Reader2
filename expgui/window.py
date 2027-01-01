@@ -759,7 +759,8 @@ class ExperimentWindow(QMainWindow):
     def export_run(self, plan):
         """Write ``plan`` (``ExportDialog.plan()``) into its folder: each ticked run on show by its page (``export_to``,
         the stem ``<folder>/<SPEC file>_<series>``, from memory, not saved: the owner, "Reduced data is auto saved"),
-        with its provenance beside its files (``provenance_beside``, #938);
+        with its provenance beside its files (``provenance_beside``, #938; a page that writes none says why once, its
+        ``NO_PROVENANCE``, #961 row 13);
         the ticked saved results in the formats ticked (``lss_core.export.export_all`` with Export all's options, the
         ORSO owner; each export recorded in the workbook, saved once after, as ``MainWindow.exportAllRun`` does); the
         figures of the page on show, each with its title, the run's provenance sentence and the program in the file's
@@ -805,6 +806,7 @@ class ExperimentWindow(QMainWindow):
             lines.append((text + '.', False))
 
         spec_part = export.slug(os.path.basename(self.spec_path))
+        told = set()                               # #961 row 13: the pages that said why they write no provenance
         for key in plan.get('on_show') or []:
             key = tuple(key)
             what = '%s, the run on show' % self.page_name(key)
@@ -817,12 +819,18 @@ class ExperimentWindow(QMainWindow):
             except Exception as e:                 # noqa: BLE001 (said)
                 lines.append(('Export: %s was not written: %s' % (what, e), True))
                 continue
+            side = None
             try:                                   # #938: what the run was made with, beside its files (never in them)
-                paths += self.provenance_beside(page, stem, paths, key[2:], self.spec_path)
+                side = self.provenance_beside(page, stem, paths, key[2:], self.spec_path)
             except Exception as e:                 # noqa: BLE001 (said; its files stand)
                 lines.append(('Export: %s: its provenance was not written: %s' % (what, e), True))
+            paths += side or []
             written += paths
             said(what, paths, [p for p in paths if os.path.basename(p) in before])
+            why = getattr(page, 'NO_PROVENANCE', '')   # #961 row 13: a page that writes none says why, once
+            if paths and side == [] and why and key[:2] not in told:
+                told.add(key[:2])
+                lines.append(('Export: %s: %s' % (self.page_name(key[:2]), why), False))
         if rids:
             try:
                 ensure()

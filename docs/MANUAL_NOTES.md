@@ -4017,3 +4017,7 @@ exported run's files could not say about how it was made. No number in any data 
   GID Dynamics) and the reader with its version: a PNG's Title, Description and Software text, a PDF's Title,
   Subject and Creator, an SVG's Dublin Core title, description and creator. Any viewer's file properties show them.
   How: `madewith.figure_metadata`, passed to Matplotlib's `savefig(metadata=)`.
+- **The classic GID page says it writes no provenance** (row 13). An export of GID › Map & cuts (classic) writes its
+  files as before and no `.provenance.json`; Messages now says so once, in one sentence: "no provenance is written
+  beside its files, because this page's map is the old window's". How: the page's `NO_PROVENANCE`, said by
+  `ExperimentWindow.export_run`.

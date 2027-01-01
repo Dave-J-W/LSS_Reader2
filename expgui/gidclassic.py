@@ -661,6 +661,8 @@ class ClassicPage(QWidget):
     # ---- File › Export… (the owner, 2026-12-23: write-outs go there)
 
     EXPORT_WHAT = 'the classic GID map and cuts'
+    # #961 row 13: File › Export… says so once in Messages, where every other page's run has its provenance beside it
+    NO_PROVENANCE = "no provenance is written beside its files, because this page's map is the old window's."
 
     def export_ticked(self):
         """File › Export… lists the classic write-outs ticked while this page is the page on show, else unticked (an
