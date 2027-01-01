@@ -276,7 +276,9 @@ def test_the_latex_compiles(tmp_path):
 def _own_records():
     """Records of each experiment written (#960 item 5) under the settings that choose each form of its formulas."""
     fits = "\nfits = cut.fit(FitOptions(shape='pseudo-voigt'))"
-    return [_gx_record(), _gx_record(background=False, band=None, errors='legacy'),
+    return [_gs_record('Experiment.gisaxs_frame'), _gs_record(call='gisaxs_cut'), _gs_record(call=None),
+            _gs_record('Experiment.gisaxs_track', call='gisaxs_track', errors='legacy', ignore_negative=True),
+            _gx_record(), _gx_record(background=False, band=None, errors='legacy'),
             _gx_record('Experiment.gioxs_frame', background=False),
             _gx_record('Experiment.diffuse_track', factor=0.7, ignore_negative=True), _gx_record(recipe=False),
             _cut_record(summed=True, fit=fits), _cut_record(summed=False, ignore_negative=True),
@@ -598,3 +600,194 @@ def test_a_diffuse_track_s_numbers_are_its_formulas():
         frame2 = (s ** 2).sum() / r.n ** 2 + (_u_m(r.divisor) * N.sum() / r.n) ** 2
         assert tr.sigma_frame[k] == pytest.approx(np.sqrt(frame2), rel=1e-12)
         assert tr.sigma[k] == pytest.approx(np.sqrt(frame2 + shared2), rel=1e-12)
+
+
+def _gs_record(reduction='Experiment.gisaxs', call='gisaxs', background=True, rows=None, **kw):
+    """A GISAXS record with the recipe of ``call`` ('gisaxs', 'gisaxs_cut', 'gisaxs_track'; None: no recipe)."""
+    from lss_core import gisaxs
+    prov = _prov('pilatus', reduction=reduction, rows=rows, errors=kw.pop('errors', 'budget'),
+                 flat_field_reading='exact')
+    bg = {6: [1, 2]} if background else None
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=0.7))
+    if call is None:
+        return prov
+    if call == 'gisaxs':
+        text = gisaxs.script(SPEC, [6], background=bg, background_factor=0.7, **kw)
+    elif call == 'gisaxs_cut':
+        text = gisaxs.cut_script(SPEC, [6], 'H', (0.02, 0.03), background=bg, background_factor=0.7, **kw)
+    else:
+        text = gisaxs.track_script(SPEC, [6], 'V', (-0.01, 0.01), time='exposure', background=bg,
+                                   background_factor=0.7, **kw)
+    return _with_recipe(prov, text)
+
+
+GS = 'GISAXS'
+
+
+def test_gisaxs_formulas_follow_its_record():
+    """Each GISAXS result takes its own steps: the frame (gisaxs_frame) the frames summed alone; the map (gisaxs) the
+    q map, and a cut where its recipe is a cut's; the track each frame alone, its map, its band and the track. The
+    raw counts are the frames' mean as read."""
+    frame = _own_ops(D.derive(_gs_record('Experiment.gisaxs_frame')), GS)
+    assert [o.math.applied for o in frame.values()] == [True, False, False, False]
+    fs = frame['Frames summed'].math
+    assert 'D_{ij} = \\frac{\\sum_k N_{k,ij}}{\\sum_k n_k} - f\\,B_{ij}' in fs.value and 'no monitor term' in fs.why
+    assert '\\sum_k n_k^2' in fs.error
+    plain = _own_ops(D.derive(_gs_record(call='gisaxs')), GS)
+    assert [o.math.applied for o in plain.values()] == [True, True, False, False]
+    q = plain['q map'].math
+    assert 'W_{cp}' in q.value and 'Q_{xy,ij}' in q.value and q.error == '\\sigma_{M,c} = \\sum_{p} W_{cp}\\,\\sigma_p'
+    cut = _own_ops(D.derive(_gs_record(call='gisaxs_cut')), GS)
+    assert cut['Cuts'].math.applied and '0.02 \\le Q_{z,i} \\le 0.03' in cut['Cuts'].math.value
+    assert dict(cut['Cuts'].values)['direction'] == 'H' and 'a_{xp}' in cut['Cuts'].math.error
+    track = _own_ops(D.derive(_gs_record('Experiment.gisaxs_track', call='gisaxs_track')), GS)
+    assert [o.math.applied for o in track.values()] == [True, True, True, True]
+    assert 'each frame alone' in track['Frames summed'].math.why
+    assert "time 'exposure'" in track['Track'].math.why and 's_k^2' in track['Track'].math.error
+    raw = _own_ops(D.derive(_gs_record('Experiment.gisaxs_frame', call=None, background=False,
+                                       rows=(Factors.of(6, 0, None), Factors.of(6, 1, None)))), GS)
+    assert raw['Frames summed'].math.value == 'D_{ij} = \\frac{1}{K}\\sum_{k=1}^{K} N_{k,ij}'
+    bare = _own_ops(D.derive(_gs_record(call=None)), GS)
+    assert bare['Cuts'].math.applied and D.NOT_RECORDED in bare['Cuts'].math.why
+
+
+def _gs_counts_and_b(exp, back):
+    counts = _frame_counts(exp, 6)
+    K = len(back.rows)
+    B = sum(counts[r.point][0] / r.n for r in back.rows) / K
+    var_B = sum(counts[r.point][1] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    return counts, B, var_B
+
+
+@needs_nx
+def test_a_gisaxs_frame_s_numbers_are_its_formulas():
+    """The frame a GISAXS map is made of (NX scan 6, frames 0, 3 and 5 summed, frames 1 and 2 the background at
+    f = 0.7): D Σn = Σ N − f Σn B, and σ² = Σ σ² / (Σn)² + f² Σn² / (Σn)² σ_B², pixel by pixel, to 1e-12 of the size
+    of the terms (measured 4e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.7
+    fr = exp.gisaxs_frame([6], points={6: [0, 3, 5]}, background={6: [1, 2]}, background_factor=fac, pre=P())
+    frames, back = fr.provenance.parts
+    counts, B, var_B = _gs_counts_and_b(exp, back)
+    n = np.array([r.n for r in frames.rows])
+    N = sum(counts[r.point][0] for r in frames.rows)
+    _same(fr.data * n.sum(), N - fac * n.sum() * B,
+          sum(np.abs(counts[r.point][0]) for r in frames.rows) + fac * n.sum() * np.abs(B))
+    var = (sum(counts[r.point][1] ** 2 for r in frames.rows) / n.sum() ** 2
+           + fac ** 2 * (n ** 2).sum() / n.sum() ** 2 * var_B)
+    _same(fr.error, np.sqrt(var), np.sqrt(var))
+
+
+def _gs_pixels(g):
+    """(Qxy, Qz) of every pixel of a frame of geometry ``g``: the q map step's formulas."""
+    i, j = np.arange(g.nrows), np.arange(g.ncols)
+    beta = np.arctan((i - g.ycenter) * g.pix_size / g.distance) + np.arcsin(2 * np.sin(g.alpha) - np.sin(g.truealpha))
+    tth = g.dth + np.arctan((j - g.xcenter) * g.pix_size / g.h_distance)
+    tth, beta = np.meshgrid(tth, beta)
+    arg = np.cos(g.truealpha) ** 2 + np.cos(beta) ** 2 - 2 * np.cos(g.truealpha) * np.cos(beta) * np.cos(tth)
+    k = 2 * np.pi / g.wavelength
+    return k * np.sqrt(np.maximum(arg, 0.0)), k * (np.sin(g.truealpha) + np.sin(beta))
+
+
+def _corner_scale(m, values):
+    """Each cell's size for a regridded value: the largest |value| among the pixels about the corners of its triangle
+    (their 3 × 3 neighbourhoods): the rounding of a linear interpolation is of the corners' size, and scipy's griddata
+    and W may take the neighbouring triangle on an edge."""
+    from scipy.ndimage import maximum_filter
+    g = m.geometry
+    near = maximum_filter(np.abs(np.where(m.good, values, 0.0)).reshape(g.nrows, g.ncols), size=3).ravel()
+    W = m.W.tocsr().copy()
+    W.data = near[W.indices].astype(float)
+    return np.asarray(W.max(axis=1).todense()).ravel()
+
+
+@needs_nx
+def test_a_gisaxs_map_is_its_frame_regridded_at_the_pixels_q():
+    """The q map step (NX scan 6, frames 0, 3 and 5 with the background): the grid's Qz rows are the rows' Qz and its
+    Qxy bins n_xy evenly from the pixels' least to largest Qxy, from the step's pixel formulas at the first frame's
+    geometry; every cell inside the data is Σ_p W_cp D_p with W the barycentric coordinates (each row summing to 1,
+    none below −1e-12, reproducing the cell's own Qxy and Qz from the pixels' to 1e-12 of the largest |Q|), its σ
+    Σ_p W_cp σ_p, and every cell outside 1e-10. To 1e-12 of the corners' size (measured 2e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    m = exp.gisaxs([6], points={6: [0, 3, 5]}, background={6: [1, 2]}, background_factor=0.7, pre=P())
+    qxy, qz = _gs_pixels(m.geometry)
+    assert np.allclose(m.qz[:, 0], qz[:, 0], rtol=1e-12, atol=0)
+    n_xy = max(2, int(m.geometry.ncols * (qxy.max() - qxy.min()) / abs(qxy[0, -1] - qxy[0, 0])))
+    assert m.qxy.shape[1] == n_xy
+    assert np.allclose(m.qxy[0], np.linspace(qxy.min(), qxy.max(), n_xy), rtol=1e-12, atol=0)
+    W, inside = m.W, m.inside.ravel()
+    assert inside.sum() > 100000 and np.all(m.data.ravel()[~inside] == 1e-10)
+    rows = np.asarray(W.sum(axis=1)).ravel()
+    assert np.allclose(rows[inside], 1.0, rtol=0, atol=1e-12) and W.min() >= -1e-12 and W.nnz == 3 * inside.sum()
+    for pix, cell in ((qxy, m.qxy), (qz, m.qz)):
+        got = W @ np.where(m.good, pix.ravel(), 0.0)
+        assert np.all(np.abs(got[inside] - cell.ravel()[inside]) <= 1e-12 * np.abs(pix).max())
+    for values, cells in ((m.pixel_data, m.data), (m.pixel_error, m.error)):
+        want = W @ np.where(m.good, values, 0.0)
+        scale = _corner_scale(m, values)
+        assert np.all(np.abs(cells.ravel()[inside] - want[inside]) <= 1e-12 * scale[inside])
+
+
+@needs_nx
+def test_a_gisaxs_cut_and_track_are_their_formulas():
+    """The Cuts and Track steps (NX scan 6 with frames 1 and 2 as the background at f = 0.7): a cut's point is its
+    band's cells summed (both ends included) and its σ² = Σ_p a_xp² σ_p², a_xp = Σ_band W_cp, for a qy cut ('H') and a
+    qz cut ('V'); a track's frame (frames 0 and 3, each its own map) is its cut summed, y = Σ_x I_x, with
+    σ_y² = Σ_p (Σ_x a_xp)² σ_p², its centroid Σ x I / y with σ² = Σ_p (Σ_x a_xp (x − x̄)/y)² σ_p², the shared
+    s² = Σ_p (Σ_x a_xp)² f² σ_B,p², and σ_frame² = σ_y² − s². To 1e-12 (measured 2e-16)."""
+    from scipy import sparse
+    from lss_core import gisaxs
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.7
+
+    def band_weights(m, cells):
+        n, k = cells.shape
+        pick = sparse.csr_matrix((np.ones(cells.size), (np.repeat(np.arange(n), k), cells.ravel())),
+                                 shape=(n, m.qxy.size))
+        return (pick @ m.W).toarray()
+
+    def band(m, direction, rng):
+        ncell = np.arange(m.qxy.size).reshape(m.qxy.shape)
+        if direction == 'H':
+            at = np.nonzero((m.qz[:, 0] >= rng[0]) & (m.qz[:, 0] <= rng[1]))[0]
+            return m.qxy[0], ncell[at, :].T
+        at = np.nonzero((m.qxy[0] >= rng[0]) & (m.qxy[0] <= rng[1]))[0]
+        return m.qz[:, 0], ncell[:, at]
+    m = exp.gisaxs([6], points={6: [0, 3, 5]}, background={6: [1, 2]}, background_factor=fac, pre=P())
+    var_pix = np.where(m.good, m.pixel_error ** 2, 0.0)
+    qz_band = tuple(sorted((float(m.qz[45, 0]), float(m.qz[60, 0]))))
+    qxy_band = (float(m.qxy[0, 10]), float(m.qxy[0, 20]))
+    for direction, rng in (('H', qz_band), ('V', qxy_band)):
+        got = gisaxs.cut(m, direction, rng)
+        axis, cells = band(m, direction, rng)
+        assert cells.shape[1] > 3
+        a = band_weights(m, cells)
+        assert np.array_equal(got[:, 0], axis)
+        _same(got[:, 1], m.data.ravel()[cells].sum(axis=1), np.abs(m.data.ravel()[cells]).sum(axis=1))
+        var = (a ** 2) @ var_pix
+        _same(got[:, 2], np.sqrt(var), np.sqrt(var))
+    tr = exp.gisaxs_track([6], 'H', qz_band, points={6: [0, 3]}, background={6: [1, 2]}, background_factor=fac,
+                          time='exposure', pre=P())
+    _frames, back = tr.provenance.parts
+    counts, B, var_B = _gs_counts_and_b(exp, back)
+    for k, point in enumerate((0, 3)):
+        mk = exp.gisaxs([6], points={6: [point]}, background={6: [1, 2]}, background_factor=fac, pre=P())
+        axis, cells = band(mk, 'H', qz_band)
+        intensity = mk.data.ravel()[cells].sum(axis=1)
+        a = band_weights(mk, cells)
+        u = a.sum(axis=0)
+        vk = np.where(mk.good, mk.pixel_error ** 2, 0.0)
+        y = intensity.sum()
+        assert tr.y[k] == pytest.approx(y, rel=1e-12) and y > 0
+        assert tr.sigma[k] == pytest.approx(np.sqrt(np.sum(u ** 2 * vk)), rel=1e-12)
+        x_bar = np.sum(axis * intensity) / y
+        assert tr.position[k] == pytest.approx(x_bar, rel=1e-12)
+        g = (a.T @ ((axis - x_bar) / y))
+        assert tr.position_sigma[k] == pytest.approx(np.sqrt(np.sum(g ** 2 * vk)), rel=1e-12)
+        s2 = np.sum(u ** 2 * np.where(mk.good, fac ** 2 * var_B.ravel(), 0.0))
+        assert tr.shared[k] == pytest.approx(np.sqrt(s2), rel=1e-12)
+        assert tr.sigma_frame[k] == pytest.approx(np.sqrt(np.sum(u ** 2 * vk) - s2), rel=1e-12)

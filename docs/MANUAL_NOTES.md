@@ -4093,6 +4093,10 @@ moves: these are records.
   against Qz (the formula of the rows' Qz), the background's profile taken off and avepoint rows averaged, with the
   exact errors; the track's frame as its cut summed, the part the one background gives every frame (s) kept apart,
   and the clock's or the exposure's times. The Raw data's frame takes the mean alone. Checked on NX, to 1e-12.
+- **GISAXS.** The frames summed (Σ N / Σ n, the background off at its factor; one frame as it is; the raw counts'
+  mean), each pixel's Qxy and Qz and the map's cells as the barycentric regridding of the frame, the cuts' band sums
+  with their exact errors through the regridding, and the track's sum, centroid and the background's shared part.
+  Checked on NX, to 1e-12.
 - **Where the steps are written.** For a result with a background, the experiment's steps now come once, after the
   frames' and the background's chains (before, they were written twice).
 - **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is

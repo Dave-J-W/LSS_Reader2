@@ -426,7 +426,7 @@ def _c_absorbers(ctx):
 # not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
 # (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
 
-DONE = ('Line cuts', 'GIXOS and the diffuse track')     # whose own steps have their formulas; the others' to come
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS')     # own steps with formulas; the others' to come
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
@@ -441,7 +441,11 @@ DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject
                         background_factor=1.0, ignore_negative=False),
             'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
             'diffuse_track': dict(band=None, background=None, direction='Pix V', time='clock', background_factor=1.0,
-                                  ignore_negative=False)}
+                                  ignore_negative=False),
+            'gisaxs': dict(raw_counts=False, pinhole=True, background=None, background_factor=1.0,
+                           ignore_negative=False)}
+DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
+DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
 BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
              '3rd ed., McGraw-Hill, 2003 (least squares and its error matrix)')
@@ -516,10 +520,13 @@ SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
          ('GIXOS and the diffuse track', 'Mean frame of each group'): ('aveframe',),
          ('GIXOS and the diffuse track', 'Qz profile of the band'): ('band',),
          ('GIXOS and the diffuse track', 'Background and neighbours'): ('avepoint',),
-         ('GIXOS and the diffuse track', 'Diffuse track'): ('band', 'direction', 'time', 'ignore_negative')}
+         ('GIXOS and the diffuse track', 'Diffuse track'): ('band', 'direction', 'time', 'ignore_negative'),
+         ('GISAXS', 'Frames summed'): ('raw_counts', 'ignore_negative'), ('GISAXS', 'q map'): ('pinhole',),
+         ('GISAXS', 'Cuts'): ('direction', 'range'), ('GISAXS', 'Track'): ('direction', 'range', 'time')}
 BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
                     ('GIXOS and the diffuse track', 'Background and neighbours'),
-                    ('GIXOS and the diffuse track', 'Diffuse track')}
+                    ('GIXOS and the diffuse track', 'Diffuse track'), ('GISAXS', 'Frames summed'),
+                    ('GISAXS', 'Track')}
 
 
 def _own_values(experiment, step, ctx):
@@ -879,6 +886,16 @@ def _gx_background(ctx):
     return Math(value, error, syms, why=why)
 
 
+def _track_time(known, time):
+    """A track's times (Experiment._track_times): the clock's, the middle of each exposure since the first began, or
+    the exposure's, the counting time accumulated; both where the axis is not recorded."""
+    clock = r't_k = t^{0}_k + \tfrac{1}{2}\Delta t_k - \min_{k\prime} t^{0}_{k\prime}'
+    exposure = r't_k = \sum_{k\prime < k}\Delta t_{k\prime} + \tfrac{1}{2}\Delta t_k'
+    if known:
+        return exposure if time == 'exposure' else clock
+    return clock + r'\quad\text{or}\quad ' + exposure
+
+
 @_math(GX, 'Diffuse track')
 def _gx_track(ctx):
     if ctx.reduction != 'Experiment.diffuse_track':
@@ -890,11 +907,7 @@ def _gx_track(ctx):
     f = ctx.background_factor
     budget = not _legacy(ctx)
     inner = r'\frac{N_{k,xy}}{n_k}' + (r' - f\,B_{xy}' if f is not None else '')
-    clock = r't_k = t^{0}_k + \tfrac{1}{2}\Delta t_k - \min_{k\prime} t^{0}_{k\prime}'
-    exposure = r't_k = \sum_{k\prime < k}\Delta t_{k\prime} + \tfrac{1}{2}\Delta t_k'
-    value = _rows(r'y_k = \sum_{x}\sum_{y\in\mathrm{band}}\Big(%s\Big)' % inner,
-                  exposure if known and time == 'exposure' else clock if known else
-                  clock + r'\quad\text{or}\quad ' + exposure)
+    value = _rows(r'y_k = \sum_{x}\sum_{y\in\mathrm{band}}\Big(%s\Big)' % inner, _track_time(known, time))
     if budget:
         error = _rows(r'\sigma^2_{y_k} = \sum_{x}\Big(\sigma^2_{I_{k,x}} - \sum_{q} a^2_{q,x}\Big) + \sum_{q}\Big('
                       r'\sum_{x} a_{q,x}\Big)^2',
@@ -922,6 +935,143 @@ def _gx_track(ctx):
     if clip:
         why += "; ignore negative: the shared part is that of B before the clamp (approximate)"
     return Math(value, error, syms + (_B_SYMBOLS[:1] + _B_SYMBOLS[3:4] if f is not None else ()), why=why)
+
+
+# ---- GISAXS (Experiment.gisaxs_frame, gisaxs, gisaxs_cut, gisaxs_track; lss_core.gisaxs)
+GS = 'GISAXS'
+_GS_MAPS = ('Experiment.gisaxs', 'Experiment.gisaxs_track')
+
+
+def _gs_raw(ctx):
+    """Whether the frames were taken as read (the raw-counts preference): every row with no divisor, or the
+    recipe's raw_counts."""
+    known, raw = _arg(ctx, 'raw_counts')
+    return bool(raw) if known else (bool(ctx.rows) and all(r.divisor is None for r in ctx.rows))
+
+
+@_math(GS, 'Frames summed')
+def _gs_frames(ctx):
+    track = ctx.reduction == 'Experiment.gisaxs_track'
+    one = track or len(ctx.rows) == 1
+    f = ctx.background_factor
+    if _gs_raw(ctx):
+        return Math(r'D_{ij} = \frac{1}{K}\sum_{k=1}^{K} N_{k,ij}', r'\sigma_{D,ij} = \frac{1}{K}\sqrt{\sum_k '
+                                                                    r'\sigma^2_{k,ij}}',
+                    ((r'K', 'the frames'),), why='the raw counts (a preference): the frames as read, before the '
+                                                 'divisor, their mean where several (cuts.mean_frame); no background')
+    _, clip = _arg(ctx, 'ignore_negative')
+    clip = bool(clip) and f is not None
+    back = r' - f\,B_{ij}' if f is not None else ''
+    if _legacy(ctx) or clip:        # each frame normalised pixel by pixel (Experiment._frame_normalised)
+        value = _rows(r"R'_{k,ij} = R_{k,ij}" + back + (r",\qquad R'_{k,ij} \leftarrow \max(R'_{k,ij},\,0)"
+                                                        if clip else ''),
+                      '' if one else r"D_{ij} = \frac{\sum_k n_k\,R'_{k,ij}}{\sum_k n_k}")
+        error = _rows(r"\sigma'^2_{k,ij} = \sigma^2_{R,k,ij}" + (r' + f^2\,\sigma^2_{B,ij}' if f is not None else ''),
+                      '' if one else r"\sigma_{D,ij} = \frac{\sqrt{\sum_k n_k^2\,\sigma'^2_{k,ij}}}{\sum_k n_k}")
+        why = ('each frame normalised pixel by pixel (%s)%s' % ('the legacy error model' if _legacy(ctx) else
+                                                               'ignore negative', '' if one else
+                                                               ', then weighted by its n (cuts.sum_frames)'))
+    elif one:
+        value = r'D_{k,ij} = \frac{N_{k,ij}}{n_k}' + back
+        error = r'\sigma^2_{D,k,ij} = \frac{\sigma^2_{k,ij}}{n_k^2}' + (r' + f^2\,\sigma^2_{B,ij}' if f is not None
+                                                                        else '')
+        why = ("each frame alone (a track's map is of one frame)" if track else 'one frame, divided as it is')
+    else:
+        value = r'D_{ij} = \frac{\sum_k N_{k,ij}}{\sum_k n_k}' + back
+        error = (r'\sigma^2_{D,ij} = \frac{\sum_k \sigma^2_{k,ij}}{\big(\sum_k n_k\big)^2}' +
+                 (r' + f^2\,\frac{\sum_k n_k^2}{\big(\sum_k n_k\big)^2}\,\sigma^2_{B,ij}' if f is not None else ''))
+        why = "the window's Sum All: the counts summed and divided once by Σ n (cuts.CountSum, #935)"
+    syms = ((r'D_{ij}', 'the frame the map is made of'),)
+    if f is not None:
+        bval, bvar, _ = _background_image(ctx)
+        value, error = _rows(bval, value), _rows(bvar, error)
+        syms += _B_SYMBOLS[:4]
+        why += '; the background at f = %g' % f
+    return Math(value, error, syms, why=why + '; no monitor term: the map carries the counting part only')
+
+
+_GS_PIXEL = _rows(r'\beta_i = \arctan\frac{(i - i_0)\,p}{D} + \arcsin(2\sin\alpha - \sin\alpha_t),\qquad '
+                  r'2\theta_j = \Delta + \arctan\frac{(j - j_0)\,p}{D_h}',
+                  r'Q_{xy,ij} = \frac{2\pi}{\lambda}\sqrt{\max\big(0,\ \cos^2\alpha_t + \cos^2\beta_i - 2\cos\alpha_t'
+                  r'\cos\beta_i\cos 2\theta_j\big)},\qquad Q_{z,i} = \frac{2\pi}{\lambda}\big(\sin\alpha_t + '
+                  r'\sin\beta_i\big)')
+
+
+@_math(GS, 'q map')
+def _gs_map(ctx):
+    if ctx.reduction not in _GS_MAPS:
+        return Math(r'M_c', '', (), applied=False, why='%s: the frame alone, not regridded' % (ctx.reduction or
+                                                                                              'this result'))
+    value = _rows(_GS_PIXEL,
+                  r"M_c = \sum_{p} W_{cp}\,D_p\ \ (c\ \text{inside the pixels' hull}),\qquad M_c = 10^{-10}\ "
+                  r'\text{outside}',
+                  r'Q_{xy}\ \text{bins: } n_{xy} = \max\Big(2,\ \operatorname{int}\frac{N_{\mathrm{col}}\,'
+                  r'(\max Q_{xy} - \min Q_{xy})}{|Q_{xy,0,N_{\mathrm{col}}-1} - Q_{xy,0,0}|}\Big)\ \text{from } '
+                  r"\min\ \text{to}\ \max,\qquad Q_z\ \text{bins: the rows' } Q_{z,i}")
+    error = r'\sigma_{M,c} = \sum_{p} W_{cp}\,\sigma_p'
+    return Math(value, error,
+                ((r'W_{cp}', "the linear regridding: the barycentric coordinates of cell c in the Delaunay triangle of "
+                             "the pixels' (Qxy, Qz) that holds it, three per cell, summing to 1 (scipy's griddata; "
+                             "GISAXSMap.W)"),
+                 (r'D_p', "pixel p of the frame; the pixels whose value or σ is not finite are left out of the "
+                          "triangulation (#840)"),
+                 (r'\sigma_{M,c}', "the map's own σ: the pixels' σ regridded as the values are (the window's), not "
+                                   "the variance of M_c, which the cuts take exactly")) + _GEOMETRY_SYMBOLS,
+                why=('each frame\'s own map, at its own geometry' if ctx.reduction == 'Experiment.gisaxs_track' else
+                     "the first frame's geometry") + '; D_h the S4-S5 pinhole distance above Det_Th 1° with the '
+                                                    'pinhole box, else D')
+
+
+@_math(GS, 'Cuts')
+def _gs_cuts(ctx):
+    if ctx.reduction not in _GS_MAPS:
+        return Math(r'I_x', '', (), applied=False, why='%s: no map, no cut' % (ctx.reduction or 'this result'))
+    known, method = ctx.call is not None, (ctx.call or {}).get('method')
+    if known and method == 'gisaxs':
+        return Math(r'I_x', '', (), applied=False, why='the map alone (the recipe cuts nothing)')
+    _, direction = _arg(ctx, 'direction')
+    _, rng = _arg(ctx, 'range')
+    if not (isinstance(rng, (list, tuple)) and len(rng) == 2):
+        direction = None
+    if direction == 'H':
+        band = r'c \in \mathrm{band}_x = \{(Q_{z,i}, Q_{xy,x}) : %s \le Q_{z,i} \le %s\}' % (_num(rng[0]),
+                                                                                             _num(rng[1]))
+        words = "a qy cut: along Qxy, the band the Qz rows in %s" % _said(rng)
+    elif direction == 'V':
+        band = r'c \in \mathrm{band}_x = \{(Q_{z,x}, Q_{xy,b}) : %s \le Q_{xy,b} \le %s\}' % (_num(rng[0]),
+                                                                                              _num(rng[1]))
+        words = "a qz cut: along Qz, the band the Qxy bins in %s" % _said(rng)
+    else:
+        band = r'c \in \mathrm{band}_x'
+        words = 'the direction and the band are %s' % NOT_RECORDED
+    value = _rows(r'I_x = \sum_{c\,\in\,\mathrm{band}_x} M_c', band)
+    error = r'\sigma^2_{I_x} = \sum_{p} a_{xp}^2\,\sigma_p^2,\qquad a_{xp} = \sum_{c\,\in\,\mathrm{band}_x} W_{cp}'
+    return Math(value, error, ((r'a_{xp}', "pixel p's weight in point x: the cells of a band share pixels, so the "
+                                          "error is exact through W, not the cells' σ in quadrature"),
+                               (r'M_c', 'the map\'s cells, those outside the data adding 1e-10 each and nothing to '
+                                        'the error')),
+                why=words + ', every bin of it, both ends included')
+
+
+@_math(GS, 'Track')
+def _gs_track(ctx):
+    if ctx.reduction != 'Experiment.gisaxs_track':
+        return Math(r'y_k', '', (), applied=False, why='%s: not a track' % (ctx.reduction or 'this result'))
+    f = ctx.background_factor
+    known, time = _arg(ctx, 'time')
+    value = _rows(r'y_k = \sum_{x} I_{k,x},\qquad \bar x_k = \frac{\sum_x x\,I_{k,x}}{y_k}\ \ (y_k > 0)',
+                  _track_time(known, time))
+    error = _rows(r'\sigma^2_{y_k} = \sum_{p}\Big(\sum_x a_{xp}\Big)^2\sigma_p^2,\qquad \sigma^2_{\bar x_k} = '
+                  r'\sum_{p}\Big(\sum_x a_{xp}\,\frac{x - \bar x_k}{y_k}\Big)^2\sigma_p^2',
+                  (r's_k^2 = \sum_{p}\Big(\sum_x a_{xp}\Big)^2 f^2\sigma^2_{B,p},\qquad \sigma^2_{\mathrm{frame},k} = '
+                   r'\sigma^2_{y_k} - s_k^2') if f is not None else '')
+    return Math(value, error, ((r'\bar x_k', "the band's intensity-weighted centroid along the cut's axis, NaN "
+                                             "where y_k is not above 0; its error by the delta method"),
+                               (r's_k', "the background's part of the error, common to the frames where they share "
+                                        "a geometry (trends.compare gets sigma_frame)"),
+                               (r't^{0}_k, \Delta t_k', "frame k's start and counting time, as the diffuse track's")),
+                why=('time %r' % time if known else 'the time axis is %s' % NOT_RECORDED) +
+                    ('; background at f = %g' % f if f is not None else '; no background'))
 
 
 # ---------------------------------------------------------------- the records

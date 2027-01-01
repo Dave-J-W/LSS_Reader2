@@ -91,3 +91,40 @@ Each reduction takes its own steps. The profiles take the first three. The Raw d
   background profile's largest value in a point's size for this reason.
 - GIXOS's groups are equal-weight means of the normalised frames. Line cuts and GISAXS sum frames as Σ N / Σ n.
   The chain's words say so ("Σ / n", n the frames); the two differ where the frames' n differ.
+
+## GISAXS (`Experiment.gisaxs_frame`, `gisaxs`, `gisaxs_cut`, `gisaxs_track`)
+
+Each result takes its own steps. The frame takes the frames summed alone. The map takes the q map, and a cut where
+its recipe is a cut's. The track takes each frame alone, that frame's map, its band and the track.
+
+- **Frames summed:** Σ N / Σ n less f B. B's counting variance enters at f² Σn²/(Σn)². One frame is N/n − f B. The
+  legacy model and ignore negative normalise pixel by pixel and weight by n. The raw counts are the frames' mean as
+  read, with no background. There is no monitor term: the map carries the counting part only.
+- **q map:** each pixel's (Qxy, Qz) from its β and 2θ, at the first frame's geometry (each frame's own in a track).
+  The grid is n_xy Qxy bins and the rows' Qz. A cell is Σ_p W_cp D_p, W the barycentric coordinates of its Delaunay
+  triangle, and 1e-10 outside the data. The map's own σ is Σ_p W_cp σ_p.
+- **Cuts:** a band's cells summed, both ends included. σ² = Σ_p a_xp² σ_p², with a_xp = Σ_band W_cp.
+- **Track:** y = Σ_x I_x, its centroid Σ x I / y, both errors through a, and s, the background's part, kept apart.
+
+**Checked on NX (measured):**
+
+- **The frame (I65).** NX scan 6, frames 0, 3 and 5 summed, with frames 1 and 2 as the background at f = 0.7. D and
+  σ are the formulas, pixel by pixel, to 1e-12 of the terms' size (measured 4e-16).
+- **The map (I66).** The grid is exact. The cells and their σ are W's regridding, to 1e-12 of the corners' size
+  (measured 2e-16). W's rows sum to 1, and W reproduces each cell's own Qxy and Qz from the pixels' formulas (to
+  1.5e-13 of the largest |Q|).
+- **The cuts and the track (I67).** A qy and a qz cut, and a track of frames 0 and 3 checked against each frame's
+  map made alone, agree to 1e-12 (measured 2e-16).
+
+**Found (read and measured):**
+
+- The map's own σ per cell, Σ_p W_cp σ_p, is the pixels' σ regridded as the values are (the window's). It is not
+  the cell's standard deviation, √Σ_p W_cp² σ_p², which is smaller wherever a cell's weights are split. The module
+  says so; the cuts and the track take the exact form.
+- The module says W @ values is scipy's griddata "to rounding (1e-12)". That holds relative to the size of the
+  triangle's corners (measured 2e-16), not the cell's own value. On 3 cells of 131,614 the value is rounding noise
+  (about 1e-15) in both, and the two differ by half of it: on an edge, griddata and W may take the neighbouring
+  triangle.
+- GISAXS's errors carry no monitor term, unlike the line cuts' and GIXOS's (0.04 % of each frame's sum in the budget
+  model). A track's σ_frame therefore lacks u_M y_k. The module and the chain's words say so; it is a choice to
+  note, not a mismatch.
