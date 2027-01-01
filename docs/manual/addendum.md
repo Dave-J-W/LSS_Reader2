@@ -364,6 +364,34 @@ The folder the files go into: the extracted_data folder beside the SPEC file, as
 The old GUI's Preferences dialog, moved into the layout as it is (the Preferences gap, 2026-12-24); one dialog at a time, raised if it is open. Both windows keep their preferences in one file; opened from the old GUI, the layout's dialog writes through that window, so a change in either holds for both. Each row is one of three kinds in the layout. Followed already: State badges (the badges change at once), GISAXS raw counts (at once), the ORSO header (File › Export…'s .ort files), the monitor rule (every reduction) and Fits on worker processes (ticking it starts or stops the program's worker processes). Wired: the patch method and the between-scan step error when another file opens (Reflectivity › Patching then shows them and can still change them; Reload keeps its choice), Foil prior, the low-background count and Ref Patch: keep points with saturated pixels at Reflectivity's next reduction, and Save every reduction automatically at once; at their defaults nothing changes, and away from them the recipe names the setting. Greyed, the tooltip saying why: what the layout does not follow yet (the known-ratio switch and its threshold, the patch output, the Save note, restoring a file's settings, the maps' resampling, the line weight, the legacy Sum All and repeats), what means something only in the old GUI (ngui, the burn dialog's Legacy tab), the PILATUS3 legacy reading, which the layout sets with a control of its own, the flat field of [Monitors and detectors › Pilatus](#exp.norm.flat-field), whose default follows this row, and the calibrated foils with their energy range, which the layout sets on [Absorbers › Foils](#exp.absorbers.calibrated-foils), on by default whatever the row says. A greyed row still applies in the old GUI. The monitor rule's row edits the same preference as [Monitors and detectors › Monitors](#exp.norm.monitor-rule).
 
 
+<a id="exp.interim"></a>
+### Settings › Experiment options (interim)
+<!-- key: exp.interim; controls: expSettingsMenu, expInterimAction, interimDialog, interimIntroLabel, interimClosePushButton -->
+*Experiment layout › Settings menu*
+
+A temporary home for the settings that change one experiment's numbers and had no control in the layout, only in the hosted Preferences or the old GUI's own dialogs (#961 batch C; the owner, 2027-01-01: "on all the hidden options you are finding: make accessible in the detector GUI panels (pilatus, vortex, monitors) or if only applicable to a single experiment-type, find somewhere to put for now until we decide whether to make it a preferences dialog, a new experiment subtab, or to integrate into existing experiment subtabs"). The settings that apply across a data type went to [Monitors and detectors](#exp.norm.dialog) and the [Absorbers dialog](#exp.absorbers.calibrated-foils) instead. One group per experiment: [Reflectivity](#exp.interim.reflectivity), [GID](#exp.interim.gid) and [Fluorescence](#exp.interim.fluorescence). Each control edits the same preference the layout already read, shared with the old GUI (opened from it, the change goes through that window, as File › Preferences… does), so nothing changes until one is changed; the dialog reads them afresh each time it shows. Where a setting is a whole structure (the peak fits' options, the line fits' preset and options) the dialog shows its values and says where it is edited; it has no editor of its own.
+
+<a id="exp.interim.reflectivity"></a>
+### Reflectivity (Experiment options)
+<!-- key: exp.interim.reflectivity; controls: interimReflectivityGroupBox, interimFoilPriorCheckBox, interimLowBackgroundSpinBox, interimKeepSaturatedCheckBox, interimReflectivityLabel -->
+*Experiment layout › Settings › Experiment options (interim)*
+
+The three Preferences rows Reflectivity follows (`ReflModel.follow_preferences`), each taken at its next reduction and named in its recipe away from its default. **Foil prior at each join** (`patch_foil_prior`, on): the joint fit combines each join's fitted factor with the calibrated foils' ratio, weighted by their errors ([Foil prior](#prefs.patch-foil-prior)); the legacy patch never takes it. **One count more per box below** (`ref_low_background`, 3.5 background counts per box): below it, a point's error gets one count more in each box ([Reflectivity errors](#prefs.low-background)). **Keep points with saturated pixels** (`ref_keep_saturated`, off): the points whose signal or background box holds a saturated PILATUS3 pixel are kept, as before 2026-12-03 (#388), instead of left out as lower bounds ([keep saturated](#prefs.ref-keep-saturated)).
+
+<a id="exp.interim.gid"></a>
+### GID (Experiment options)
+<!-- key: exp.interim.gid; controls: interimGidGroupBox, interimPeakFitLabel, interimGidLabel, interimClassicPushButton -->
+*Experiment layout › Settings › Experiment options (interim)*
+
+The line cuts' peak-fit options (`peak_fit`, lss_core.fitcore.peaks.FitOptions), which GID's Reduce & fit takes for its cuts' peaks when a file opens (`GIDModel.reset_file`): the shape, the background, how many peaks, the prominence, and the window, range, centres and FWHM where set. Shown, not edited: their editor is the old GUI's Fit options… of the line cuts, which GID › Map & cuts (classic) › Cuts borrows while it shows the old pages; the button shows that page. A change there holds for the next file opened.
+
+<a id="exp.interim.fluorescence"></a>
+### Fluorescence (Experiment options)
+<!-- key: exp.interim.fluorescence; controls: interimFluorescenceGroupBox, interimDataWeightsCheckBox, interimRecommendedCheckBox, interimElementsCheckBox, interimMcaFitLabel, interimFluorescenceLabel -->
+*Experiment layout › Settings › Experiment options (interim)*
+
+Fit lines' settings as the preferences hold them, which Fluorescence's line fits (Reduce & fit, XFNTR) take for each file opened (`fluo.current_fit_settings`; File › Reload takes them now); EXAFS's curve does not read them. **Data weights (least squares), not Poisson** (`mca_fit_data_weights`, off): each channel weighed by its data, the legacy fit, instead of Poisson maximum likelihood, the default since 2026-11-24; the poisson badge names it. **Method from the conditions** (`mca_fit_recommended`, off) and **Per-element fits after the sum** (`mca_elements`, on): the state each file opened starts with; Reduce & fit's own From the conditions and Per element ticks then change them for that file. Shown, not edited: the preset (`mca_preset`), the line fit (`mca_fit`: shape, background, peaks) and the line options (`mca_line_options`: width, noise, escapes, pile-up), whose editor is the old GUI's MCA › Fit setup sub-tab; the layout has none yet (the parity gap mca-fit-options).
+
 <a id="exp.badges.norm"></a>
 ### Normalisation badge (status bar)
 <!-- key: exp.badges.norm; controls: expBadgeBar, normBadgeMenu -->

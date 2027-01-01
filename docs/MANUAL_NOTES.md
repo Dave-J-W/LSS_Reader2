@@ -3978,3 +3978,15 @@ who touches nothing.
   default reads Exact now: it follows the old GUI's preference … which is unticked"), or, with a choice made here,
   what the default would read. What the default follows is unchanged: the owner's decision 4 of #961. Addendum:
   `exp.norm.flat-field`.
+- **Settings › Experiment options (interim).** A new Settings menu, between View and Tools, opens one dialog for the
+  settings that change one experiment's numbers and had no control where the experiment is. Its first line says it
+  is a temporary home, until the owner chooses between a preferences dialog, a new experiment subtab, or the
+  existing subtabs. Reflectivity: Foil prior at each join, One count more per box below and Keep points with
+  saturated pixels (`patch_foil_prior`, `ref_low_background`, `ref_keep_saturated`, the rows File › Preferences…
+  also has), taken at its next reduction. GID: the line cuts' peak-fit options (`peak_fit`), shown, with a button to
+  GID › Map & cuts (classic), whose Fit options… edit them; taken when a file opens. Fluorescence: Data weights, not
+  Poisson; Method from the conditions; Per-element fits after the sum (`mca_fit_data_weights`,
+  `mca_fit_recommended`, `mca_elements`), and the preset, line fit and line options shown (`mca_preset`, `mca_fit`,
+  `mca_line_options`: the old GUI's MCA › Fit setup edits them); taken when a file opens, or at File › Reload. Each
+  control edits the preference the code already read, through the old window when the layout was opened from it, so
+  nothing changes until one is changed. Addendum: `exp.interim` and its three groups.

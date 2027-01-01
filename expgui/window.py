@@ -518,6 +518,7 @@ class ExperimentWindow(QMainWindow):
         v.setObjectName('expViewMenu')
         v.setToolTipsVisible(True)
         self.viewMenu = v                          # its Data dock item is added with the dock
+        self.build_settings_menu()
         import framecopy                           # #581: the same action as the main window's Tools menu
         from lss_toolbox import menu as toolsmenu, studies
         from . import prefs as layout_prefs
@@ -604,6 +605,34 @@ class ExperimentWindow(QMainWindow):
         """File › Preferences…: the old window's dialog on the shared preferences (``expgui.prefs``), one at a time."""
         from . import prefs
         return prefs.open_dialog(self)
+
+    def build_settings_menu(self):
+        """The Settings menu (#961 batch C), between View and Tools: Experiment options (interim), the temporary home
+        of the settings that change one experiment's numbers and had no control in the layout (``expgui.interim``;
+        the owner, 2027-01-01, will choose between a preferences dialog, a new experiment subtab, or the existing
+        subtabs). The dialog is built here, hidden, and reads the preferences afresh when it shows."""
+        from .interim import TITLE, InterimDialog
+        s = self.menuBar().addMenu('&Settings')
+        s.setObjectName('expSettingsMenu')
+        s.setToolTipsVisible(True)
+        self.settingsMenu = s
+        a = QAction(TITLE + '…', self)
+        a.setObjectName('expInterimAction')
+        addendumtip.tip(a, 'One experiment\'s settings that had no control in the layout, in a temporary home.',
+                        'exp.interim')
+        a.triggered.connect(self.show_interim)
+        s.addAction(a)
+        self.interimAction = a
+        self.interimDialog = InterimDialog(self)
+
+    def show_interim(self):
+        """Settings › Experiment options (interim): the dialog, read afresh from the preferences, raised. Returns it."""
+        d = self.interimDialog
+        d.refresh()
+        d.show()
+        d.raise_()
+        d.activateWindow()
+        return d
 
     def follow_auto_save(self):
         """Every model's auto-save as Preferences' "Save every reduction automatically" holds it (on by default), read

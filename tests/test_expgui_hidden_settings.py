@@ -328,3 +328,106 @@ def test_the_pilatus_tab_says_which_reading_its_default_gives_and_why(qapp, reco
                             % (N.FLAT_LABELS[pref_exact], pref, 'unticked' if pref_exact else 'ticked'))
     d.deleteLater()
     assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- 4. Settings › Experiment options (interim)
+
+DEFAULT_PEAKS = 'Peak fits: gaussian, linear background, as many peaks as found, up to 3, prominence 5 σ.'
+DEFAULT_LINES = ('Preset: Tail, scatter held (default at the release). Line fit: gaussian, quadratic background, 1 '
+                 'peak, prominence 5 σ. Lines: width auto, noise 0.12 keV, escapes stripped, pile-up auto.')
+
+
+def test_the_interim_dialog_opens_from_the_settings_menu_and_changes_nothing_at_the_defaults(qapp, recorder,
+                                                                                             tmp_path, prefs):
+    from PyQt5.QtWidgets import QAction, QMenu
+    from expgui import refl as R
+    w = _window(qapp, tmp_path)
+    try:
+        titles = [a.text().replace('&', '') for a in w.menuBar().actions()]
+        assert titles.index('Settings') == titles.index('View') + 1 == titles.index('Tools') - 1
+        menu = w.findChild(QMenu, 'expSettingsMenu')
+        a = w.findChild(QAction, 'expInterimAction')
+        assert a in menu.actions() and a.text() == 'Experiment options (interim)…'
+        assert a.property('addendum') == 'exp.interim'
+        stored = prefs.read_text() if prefs.exists() else None
+        a.trigger()
+        qapp.processEvents()
+        d = w.interimDialog
+        assert d.isVisible() and d.windowTitle() == 'Experiment options (interim)' and d.parent() is w
+        intro = d.introLabel.text()
+        assert intro.startswith('A temporary home') and ('until the owner chooses between a preferences dialog, a new '
+                                                         'experiment subtab, or the existing subtabs') in intro
+        assert [b.title() for b in (d.foilPriorCheck.parent(), d.peakFitLabel.parent(), d.elementsCheck.parent())] == [
+            'Reflectivity', 'GID', 'Fluorescence']
+        # the defaults on show, as the code reads them, and nothing written
+        assert d.foilPriorCheck.isChecked() and d.lowBackgroundSpin.value() == 3.5
+        assert not d.keepSaturatedCheck.isChecked()
+        assert not d.dataWeightsCheck.isChecked() and not d.recommendedCheck.isChecked() and d.elementsCheck.isChecked()
+        assert d.peakFitLabel.text() == DEFAULT_PEAKS and d.mcaFitLabel.text() == DEFAULT_LINES
+        assert (prefs.read_text() if prefs.exists() else None) == stored
+        w.refl.reduce()                             # no file: the preferences followed all the same, as before
+        assert not {'foil_prior', 'keep_saturated', 'low_background'} & set(w.refl.settings)
+        assert 'foil_prior' not in R.reflectivity_kwargs(w.refl.settings)
+        d.hide()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_each_interim_control_keeps_its_preference_and_reaches_what_reads_it(qapp, recorder, tmp_path, prefs):
+    from lss_core import preferences
+    from expgui import interim as I
+    from expgui import refl as R
+    _store(peak_fit={'shape': 'lorentzian', 'n_peaks': 2, 'x_range': [0.1, 0.5]})       # the old GUI's Fit options…
+    w = _window(qapp, tmp_path)
+    try:
+        d = w.show_interim()
+        # Reflectivity: kept, and taken at its next reduction, as File › Preferences…'s rows
+        d.foilPriorCheck.setChecked(False)
+        d.lowBackgroundSpin.setValue(5.0)
+        d.keepSaturatedCheck.setChecked(True)
+        p = preferences.load()
+        assert (p['patch_foil_prior'], p['ref_low_background'], p['ref_keep_saturated']) == (False, 5.0, True)
+        assert 'foil_prior' not in w.refl.settings
+        w.refl.reduce()
+        kw = R.reflectivity_kwargs(w.refl.settings)
+        assert kw['foil_prior'] is False and kw['saturated'] == 'keep' and kw['errors'].low_background == 5.0
+        line = R.script_line([6, 7], w.refl.settings)
+        assert ', foil_prior=False, ' in line and ", saturated='keep', " in line and "'low_background': 5.0" in line
+        pd = w.show_preferences()                   # one preference: File › Preferences… shows the same
+        assert not pd.prefPatchFoilPriorCheckBox.isChecked() and pd.prefLowBackgroundSpinBox.value() == 5.0
+        assert pd.prefRefKeepSaturatedCheckBox.isChecked()
+        pd.close()
+        # Fluorescence: kept, and each file opened starts with them
+        d.dataWeightsCheck.setChecked(True)
+        d.recommendedCheck.setChecked(True)
+        d.elementsCheck.setChecked(False)
+        p = preferences.load()
+        assert (p['mca_fit_data_weights'], p['mca_fit_recommended'], p['mca_elements']) == (True, True, False)
+        fm = w.models['fluorescence']
+        fm.reset_file()                                                      # as a file opens
+        assert (fm.settings['poisson'], fm.settings['recommended'], fm.settings['elements']) == (False, True, False)
+        # GID: the stored peak fits shown, what GID takes when a file opens
+        gm = w.models['gid']
+        gm.reset_file()
+        assert d.peakFitLabel.text() == 'Peak fits: %s.' % I.fit_options_text(gm.settings['fit_options'])
+        assert d.peakFitLabel.text() == ('Peak fits: lorentzian, linear background, 2 peaks, prominence 5 σ, range '
+                                         '0.1 to 0.5.')
+        _store(mca_line_options={'width': 'detector', 'noise_kev': 0.1, 'strip_escape': False, 'pileup': False})
+        d.hide()
+        d.show()                                                             # read afresh when it shows
+        assert d.mcaFitLabel.text().endswith('Lines: width detector, noise 0.1 keV, no escapes, pile-up off.')
+        # back at the defaults: Reflectivity's keys go again
+        d.foilPriorCheck.setChecked(True)
+        d.lowBackgroundSpin.setValue(3.5)
+        d.keepSaturatedCheck.setChecked(False)
+        w.refl.reduce()
+        assert not {'foil_prior', 'keep_saturated', 'low_background'} & set(w.refl.settings)
+        assert d.classicButton.isEnabled()                                   # the way to the old Fit options…
+        d.classicButton.click()
+        qapp.processEvents()
+        assert tuple(w.cell_shown()) == ('gid', 'classic')
+        d.hide()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
