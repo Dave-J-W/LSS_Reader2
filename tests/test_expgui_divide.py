@@ -307,10 +307,10 @@ def test_each_page_and_tool_passes_both_and_names_them_in_its_recipe():
     assert rec.kw == {'divide_by': 'Monp'}
     G.views_job(rec, [1], {'by': 'time'})
     assert rec.kw == {'divide_by': 'time'}
-    G.image_job(rec, object(), {'absorbers': False})
-    assert rec.kw == {'absorbers_out': False}
+    G.image_job(rec, object(), {'absorbers': False})       # #961: the object, so that the gain and per photon reach it
+    assert rec.kw == {'pre': D.pre({'absorbers': False})}
     G.image_job(rec, object(), None)
-    assert rec.kw == {'absorbers_out': True}
+    assert rec.kw == {'pre': D.pre(None)} and rec.kw['pre'].absorbers is True
 
 
 def test_alignment_follows_the_global_choice_and_names_it(qapp, recorder):

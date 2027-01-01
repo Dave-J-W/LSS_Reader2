@@ -2271,7 +2271,7 @@ The old GUI's own Save to workbook of the GID map (its GID menu): the map with i
 <!-- key: exp.gid.raw-frame; controls: gidRawFrameCard -->
 *Experiment layout › GID › Raw data, the upper figure*
 
-The frame's counts per Monc on its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
+The frame's counts as the norm and absorbers badges divide them (its title says how: divided by the divisor, times that divisor's gain or per incident photon, the absorbers out or in, as every Pilatus view and reduction takes them; until #961 the gain and per photon never reached it) on its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
 
 <a id="exp.gid.raw-geometry"></a>
 ### The frame on show (GID Raw data)

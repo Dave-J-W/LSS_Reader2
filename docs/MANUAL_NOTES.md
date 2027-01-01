@@ -3900,3 +3900,7 @@ did not follow a setting the layout shows; each has its before and after in the 
   track errors (scan 11) by 7 to 18 % and Reflectivity's burn change time (scan 7) from 1.95 to 2.40 s; GISAXS's
   track errors move by at most 2.5e-6 (Legacy). GID's Dynamics burn test keeps the default model on purpose (ruling
   P10).
+- **GID › Raw data's frame follows the norm badge in full.** It took the absorbers from the badge but never the gain
+  or per photon: per photon it was still counts per Monc, 4.4e7 times the map's per-photon scale on NX 11. Now it is
+  divided as every other Raw view's frame, and its title says what it is in ("counts / Monc photons, absorbers out");
+  its tooltips no longer say "per Monc". At the default nothing moves on NX. Addendum: `exp.gid.raw-frame`.

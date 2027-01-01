@@ -379,8 +379,42 @@ def test_the_raw_page_draws_what_the_core_gives(qapp, recorder, tmp_path):
     assert np.array_equal(ab.lines[0].get_ydata(), [v.absorber for v in want])
     assert all(list(a.lines[-1].get_xdata()) == [6, 6] for a in (ap, am))     # the frame on show marked
     assert 'S# %d pt %d' % (want[5].scan, want[5].point) in page.geometry.text()
+    assert page.figF.axes[0].get_title().endswith(' · counts / Monc / gain, absorbers out')   # #961: the units
     page.close()
     assert recorder.exceptions == []
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_the_raw_frame_takes_the_gain_and_per_photon(tmp_path):
+    """#961 batch B: GID › Raw data's frame takes the whole global normalisation, as every other Raw view: the
+    divisor's gain (S_ref/S) and per incident photon (M/N, Monc's dark rate as the Monitors tab says). Until then it was
+    per monitor count whatever the norm badge said, with only the absorbers following it. NX scan 12 (gain at the
+    reference) per photon, and a copy whose scan 12 records Monc's gain as 2 uA/V."""
+    from expgui import divide as D
+    from lss_core.experiment import monitor_factor
+    from lss_core.monitor import scan_rate
+    exp = Experiment(NX)
+    s = exp.scans[12]
+    views = G.views_job(exp, [12], None)
+    plain = G.image_job(exp, views[1], None)[0]
+    for value, dark in (({'by': 'photons'}, True), ({'by': 'photons', 'photons_dark': False}, False)):
+        f = monitor_factor(s.parameters, True, True, scan_rate(s.columns) if dark else None)[0]
+        got = G.image_job(exp, G.views_job(exp, [12], D.stored(value))[1], D.stored(value))[0]
+        assert 0 < f < 1e-6 and np.allclose(got, plain * f, rtol=1e-12, atol=0, equal_nan=True), value
+    spec = _nx_copy(tmp_path, (12,))
+    with open(spec, encoding='utf-8') as fh:
+        text = fh.read()
+    head = text.index('#S 12 ')
+    at = text.index('#M Monc Gain 5 uA/V', head)
+    with open(spec, 'w', encoding='utf-8') as fh:
+        fh.write(text[:at] + '#M Monc Gain 2 uA/V' + text[at + len('#M Monc Gain 5 uA/V'):])
+    copy = Experiment(spec)
+    g = monitor_factor(copy.scans[12].parameters, True)[0]
+    gviews = G.views_job(copy, [12], None)
+    with_gain = G.image_job(copy, gviews[1], None)[0]                             # the default: Monc with its gain
+    without = G.image_job(copy, gviews[1], D.stored({'gain': False}))[0]
+    assert g == pytest.approx(2.5) and np.array_equal(without, plain, equal_nan=True)
+    assert np.allclose(with_gain, plain * g, rtol=1e-12, atol=0, equal_nan=True)
 
 
 def test_a_frame_read_across_a_series_change_gives_way_to_the_new_series(qapp, recorder, tmp_path, monkeypatch):

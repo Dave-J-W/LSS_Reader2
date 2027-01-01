@@ -1184,6 +1184,9 @@ The absorbers out (the layout's absorbers badge, on by default):
 reductions that take them out by default (`gioxs`, `gisaxs`, `cut`, `fluorescence`, `exafs`, the tracks and runs) keep
 `absfac` (1 keeps them in). `curve` corrects a column only when it is not a monitor (`Mon*`), Seconds, Epoch or time,
 from the scan's Absorber column where it has one, else its #A. `ref.settings['absorbers_out']` says so.
+`gid_view_image(view, pre=pre)` also multiplies the frame by its divisor's gain or per incident photon
+(`Experiment._scan_gain`, as every reduction's frame; #961), `view` listed with the same divisor
+(`gid_views(scans, pre=pre)`); with the keywords alone it stays per monitor count, no gain, as before.
 
 ## Photons per second (2026-11-18)
 

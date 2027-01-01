@@ -367,17 +367,16 @@ def views_job(exp, scans, divide=None):
 
 
 def image_job(exp, view, divide=None):
-    """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read); with the absorbers
-    out (#921) where the global normalisation takes them out."""
-    p = _divide.pre(divide)
-    if not p.keywords_say_all():                           # #933
-        return exp.gid_view_image(view, pre=p)
-    return exp.gid_view_image(view, absorbers_out=p.absorbers)
+    """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read), under the whole global
+    normalisation ``divide``, given as the object (#961): the divisor's gain or per incident photon, as every other
+    Raw view takes it (before, the keywords passed only the absorbers, #921, and the frame was per monitor count
+    whatever the norm badge said), the absorbers, and the Pilatus tab (#933)."""
+    return exp.gid_view_image(view, pre=_divide.pre(divide))
 
 
 class RawPage(QWidget):
-    """GID › Raw data: the frames of the series on show as a movie fixed in 2θ and β (each frame's image per Monc on
-    its pixels' exact 2θ and β, Experiment.gid_view_image), the usable pinhole columns of each frame
+    """GID › Raw data: the frames of the series on show as a movie fixed in 2θ and β (each frame's image as the norm and
+    absorbers badges divide it, on its pixels' exact 2θ and β, Experiment.gid_view_image), the usable pinhole columns of each frame
     (Experiment.gid_views: lss_core.pinhole.frame_columns, the header's S4–detector distance), and Monc and the
     absorber per frame. The frames are read in a worker of the page's own, once per series; each image as it is
     asked for."""
@@ -410,7 +409,7 @@ class RawPage(QWidget):
         f.addRow(self.playButton)
         self.log = QCheckBox('Log scale')
         self.log.setObjectName('gidRawLogCheckBox')
-        self.log.setToolTip('The frame\'s counts per Monc on a log colour scale (display only)')
+        self.log.setToolTip('The frame on a log colour scale (display only)')
         f.addRow(self.log)
         lv.addWidget(box)
         self.geometry = QLabel('')
@@ -431,8 +430,8 @@ class RawPage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The frame, fixed in 2θ', height=300)
         c1.setObjectName('gidRawFrameCard')
-        addendumtip.tip(c1, 'The frame\'s counts per Monc on its pixels\' exact 2θ and β, every frame on the same '
-                            'limits.', 'exp.gid.raw-frame')
+        addendumtip.tip(c1, 'The frame as the norm and absorbers badges divide it, on its pixels\' exact 2θ and β.',
+                        'exp.gid.raw-frame')
         self.lineCut = base.line_cut(c1, self.canF, ('2θ', 'β'), ('deg', 'deg'), 'y', 'gidRawCut', self)
         rv.addWidget(c1, 3)
         c2, self.figP, self.canP = figure_card('Pinhole columns', height=160,
@@ -632,7 +631,9 @@ class RawPage(QWidget):
         ax.set_ylim(b0, b1)
         ax.set_xlabel('2θ (deg)')
         ax.set_ylabel('β (deg)')
-        ax.set_title('S# %d pt %d · Det_Th %.3f°' % (v.scan, v.point, v.dth_deg), fontsize=8)
+        words = _divide.frame_label(self.model.settings.get('divide'), 'gid',
+                                    gain_known=_divide.monp_gain_known(self.model.exp))
+        ax.set_title('S# %d pt %d · Det_Th %.3f° · %s' % (v.scan, v.point, v.dth_deg, words), fontsize=8)
         self.geometry.setText(
             'Frame %d of %d: S# %d pt %d, Det_Th %.3f°, Qz %.4f 1/Å; S4–detector %.1f mm (header); usable columns %s'
             % (k + 1, len(self.views), v.scan, v.point, v.dth_deg, v.qz, v.distance_mm,

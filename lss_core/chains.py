@@ -243,8 +243,9 @@ EXPERIMENTS = {
         Step('Cuts and rods', 'lss_core.experiment:GIDResult.cut', (),
              "a band of the map summed along Qxy or Qz, with the join part shared by a level (gid.cut_map)"),
         Step('Raw data view', 'lss_core.experiment:Experiment.gid_view_image',
-             ('absorbers', 'absfac', 'calibrated_foils'),
-             "one frame over its divisor with the absorbers out (A(n), no gain), on its pixels' 2θ and β"),
+             ('by', 'gain', 'gain_monp', 'photons_dark', 'absorbers', 'absfac', 'calibrated_foils'),
+             "one frame over its divisor, times that divisor's gain or per incident photon "
+             "(Experiment._scan_gain, #961), with the absorbers out (A(n)), on its pixels' 2θ and β"),
     ), "The gain is GIDParams.gain's (Experiment._scan_gain); the absorbers and per photon are the frame scale's."),
     'GIXOS and the diffuse track': Reduction(('pilatus',), '', (
         Step('Mean frame of each group', 'lss_core.gioxs:mean_frame', (),
