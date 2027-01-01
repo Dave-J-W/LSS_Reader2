@@ -34,7 +34,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBox
 
 from expgui import base
 from expgui import divide as _divide
-from expgui.errors import errors_kw
+from expgui.errors import errors_kw, model_of as errors_model, model_settings
 from views import addendumtip
 from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, background_points, figure_card, left_column,
                          message_on, series_label)
@@ -131,10 +131,12 @@ def gixos_job(exp, scans, st, progress=None, spec=None):
     if progress is not None:
         progress.check()
     name = spec or getattr(exp, 'specfile', '')
-    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, None, absfac=dkw.get('absfac'),
+    em = errors_model(st)                  # #961: the page's error model, as both were made (None: the default, named)
+    recipe = gioxsmod.script(name, scans, bg, res.band, res.aveframe, res.avepoint, em, absfac=dkw.get('absfac'),
                              monitor_gain=dkw.get('monitor_gain', True), per_photon=dkw.get('per_photon', False),
                              db_pos=None, divide_by=dkw.get('divide_by'), pre=dkw.get('pre'))
-    cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, monitor_gain=dkw.get('monitor_gain', True),
+    cut_recipe = (cuts.script(name, scans, direction, rng, axes, True, bg, errors=em,
+                              monitor_gain=dkw.get('monitor_gain', True),
                               per_photon=dkw.get('per_photon', False), divide_by=dkw.get('divide_by'),
                               absfac=dkw.get('absfac'), pre=dkw.get('pre'))
                   if cut is not None else '')
@@ -919,11 +921,14 @@ def summary_tooltip(notes=()):
 def track_job(exp, scans, kw):
     """Experiment.diffuse_track of ``scans`` with the keywords ``kw`` (the band, direction, background scans and time
     axis the page read in the GUI thread), in the page's worker thread (only the arguments are read): the background
-    scans become every frame of theirs on disk, as Reduce & fit's job takes them (``background_points``)."""
+    scans become every frame of theirs on disk, as Reduce & fit's job takes them (``background_points``); the page's
+    error model (``kw``'s ``expgui.errors.MODEL_KEYS``, #961: before, the track took the default whatever the
+    Errors pane said)."""
     bg = background_points(exp, kw.get('background'))
     nkw = _divide.pre(kw.get('divide')).call_kw('frame')   # #921, #933: as the profiles take it
     return TrackOut(list(scans), dict(kw), exp.diffuse_track(list(scans), kw.get('band'), background=bg,
-                                                             direction=kw['direction'], time=kw['time'], **nkw))
+                                                             direction=kw['direction'], time=kw['time'],
+                                                             **errors_kw(kw), **nkw))
 
 
 class DynamicsPage(base.DynamicsBase):
@@ -1027,7 +1032,8 @@ class DynamicsPage(base.DynamicsBase):
         bg = st.get('background')
         return dict(band=None if band is None else (float(band[0]), float(band[1])), direction=d,
                     background=tuple(sorted(int(s) for s in bg)) if bg else None, time=self.timeCombo.currentData(),
-                    divide=st.get('divide'))       # #921: the global normalisation
+                    divide=st.get('divide'),       # #921: the global normalisation
+                    **model_settings(st))          # #961: the page's error model, as the profiles take it
 
     def job(self):
         return track_job

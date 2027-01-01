@@ -3915,3 +3915,32 @@ black-boxed in all cases"; the labels audit of the same day).
   recorded" (or leave "× gain" out). A `.provenance.json`'s sentence says "its gain factor 1 on every row" where
   every row's is 1, and a setting's "with its gain correction where recorded".
 - The Addendum's `exp.ref.raw-frame`, `exp.ref.roi-sums` and `exp.gid.raw-frame` say so.
+
+## The settings reach what they said they did (2027-01-01, #961 batch B)
+
+The owner, 2027-01-01: "We must make the reduction less black-boxed in all cases". Each item is a place where a number
+did not follow a setting the layout shows; each has its before and after in the ledger (`docs/OUTPUT_DECISIONS.md`).
+
+- **Alignment's curves per photon follow the Monitors tab's "subtract Monc's dark rate".** Unticked, the curves were
+  still divided with the dark rate subtracted, while the norm badge read "no dark rate". Now they are not: the Columns
+  box's Divided by and the line under the result read "Monc per photon, no dark rate", and the recipe names
+  `pre=PreReduction(by='photons', photons_dark=False)`, so a remake divides the same way. On NX the curves move by
+  1.6e-4 to 5.9e-4; with the tick on, the default, nothing changes. Addendum: `exp.align.divided-by`.
+- **The Errors pane's model reaches GIXOS's and GISAXS's Dynamics tracks and Reflectivity's burn test.** They took the
+  default model whatever the pane said, and their recipes named the default; now they take the page's model, as the
+  page's reductions do, and a change of it drops a track drawn with another. On NX a 1 % monitor model moves GIXOS's
+  track errors (scan 11) by 7 to 18 % and Reflectivity's burn change time (scan 7) from 1.95 to 2.40 s; GISAXS's
+  track errors move by at most 2.5e-6 (Legacy). GID's Dynamics burn test keeps the default model on purpose (ruling
+  P10).
+- **GID › Raw data's frame follows the norm badge in full.** It took the absorbers from the badge but never the gain
+  or per photon: per photon it was still counts per Monc, 4.4e7 times the map's per-photon scale on NX 11. Now it is
+  divided as every other Raw view's frame, and its title says what it is in ("counts / Monc photons, absorbers out");
+  its tooltips no longer say "per Monc". At the default nothing moves on NX. Addendum: `exp.gid.raw-frame`.
+- **GIXOS's recipes name the Errors pane's model.** The profiles and the diffuse cut were made with the page's model,
+  but their recipes (the Script pane, the saved workbook items, Live) named the default, so a remake gave other error
+  bars (on NX scan 6, up to 12.7 % under Legacy). Now the recipes name the page's model and remake its error columns;
+  at the default they read as before.
+- **GID's recipes always name the error model.** The map's, the cut's and the rod's recipes named `errors=` only away
+  from the default model, and a remake reads a GID recipe without it as Legacy (a recipe of before 2026-11-28). Now
+  they always name it, as every other recipe does. No number moves today: the pinhole patch reads no frame errors, so
+  NX 12's map remade the same to the bit either way; one would the day a legacy patch or a background reaches the page.

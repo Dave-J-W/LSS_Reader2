@@ -683,7 +683,7 @@ The x column of every curve. "default": each scan's own, as the SpecPlot chooses
 <!-- key: exp.align.divided-by; controls: alignDivideLabel -->
 *Experiment layout › Alignment & beam › Raw data and Reduce & fit, the Columns box*
 
-What y is divided by and its absorbers, the global normalisation's (the status bar's norm and absorbers badges): "Monc × gain · absorbers out" by default. Until #921's second round Alignment had its own Monitor box and "/ gain" and "/ photon" ticks; the owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions." A column is never divided by itself (Monc as y over Monc is Monc as recorded), and a monitor or clock column is never corrected for the absorbers. The sample-height scans' beam height follows the divisor too; the beam's width keeps the counts as recorded, since a monitor downstream of S1 would divide its profile out.
+What y is divided by and its absorbers, the global normalisation's (the status bar's norm and absorbers badges): "Monc × gain · absorbers out" by default. Per photon with the Monitors tab's "subtract Monc's dark rate" unticked reads "Monc per photon, no dark rate": the curves take the object itself then (the old curve keywords cannot say it), and their recipe names `pre=PreReduction(by='photons', photons_dark=False)` (#961). Until #921's second round Alignment had its own Monitor box and "/ gain" and "/ photon" ticks; the owner, 2026-12-27: "This is the global normalization, let's make it global. No exceptions." A column is never divided by itself (Monc as y over Monc is Monc as recorded), and a monitor or clock column is never corrected for the absorbers. The sample-height scans' beam height follows the divisor too; the beam's width keeps the counts as recorded, since a monitor downstream of S1 would divide its profile out.
 
 <a id="prefs.foil-range"></a>
 ### Absorber foils' energy range
@@ -2271,7 +2271,7 @@ The old GUI's own Save to workbook of the GID map (its GID menu): the map with i
 <!-- key: exp.gid.raw-frame; controls: gidRawFrameCard -->
 *Experiment layout › GID › Raw data, the upper figure*
 
-The frame's counts over what the norm badge divides by (each frame's Monc, Monp, counting time or nothing), times 1/T(n) where the absorbers badge takes the absorbers out, as the tooltip says ('counts / Monc, absorbers out'): the divisor alone, without its gain or a per-photon factor (lss_core.Experiment.gid_view_image; #961: it said counts per Monc whatever was divided by). On its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
+The frame's counts as the norm and absorbers badges divide them (its title and tooltip say how: divided by the divisor, times that divisor's gain or per incident photon, the absorbers out or in, as every Pilatus view and reduction takes them; until #961 the gain and per photon never reached it, and its labels said counts per Monc whatever was divided by) on its pixels' exact 2θ and β (lss_core.pinhole.pixel_angles: the pinhole geometry, not a grid), every frame on the same limits; dotted, the edges of the usable columns.
 
 <a id="exp.gid.raw-geometry"></a>
 ### The frame on show (GID Raw data)

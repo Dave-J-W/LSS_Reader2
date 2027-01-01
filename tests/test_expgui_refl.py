@@ -77,6 +77,37 @@ def test_the_model_reduces_as_a_script_does_saves_and_exports(qapp, recorder, da
     assert recorder.exceptions == []
 
 
+NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sample_data', 'NX_school', '2026sep',
+                  '20260923')
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_the_burn_test_takes_the_pages_error_model(qapp, recorder, tmp_path):
+    """#961 batch B: Reflectivity's burn test takes the page's error model (the Errors pane), as its reduction does;
+    until then it took the default whatever the pane said (NX scan 7 with a 1 % monitor model: its 5 % change time
+    2.40 s, not the default's 1.95 s)."""
+    from expgui import divide as D
+    from expgui.errors import model_of
+    from lss_core.experiment import Experiment
+    m = R.ReflModel()
+    m.open(NX, str(tmp_path / 'out'), [])
+    m.settings['monitor_model'] = {'kind': 'gaussian', 'sigma': 0.01}
+    assert m.run_burn(7)
+    _settle(qapp, m)
+    assert m.burn_error is None and m.burn is not None
+    st = m.settings
+    kw = dict(slit=R.parse_slit(st['slit']), bg_offset=float(st['bg_offset']), direction=st['direction'],
+              monitor_doubt=st.get('monitor_doubt'), **D.pre(st.get('divide')).call_kw('burn'))
+    exp = Experiment(NX)
+    want, default = exp.burn(7, errors=model_of(st), **kw), exp.burn(7, **kw)
+    for k in (0, 1):
+        assert np.array_equal(m.burn.values['intensity'][k], want.values['intensity'][k], equal_nan=True)
+    assert m.burn.safe_time() == want.safe_time() != default.safe_time()
+    assert np.array_equal(m.burn.values['intensity'][0], default.values['intensity'][0])       # the values: the same
+    assert not np.array_equal(m.burn.values['intensity'][1], default.values['intensity'][1])   # their errors: not
+    assert recorder.exceptions == []
+
+
 def test_the_window_opens_a_file_and_every_page_works(qapp, recorder, dataset, tmp_path):
     out = str(tmp_path / 'out')
     w = _window(qapp, dataset, out)

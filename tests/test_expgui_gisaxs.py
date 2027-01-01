@@ -1102,6 +1102,26 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
+    """#961 batch B: the track takes the page's error model (the Errors pane), as the map does, and its recipe names
+    it; a change of it drops the track drawn. Until then the track's keywords carried no model, so it took the
+    default whatever the pane said."""
+    from expgui.errors import model_of
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND, qz_band=QZ_BAND, errors='legacy')
+    page = _dyn_page(qapp, m)
+    _run(qapp, page)
+    out = page.result
+    assert out is not None and out.kw['errors'] == 'legacy'
+    _same_track(out.track, Experiment(spec).gisaxs_track(list(SAMPLE), 'H', QY_BAND, errors=model_of(m.settings)))
+    assert "errors='legacy'" in out.track.recipe
+    m.change(errors=None)                                           # the pane back at its default: the track goes
+    _settle(qapp, m)
+    assert page.result is None
+    page.close()
+    assert recorder.exceptions == []
+
+
 def test_dynamics_follows_the_series(qapp, recorder, tmp_path, monkeypatch):
     spec = _set(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'), qy_band=QY_BAND)

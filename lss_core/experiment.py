@@ -2673,18 +2673,26 @@ class Experiment:
         return out
 
     def gid_view_image(self, view, absorbers_out=False, pre=None):
-        """(counts per monitor count, 2θ edges, β edges) of the frame ``view`` (gid_views): its Pilatus image as
-        TwoDDetector reads it, divided by the frame's monitor, and the 2θ and β (degrees) of its pixels' corners
-        ((rows + 1) × (columns + 1), lss_core.pinhole.pixel_angles, exact), for a map fixed in 2θ. ``pre`` (#933): a
-        PreReduction in place of ``absorbers_out``, with its flat field, bad-pixel pass and calibrated foils."""
+        """(the frame's counts as normalised, 2θ edges, β edges) of the frame ``view`` (gid_views): its Pilatus image
+        as TwoDDetector reads it, divided by the frame's monitor (the divisor gid_views listed it with), and the 2θ and
+        β (degrees) of its pixels' corners ((rows + 1) × (columns + 1), lss_core.pinhole.pixel_angles, exact), for a
+        map fixed in 2θ. ``pre`` (#933): a PreReduction in place of ``absorbers_out``, with its flat field, bad-pixel
+        pass and calibrated foils, and (#961) the divisor's gain or per incident photon, as every reduction's frame
+        takes it (``_scan_gain``: Monc's S_ref/S or M/N, its dark rate as ``pre`` says; Monp's gain where its header
+        records it); ``view`` is then to be listed with ``pre``'s divisor (``gid_views(..., pre=pre)``). Without
+        ``pre``, counts per monitor count, no gain, as before."""
         from . import pinhole
+        given = pre is not None
         pre = prereduce.of(pre, absorbers_out=absorbers_out)
         absorbers_out = pre.absorbers
+        gain = self._scan_gain(int(view.scan), pre) if given else 1.0      # #961: the divisor's gain or per photon
         det = _pilatus(pre)
         det.openFile(view.path, bad_pix=pre.bad_pixel_iterations, bad_fac=pre.bad_pixel_factor)
         img = np.array(det.imageData, float)
         with np.errstate(all='ignore'):
             img = img / view.monitor
+            if gain != 1.0:
+                img = img * gain
         if absorbers_out and int(getattr(view, 'absorber', 0) or 0) > 0:    # #921: the absorbers out
             from .absorbers import attenuation
             try:

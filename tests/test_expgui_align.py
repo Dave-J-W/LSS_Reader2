@@ -173,6 +173,40 @@ def test_on_the_dataset_the_sh_scan_is_the_script_and_a_missing_column_is_said(q
 # ---------------------------------------------------------------- g_l2, g_l3, the absorber ratio
 
 @needs_nx
+def test_per_photon_without_the_dark_rate_reaches_the_curves_and_their_recipe():
+    """#961 batch B: the Monitors tab's "Per photon: subtract Monc's dark rate" unticked reaches Alignment's curves.
+    The old keywords cannot say it, so the page passes the PreReduction itself and its recipe names it, which remakes
+    the curve; until then the curves kept the dark rate subtracted while the norm badge read "no dark rate" (NX scan 7
+    5.9e-4 high; scan 3, whose Monc counts about 100 per second, a per-photon factor twice as large). At the default the
+    recipe reads as before."""
+    from expgui import divide as D
+    from lss_core import live
+    from lss_core.experiment import Experiment
+    from lss_core.prereduce import PreReduction
+    exp = Experiment(NX)
+    value = D.stored({'by': 'photons', 'photons_dark': False})
+    st = dict(A.DEFAULTS, divide=D.for_experiment(value, 'alignment'), **D.pre(value).curve_kw())   # as the window
+    r = A.align_job(exp, [3, 7], st)
+    off = PreReduction(by='photons', photons_dark=False)
+    for n in (3, 7):
+        x, y, mon = r.columns[n]
+        c, want = r.curves[n], exp.curve(n, x, y, pre=off, fit=True)
+        kept = exp.curve(n, x, y, pre=PreReduction(by='photons'), fit=True)        # the dark rate subtracted
+        assert mon == 'Monc' and c.provenance.pre == off
+        assert [f.photons for f in c.provenance.rows] == [f.photons for f in want.provenance.rows]
+        assert all(f.photons < g.photons for f, g in zip(c.provenance.rows, kept.provenance.rows))
+        assert np.array_equal(c.y, want.y, equal_nan=True) and np.array_equal(c.err, want.err, equal_nan=True)
+        recipe = A.script_line(n, x, y, st)
+        assert recipe.endswith(", pre=PreReduction(by='photons', photons_dark=False))"), recipe
+        _call, again, _used, _pts = live.remake(recipe, [n], exp)
+        assert np.array_equal(again.y, c.y, equal_nan=True) and again.provenance.pre == off
+    assert np.all(r.curves[7].y < kept.y)                                           # scan 7: finite, and lower
+    assert A.divide_text(st) == 'Monc per photon, no dark rate · absorbers out'
+    assert 'pre=' not in A.script_line(7, 'L', 'Pilatus', dict(A.DEFAULTS))          # the default: as before
+    assert 'pre=' not in A.script_line(7, 'L', 'Pilatus', dict(st, divide=D.stored({'by': 'photons'})))
+
+
+@needs_nx
 def test_g_l2_needs_two_angles_and_says_so_on_the_page(qapp, recorder, tmp_path):
     m = _model(qapp, NX, str(tmp_path / 'out'), SH_SCANS)
     scans, alpha, centres, g_l2, _g_l3, left = m.geometry_inputs()

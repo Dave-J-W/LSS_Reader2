@@ -871,6 +871,29 @@ def test_export_never_falls_back_to_the_working_directory(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_the_recipes_name_the_pages_error_model_and_remake_its_errors(tmp_path):
+    """#961 batch B: the profiles' and the cut's recipes name the page's error model (the Errors pane), so that a remake
+    (Live, or a script copied from the Script pane) gives the error column made; they named the default whatever the
+    pane said (NX scan 6 under Legacy: a remake's errors off by up to 12.7 %). At the default they read as before."""
+    from lss_core import errors as errmod
+    spec = _set(tmp_path)
+    exp = Experiment(spec)
+    plain = X.gixos_job(exp, list(SAMPLE), dict(X.DEFAULTS))
+    assert plain.cut is not None and errmod.script_kw(errmod.DEFAULT) in plain.gioxs_recipe
+    assert errmod.script_kw(errmod.DEFAULT) in plain.cut_recipe
+    for em, said in (({'errors': 'legacy'}, "errors='legacy'"),
+                     ({'monitor_model': {'kind': 'gaussian', 'sigma': 0.01}}, "'sigma': 0.01")):
+        out = X.gixos_job(exp, list(SAMPLE), dict(X.DEFAULTS, **em))
+        assert said in out.gioxs_recipe and said in out.cut_recipe, em
+        _c, again, _s, _p = live.remake(out.gioxs_recipe, list(SAMPLE), exp)
+        assert [n for n, _q in again.profiles] == [n for n, _q in out.gioxs.profiles]
+        for (_n, a), (_m, b) in zip(again.profiles, out.gioxs.profiles):
+            assert np.array_equal(a, b, equal_nan=True), em
+        _c, cut, _s, _p = live.remake(out.cut_recipe, list(SAMPLE), exp)
+        assert np.array_equal(cut.cuts[0], out.cut.cuts[0], equal_nan=True), em
+        assert not np.array_equal(out.cut.cuts[0][:, 2], plain.cut.cuts[0][:, 2]), em    # the model moves the errors
+
+
 # ---------------------------------------------------------------- Dynamics (Task 5)
 
 def _dyn_page(qapp, m):
@@ -951,6 +974,29 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert page.result is None
     _run(qapp, page)
     assert page.result is not None and len(_tracks(m)) == 1 and m.workbook_path() != wb.path
+    page.close()
+    assert recorder.exceptions == []
+
+
+def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
+    """#961 batch B: the track takes the page's error model (the Errors pane: here the shared monitor's), as the
+    profiles do, and its recipe names it; a change of it drops the track drawn. Until then the track took the default
+    whatever the pane said (on NX 11 a 1 % monitor moves its errors by 7 to 18 %)."""
+    from expgui.errors import model_of
+    spec = _set(tmp_path)
+    mon = {'kind': 'gaussian', 'sigma': 0.01}
+    m = _model(qapp, spec, str(tmp_path / 'out'), monitor_model=mon)
+    page = _dyn_page(qapp, m)
+    _run(qapp, page)
+    out = page.result
+    assert out is not None and out.kw['monitor_model'] == mon
+    exp = Experiment(spec)
+    _same_track(out.track, exp.diffuse_track(list(SAMPLE), errors=model_of(m.settings)))
+    assert not np.array_equal(out.track.sigma, exp.diffuse_track(list(SAMPLE)).sigma)    # the default's differ
+    assert "'sigma': 0.01" in out.track.recipe
+    m.change(monitor_model=None)                                    # the pane back at its default: the track goes
+    _settle(qapp, m)
+    assert page.result is None
     page.close()
     assert recorder.exceptions == []
 

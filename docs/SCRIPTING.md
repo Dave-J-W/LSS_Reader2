@@ -290,7 +290,9 @@ The default, a Gaussian of 0.04 % at every count, and the Student t
 (SR570 + V2F). The window's
 Errors pane sets the same model (Budget, counting scale 1.12, by default), and the Script pane always writes
 the matching `errors=`. A saved recipe without `errors=` was written before 2026-11-28 and remakes with
-legacy errors (`lss_core.live.remake`).
+legacy errors (`lss_core.live.remake`). The Experiment layout's GID map, cut and rod recipes name it at the
+default model too since 2027-01-01 (#961); before, a default-model GID recipe without it remade under legacy, with
+the same numbers, since the pinhole patch reads no frame errors.
 
 ## The Script pane
 
@@ -1162,7 +1164,10 @@ so the monitor's part of the error drops, and `errors='legacy'` refuses them. Th
 monitor rule (Monc against Monp) are as before. `GIDParams.gain=True` multiplies each GID frame by its divisor's gain
 (False by default, as collected). A recipe names `divide_by` only when it is not Monc. The Experiment layout passes the
 Monitors tab of its norm badge's dialog to every experiment (`expgui.divide`); Alignment's `exp.curve` keeps its own
-`monitor=` column, never divides a column by itself, and takes a Seconds column as exact.
+`monitor=` column, never divides a column by itself, and takes a Seconds column as exact. Where the curve keywords
+cannot say the setting (per photon without Monc's dark rate, #961), the layout's Alignment recipe writes them at
+their defaults and names the object: `exp.curve(3, 'L', 'Pilatus', monitor='Monc', monitor_gain=True,
+per_photon=False, fit=True, absorbers_out=False, pre=PreReduction(by='photons', photons_dark=False))`.
 
 Every other path takes it too (#921 round 2; the owner: "No exceptions"): `burn` (with `monitor_gain`, `per_photon`,
 `absfac`, `absorbers_out`), `burn_fluorescence` and `dynamics` (`divide_by`, `absfac`, `monitor_gain`, `per_photon`;
@@ -1181,6 +1186,9 @@ The absorbers out (the layout's absorbers badge, on by default):
 reductions that take them out by default (`gioxs`, `gisaxs`, `cut`, `fluorescence`, `exafs`, the tracks and runs) keep
 `absfac` (1 keeps them in). `curve` corrects a column only when it is not a monitor (`Mon*`), Seconds, Epoch or time,
 from the scan's Absorber column where it has one, else its #A. `ref.settings['absorbers_out']` says so.
+`gid_view_image(view, pre=pre)` also multiplies the frame by its divisor's gain or per incident photon
+(`Experiment._scan_gain`, as every reduction's frame; #961), `view` listed with the same divisor
+(`gid_views(scans, pre=pre)`); with the keywords alone it stays per monitor count, no gain, as before.
 
 ## Photons per second (2026-11-18)
 

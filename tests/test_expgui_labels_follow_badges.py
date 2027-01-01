@@ -38,9 +38,9 @@ def _other(v):
 @pytest.mark.parametrize('v', SETTINGS)
 def test_the_divide_helpers_follow_both_badges(v):
     assert D.frame_label(v, 'gid', gain_known=False) == _want(WORDS[v['by']], v)
-    # GID's Raw frame: the divisor alone, whatever the gain tick and per photon say
-    assert D.frame_label(v, 'gid', gain_known=True, divisor_only=True) == _want(RAW[v['by']], v)
-    assert D.frame_label(dict(v, gain=False), 'gid', gain_known=True, divisor_only=True) == _want(RAW[v['by']], v)
+    # GID's Raw frame takes the whole setting since #961 batch B (the gain, per photon): its words are the page's
+    from expgui import gid as G
+    assert G.raw_frame_words(SimpleNamespace(exp=None), v) == D.frame_label(v, 'gid', gain_known=False)
     name = D.divisor_name(v)
     assert name == {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Count time (s)',
                     'none': 'Divisor 1 (none)'}[v['by']]
@@ -134,14 +134,15 @@ def test_the_raw_pages_name_the_divisor_and_the_frame_s_units(qapp, v):
     m.settingsChanged.emit()                      # no views yet: the labels of what will be read
     name = D.divisor_name(v)
     assert page.monitorCard.caption.text() == '%s and absorber' % name
-    assert addendumtip.short_part(page.frameCard.toolTip(), True) == G.FRAME_TIP % _want(RAW[v['by']], v)
+    # the frame takes the whole setting since #961 batch B (the gain, per photon): the card says so
+    assert addendumtip.short_part(page.frameCard.toolTip(), True) == G.FRAME_TIP % _want(WORDS[v['by']], v)
     page.views, page.views_divide = [object()], dict(v, by='Monc' if v['by'] != 'Monc' else 'Monp')
     page.image, page.image_divide = (0, None), page.views_divide
     m.settings['divide'] = v
     page.show_labels()                            # on show: what they were read with, not the settings on show
     assert page.monitorCard.caption.text() == '%s and absorber' % D.divisor_name(page.views_divide)
     assert addendumtip.short_part(page.frameCard.toolTip(), True) == \
-        G.FRAME_TIP % _want(RAW[page.views_divide['by']], v)
+        G.FRAME_TIP % _want(WORDS[page.views_divide['by']], v)
     page.views = page.image = None
     mx = X.GIXOSModel()
     xp = X.RawPage(mx)

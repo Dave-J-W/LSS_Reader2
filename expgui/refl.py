@@ -47,7 +47,7 @@ from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figur
                    message_on, parse_scans, scans_text, series_label, wait_workers)
 
 from lss_core import errors as _errmod, patching as _patching
-from .errors import model_of as errors_model, own_terms, short_text as errors_text
+from .errors import errors_kw, model_of as errors_model, own_terms, short_text as errors_text
 from views import addendumtip
 
 # between_scans: the joint patch's default, as Experiment.reflectivity resolves None (on since 2026-12-08, #520)
@@ -482,7 +482,7 @@ class ReflModel(ExperimentModel):
         md = self.settings.get('monitor_doubt')
         nkw = _divide.pre(st.get('divide')).call_kw('burn')   # #921, #933: the frame keywords and the absorbers
         w = Worker(lambda: exp.burn(int(scan), slit=slit, bg_offset=float(st['bg_offset']),
-                                    direction=st['direction'], monitor_doubt=md, **nkw))
+                                    direction=st['direction'], monitor_doubt=md, **errors_kw(st), **nkw))   # #961
         w.done.connect(self._burned)
         self._burn_worker = w
         w.start()

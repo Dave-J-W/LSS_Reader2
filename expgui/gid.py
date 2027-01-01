@@ -176,9 +176,10 @@ def gid_job(exp, scans, st, progress=None, keep=None):
     rod_rows = gidpeaks.rows_summed(np.asarray(prod['x'], float)[0, :], rband)
     md = st.get('monitor_doubt')                           # #621: the monitor rule the map was made with
     more = [] if md is None else ['monitor_doubt=%r' % (md,)]
-    if errors_model(st) is not None:                       # the Errors pane's model, when not the default
-        from lss_core import errors as errmod
-        more.append(errmod.script_kw(errors_model(st)))
+    from lss_core import errors as errmod
+    # the Errors pane's model, always named (#961), as every other recipe names it: lss_core.live remakes a 'gid'
+    # recipe without errors= under 'legacy' (written before 2026-11-28), which the map was not made with
+    more.append(errmod.script_kw(errors_model(st) or errmod.DEFAULT))
     from lss_core import divisor
     p = _divide.pre(st.get('divide'))
     if not p.keywords_say_all():                           # #933: the object, the map's params as made from it
@@ -366,11 +367,11 @@ def counts_words(model, st):
 
 
 def raw_frame_words(model, divide):
-    """What Raw data's frame is in when read under ``divide`` (#961): the frame over its divisor alone, times 1/T(n)
-    with the absorbers out (``Experiment.gid_view_image``: no gain, no per-photon factor), 'counts / Monp, absorbers
-    out'."""
+    """What GID › Raw data's frame is in under ``divide``: as every Raw view, over its divisor, times that divisor's
+    gain or per incident photon, the absorbers as the badge says (#961 batch B: ``Experiment.gid_view_image`` with
+    ``pre=``), 'counts / Monc / gain, absorbers out'; Monp's gain said only where the open file records one."""
     known = _divide.monp_gain_known(getattr(model, 'exp', None))
-    return _divide.frame_label(divide, 'gid', gain_known=known, divisor_only=True)
+    return _divide.frame_label(divide, 'gid', gain_known=known)
 
 
 # ---------------------------------------------------------------- Raw data
@@ -384,18 +385,18 @@ def views_job(exp, scans, divide=None):
 
 
 def image_job(exp, view, divide=None):
-    """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read); with the absorbers
-    out (#921) where the global normalisation takes them out."""
-    p = _divide.pre(divide)
-    if not p.keywords_say_all():                           # #933
-        return exp.gid_view_image(view, pre=p)
-    return exp.gid_view_image(view, absorbers_out=p.absorbers)
+    """Experiment.gid_view_image of ``view``, in a worker thread (only the arguments are read), under the whole global
+    normalisation ``divide``, given as the object (#961): the divisor's gain or per incident photon, as every other
+    Raw view takes it (before, the keywords passed only the absorbers, #921, and the frame was per monitor count
+    whatever the norm badge said), the absorbers, and the Pilatus tab (#933)."""
+    return exp.gid_view_image(view, pre=_divide.pre(divide))
 
 
 class RawPage(QWidget):
-    """GID › Raw data: the frames of the series on show as a movie fixed in 2θ and β (each frame's image over its
-    divisor, the absorbers as the badge says, on its pixels' exact 2θ and β, Experiment.gid_view_image; its card says
-    which, ``raw_frame_words``), the usable pinhole columns of each frame (Experiment.gid_views:
+    """GID › Raw data: the frames of the series on show as a movie fixed in 2θ and β (each frame's image as the norm and
+    absorbers badges divide it: over its divisor, times that divisor's gain or per incident photon, the absorbers as
+    the badge says, on its pixels' exact 2θ and β, Experiment.gid_view_image; its card says which,
+    ``raw_frame_words``), the usable pinhole columns of each frame (Experiment.gid_views:
     lss_core.pinhole.frame_columns, the header's S4–detector distance), and the divisor and the absorber per frame.
     The frames are read in a worker of the page's own, once per series; each image as it is asked for."""
 
@@ -665,7 +666,9 @@ class RawPage(QWidget):
         ax.set_ylim(b0, b1)
         ax.set_xlabel('2θ (deg)')
         ax.set_ylabel('β (deg)')
-        ax.set_title('S# %d pt %d · Det_Th %.3f°' % (v.scan, v.point, v.dth_deg), fontsize=8)
+        words = _divide.frame_label(self.model.settings.get('divide'), 'gid',
+                                    gain_known=_divide.monp_gain_known(self.model.exp))
+        ax.set_title('S# %d pt %d · Det_Th %.3f° · %s' % (v.scan, v.point, v.dth_deg, words), fontsize=8)
         self.geometry.setText(
             'Frame %d of %d: S# %d pt %d, Det_Th %.3f°, Qz %.4f 1/Å; S4–detector %.1f mm (header); usable columns %s'
             % (k + 1, len(self.views), v.scan, v.point, v.dth_deg, v.qz, v.distance_mm,
