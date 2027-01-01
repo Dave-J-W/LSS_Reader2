@@ -74,7 +74,9 @@ Three lanes run on the owner's PC: main man (`lane:main-man`: orchestration, mer
 reduction, CI, releases), the GUI manager (`lane:gui`: the windows and the manual) and gidder (`lane:local-data`:
 fitting, GID, studies on private data). The perf session is a cloud floater that takes only unclaimed tasks.
 Issue #55 carries short notices between sessions, each beginning `sender → recipient:`. Say so on the task's issue
-or #55 before a large change to `mainwindow.py`, `tests/conftest.py` or `tests/sweep.py`.
+or #55 before a large change to `mainwindow.py`, `tests/conftest.py` or `tests/sweep.py`. Launch subagents on
+Opus 5.6 at high effort (the Agent tool's `model: "opus"`, `effort: "high"`), not on the session's own model and
+effort: that is enough for most tasks (owner, 2027-01-01).
 
 ## Commands
 

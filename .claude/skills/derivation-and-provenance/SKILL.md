@@ -92,6 +92,10 @@ black-box audit. Issue #969 lists where the code computes other than its words s
     provenance batches 0.41–0.47 M.
   - Plan the number of agents against the usage left. Four agents at once hit the 5-hour limit twice in one
     day.
+  - **The owner's answer** (2027-01-01): the session's own model at max effort was not worth it for every task.
+    Launch with `model: "opus"` (Opus 5.6) and `effort: "high"` (AGENTS.md, "Sessions and coordination").
+    Opus 5.6 and 5.5 cost the same per token (the `claude-api` skill's price table of 2026-12-10), so what this
+    saves is the effort: a lower one thinks less and makes fewer tool calls.
 
 ## Where it stands (2027-01-01)
 
