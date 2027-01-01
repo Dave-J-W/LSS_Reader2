@@ -369,6 +369,29 @@ settings, every row, the reader's version and the files it goes with); a result'
 such file, so no file format changes. A recipe carries the settings (`pre=PreReduction(...)` where its
 keywords cannot say them); its remake works the factors out again.
 
+## How a result was made: `result.provenance.derivation()` (2027-01-01, #960)
+
+A result's derivation is the mathematical operations performed on its data, in order, built from its provenance (the
+settings as resolved, a `Factors` row per frame, spectrum or point) and the chains (`lss_core.chains`):
+
+    d = exp.cut([6], 'Pix V', (90, 100)).provenance.derivation()
+    print(d.text())                                  # each step, its equation, the values used
+    open('cut.tex', 'w').write(d.to_latex(standalone=True))   # a LaTeX document (amsmath)
+    open('cut.mmd', 'w').write(d.mermaid())          # a flow chart; d.dot() for Graphviz
+    d.to_dict()                                      # JSON; Derivation.from_dict reads it back
+
+- Each `Operation` has its chain step, the function that does it, its `Math`: the value's equation, σ's
+  propagation, the symbols, whether it applied (and why not), and who did it (camserver upstream, or the reader).
+  It also has the settings that chose it and the values it used (the divisors, gains, A(n), n of the rows).
+- A step that did not apply (the absorbers kept in, no bad-pixel pass, the counting time's gain) is listed with why.
+  It is dashed in the flow charts.
+- An experiment's own steps after its chain say "formula to come" for now. They get theirs one experiment at a time.
+- The provenance records what the derivation needs: `flat_field_reading` ('exact' or 'stored', as a flat field of
+  None resolved when the result was made) and `errors` ('budget' or 'legacy'). `Provenance.save` writes the
+  derivation into the `.provenance.json` sidecar (version 2).
+- `python -m lss_core.derivation NAME.provenance.json --latex OUT.tex --mermaid OUT.mmd --dot OUT.dot` renders a
+  sidecar's derivation; with no option it prints the text.
+
 ## Lower-level pieces
 
 | Module | What |

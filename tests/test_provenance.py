@@ -219,7 +219,8 @@ def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
     both = Provenance.combined([a, None, b], 'a run')
     for prov in (a, both):
         d = json.loads(json.dumps(prov.to_dict(), allow_nan=False))
-        assert d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == 1 and d['describe'] == prov.describe()
+        assert (d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == prereduce.PROVENANCE_VERSION == 2
+                and d['describe'] == prov.describe())      # 2 since #960: the reading, the error model, the derivation
     d = a.to_dict()
     assert d['pre']['script'] == "PreReduction(flat_field='stored')" and d['pre']['fields']['flat_field'] == 'stored'
     assert d['rows'][1]['photons'] == 1.0 and d['rows'][1]['gain'] == 1.0 and d['rows'][0]['n'] == 2.2e5 / 6.3e6 / 2.5

@@ -1860,7 +1860,7 @@ class Experiment:
         else:
             res = self._cut_pixels(det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode,
                                    reject, ignore_negative, distance, db_pos, pinhole, progress, scans)
-        res.provenance = prereduce.frame_provenance(self, frames, pre, 'Experiment.cut')     # #938
+        res.provenance = prereduce.frame_provenance(self, frames, pre, 'Experiment.cut', errors=model)     # #938
         return res
 
     def _cut_pixels(self, det, frames, pre, model, bg, fac, direction, lo, hi, axes, summed, sum_mode, reject,
@@ -2145,7 +2145,8 @@ class Experiment:
         info = [gioxsmod.FrameInfo(int(f.scan), int(f.index), float(f.qz), float(f.monitor), int(f.absorber))
                 for _k, f in chosen]
         return gioxsmod.MeanFrame(image, error, beam, gioxsmod.default_band(beam), info, provenance=(   # #938
-            prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs_frame')))
+            prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs_frame',
+                                       errors=as_model(errors))))
 
     def gioxs(self, scans, background=None, band=None, aveframe=None, avepoint=1, errors=None, absfac=None,
               monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None, divide_by=None, pre=None):
@@ -2212,7 +2213,8 @@ class Experiment:
                               labels=[k for k, _f in chosen], terms=terms, bg_terms=bg_terms)
         res.band = tuple(band)                          # the frame's columns, not the crop's
         res.scans = sorted(int(s) for s in scans)
-        res.provenance = prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs')   # #938
+        res.provenance = prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs',
+                                                    errors=model)                                 # #938
         if progress is not None:
             progress.update(len(chosen), len(chosen), 'GIOXS: done')
         return res
@@ -2304,7 +2306,8 @@ class Experiment:
         return gisaxsmod.GISAXSFrame(d, e, geometry, ['S# %d_F# %d' % (g.scan, g.index) for g in chosen],
                                      sorted(int(s) for s in scans), settings, [float(g.monitor) for g in chosen],
                                      [int(g.absorber) for g in chosen], provenance=prereduce.frame_provenance(
-                                         self, chosen, pre, 'Experiment.gisaxs_frame', raw=bool(raw_counts)))  # #938
+                                         self, chosen, pre, 'Experiment.gisaxs_frame', raw=bool(raw_counts),
+                                         errors=model))                                           # #938
 
     def gisaxs(self, scans, points=None, raw_counts=False, distance=None, db_pos=None, pinhole=True, errors=None,
                absfac=None, monitor_gain=True, per_photon=False, background=None, background_factor=1.0,
