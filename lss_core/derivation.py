@@ -431,7 +431,7 @@ def _c_absorbers(ctx):
 # words say otherwise).
 
 # with formulas; the others' to come
-DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'EXAFS')
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'EXAFS', 'Fluorescence (XFNTR)')
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
@@ -545,7 +545,9 @@ SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
          ('EXAFS', 'Beam off or slow'): ('min_monitor_cps', 'monitor'),
          ('EXAFS', 'Absorbers at the point'): ('absorbers',),
          ('EXAFS', 'μ at the point'): ('window', 'fitted', 'line_kev', 'errors'),
-         ('EXAFS', 'Monitor rule'): ('monc_level', 'drift_cut', 'witness_sigma')}
+         ('EXAFS', 'Monitor rule'): ('monc_level', 'drift_cut', 'witness_sigma'),
+         ('Fluorescence (XFNTR)', 'Monitor rule'): ('monitor_doubt',), ('Fluorescence (XFNTR)', 'Per-element fits'):
+         ('elements',)}
 BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
                     ('GIXOS and the diffuse track', 'Background and neighbours'),
                     ('GIXOS and the diffuse track', 'Diffuse track'), ('GISAXS', 'Frames summed'),
@@ -585,6 +587,13 @@ def _vortex_values(experiment, step, ctx):
                                     ('ρ_p', _span([r.real_live for r in rows]))) if v]
     elif (experiment, step) == ('EXAFS', 'Scans merged') and rows:
         out.append(('scans', ', '.join(str(k) for k in sorted({r.scan for r in rows}))))
+    elif (experiment, step) == ('Fluorescence (XFNTR)', 'Fit lines') and isinstance(ctx.call, dict):
+        lines = ctx.call.get('lines') if isinstance(ctx.call.get('lines'), dict) else {}
+        out += [(k, _said(v)) for k, v in sorted(lines.items()) if k != 'preset']
+    elif (experiment, step) == ('Fluorescence (XFNTR)', 'Repeats merged') and isinstance(ctx.call, dict):
+        for k, m in enumerate(ctx.call.get('merges') or ()):
+            out.append(('merge %d' % (k + 1), ', '.join('%s=%s' % (a, _said(v)) for a, v in sorted(m.items()))
+                        or 'the defaults'))
     elif step == 'Monitor rule' and isinstance(ctx.monitor_rule, dict):
         gone = ctx.monitor_rule.get('left_out')
         if isinstance(gone, list):
@@ -1382,8 +1391,8 @@ def _rule_tests(s, level, cut, sigma, exafs):
     if level >= 3 and 'drop' in t:
         out.append(r'd_k(r) \le -%s' % drop)
     dcut = cut if cut is not None else (s.drift if level == 2 else s.drift_strict if level >= 3 else None)
-    if dcut and 'drift' in t:
-        out.append(r'|D_k(w)| > %s' % _num(dcut))
+    if dcut and 'drift' in t:               # Fluorescence judges the witness's drift in its series of single spectra
+        out.append(r'|D_k(w)| > %s' % _num(dcut) + ('' if exafs else r'\ \text{(single spectra)}'))
     if level >= 2 and 'ratio drift' in t:
         rd = _num(s.ratio_drift if level == 2 else s.ratio_drift_strict)
         out.append(r'|D_k(q)| > %s' % rd + (r' \wedge V^{D}_k \ge 0 \wedge k \notin R' if level == 2 else ''))
@@ -1642,6 +1651,211 @@ def _ex_file(ctx):
                 why="'#' header lines (the command, the window, what I0 and IF are, the notes), then the last '#' line "
                     "naming the columns energy_eV I0 IF mu mu_err, as larch.io.read_ascii reads them (ExafsResult."
                     "save)")
+
+
+# ---- Fluorescence (XFNTR) (Experiment.fluorescence, FluorescenceResult.fit_lines, .fit_elements, .merge)
+FL = 'Fluorescence (XFNTR)'
+CASH = 'W. Cash, ApJ 228, 939, 1979 (parameter estimation by the Poisson likelihood of counts)'
+REED = 'S. J. B. Reed and N. G. Ware, J. Phys. E 5, 582, 1972 (the Si K escape fraction of a thick Si detector)'
+# the keywords of FluorescenceResult.fit_lines and .merge the formulas read, at their defaults (a recipe writes only
+# those away from them; tests/test_derivation.py checks them against the signatures)
+FIT_LINES_DEFAULTS = dict(options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
+                          credible=True, error_scale=1.0, beam_kev=None, pileup=None, escape_scale=1.0, fallback=True,
+                          width_from_run=True, preset=None, width_law=False)
+MERGE_DEFAULTS = dict(window=None, x='qz', jitter=3e-5)
+_UNIT = {'gaussian': r'U(w) = w\sqrt{\pi/(4\ln 2)}', 'lorentzian': r'U(w) = \pi w/2',
+         'pseudo-voigt': r'U(w) = \eta\,\pi w/2 + (1-\eta)\,w\sqrt{\pi/(4\ln 2)}'}
+
+
+def _fl_lines(ctx):
+    """(recorded, fitted, keywords) of the Fit lines a Fluorescence result was made with: the recipe's
+    ``flu.fit_lines(...)`` (its call's 'lines', #145) over ``FIT_LINES_DEFAULTS``; (False, None, defaults) where the
+    record holds no recipe."""
+    c = ctx.call
+    if not isinstance(c, dict):
+        return False, None, dict(FIT_LINES_DEFAULTS)
+    lines = c.get('lines')
+    return True, bool(lines), dict(FIT_LINES_DEFAULTS, **(lines if isinstance(lines, dict) else {}))
+
+
+def _escape_rows(mode, scale):
+    """The Si escape's LaTeX row and its words, as Fit lines takes it (``strip_escapes``: True or 'strip', False or
+    'none', 'fit', 'auto')."""
+    if mode is False or mode == 'none':
+        return r"y'_{p} = y_{p},\ \ \sigma'_{p} = \sigma_{p}\ \ \text{(the Si escape left in)}", 'the escape left in'
+    strip = (r"y'_{p,c} = y_{p,c} - s_e\,f(E_c + E_{\mathrm{Si}})\,y_p(E_c + E_{\mathrm{Si}}),\quad \sigma'^2_{p,c} = "
+             r"\sigma^2_{p,c} + \big(s_e\,f(E_c + E_{\mathrm{Si}})\,\sigma_p(E_c + E_{\mathrm{Si}})\big)^2,\quad "
+             r"s_e = %s" % _num(scale))
+    if mode in ('fit', 'auto'):
+        tmpl = (r"y'_p = y_p,\quad A \leftarrow \big[A,\ T_p\big],\quad T_{p,c} = f(E_c + E_{\mathrm{Si}} + \hat d)\,"
+                r"y_p(E_c + E_{\mathrm{Si}} + \hat d)\quad \text{or, refused: }\ " + strip)
+        return tmpl, ("the escape's template T fitted on the sum (its size and offset d, fluorescence.fit_escape) and "
+                      "left free at each point as one more column; %s, the spectra stripped instead" % (
+                          "where the gate refuses it" if mode == 'auto' else
+                          "a size negative or more than 5 x the strip's refused"))
+    return strip, "the escape stripped at Reed's fraction%s" % ('' if scale == 1.0 else ' x %g' % scale)
+
+
+@_math(FL, 'Monitor rule')
+def _fl_rule(ctx):
+    m = _rule_math(ctx, exafs=False)
+    if m.applied:
+        m = dataclasses.replace(m, why=m.why + "; at level 1 or more the off test leaves out the slow points itself "
+                                               "(the Vortex chain's Slow points out is then not applied); a result "
+                                               "whose spectra are not its scans' points is not judged")
+    return m
+
+
+@_math(FL, 'Fit lines')
+def _fl_fit_lines(ctx):
+    known, fitted, kw = _fl_lines(ctx)
+    if known and not fitted:
+        return Math(r'I_p = W_p\ \ \text{(the window sums)}', '', (), applied=False,
+                    why="the recipe fits no lines: the rows are the Vortex chain's window sums")
+    shape, background = _fit_options(kw.get('options'))
+    if kw.get('options') is None:
+        background = 'quadratic'                 # fit_lines' own default: FitOptions(background='quadratic', ...)
+    shape = shape if shape in _UNIT else 'gaussian'
+    esc, esc_words = _escape_rows(kw.get('strip_escapes'), float(kw.get('escape_scale') or 1.0))
+    poisson = kw.get('poisson', True) is not False
+    point = (r"\sum_{c\,\in\,w} A_{cj}\,\frac{y'_{p,c} - \mu_{p,c}}{k_p\,\max(\mu_{p,c},\ k_p/10)} = 0\ \ \forall j,"
+             r"\quad \mu_p = A\,a_p,\quad A = \big[P(x_c;\hat c,\hat w),\ u_c^{\,j}\big],\quad a_p = (h_p,\ b_{p,j})"
+             if poisson else
+             r"\hat a_p = \arg\min_{a}\sum_{c\,\in\,w}\frac{\big(y'_{p,c} - (A\,a)_c\big)^2}{\sigma'^2_{p,c}},\quad "
+             r"A = \big[P(x_c;\hat c,\hat w),\ u_c^{\,j}\big]")
+    value = _rows(esc,
+                  r"(\hat c, \hat w) = \arg\min_{\theta}\sum_{c\,\in\,w}\frac{\big(Y_c - F(x_c;\theta)\big)^2}"
+                  r"{\Sigma_c^2},\quad Y = \sum_p y'_p,\quad \Sigma^2 = \sum_p \sigma'^2_p,\quad F(x;\theta) = "
+                  r"h\,P(x;c,w) + \sum_j b_j u^j,\quad u = \frac{x - x_0}{x_s}",
+                  _SHAPES[shape], point,
+                  (r"k_p = \operatorname*{med}_{c:\,y'_{p,c} > 0}\frac{\sigma'^2_{p,c}}{y'_{p,c}},\qquad " if poisson
+                   else '') + r'I_p = \frac{\hat h_p\,U(\hat w)}{\Delta},\quad ' + _UNIT[shape])
+    scale = float(kw.get('error_scale') or 1.0)
+    cov = (r'\mathrm{Cov}(\hat a_p) = \big(A^{\top} S_p^{-2} A\big)^{-1},\quad S_p = \mathrm{diag}\sqrt{k_p\,'
+           r'\max(\hat\mu_{p,c},\ k_p/10)}' if poisson else
+           r"\mathrm{Cov}(\hat a_p) = \big(A^{\top} S_p^{-2} A\big)^{-1},\quad S_p = \mathrm{diag}(\sigma'_{p,c})")
+    error = _rows(cov + r',\qquad \sigma_{I,p} = %s\frac{|U(\hat w)|\sqrt{\mathrm{Cov}_{hh}}}{\Delta}' % (
+        '' if scale == 1.0 else _num(scale) + r'\,'))
+    syms = ((r"y_{p,c}, \sigma_{p,c}", "spectrum p's normalised counts and error in channel c (the Vortex chain's "
+                                       "Normalise)"),
+            (r'f(E)', "Reed and Ware's Si K escape fraction of a photon of energy E (0 below the Si K edge), "
+                      "E_Si = 1.740 keV; y(E) read by linear interpolation, 0 above the spectrum"),
+            (r'w', "the window: the Fit options' box (x_range), the sum's fit on its channels"),
+            (r'\hat c, \hat w', "the line's centre and FWHM from the sum of the series, weighted least squares "
+                                "(curve_fit, from the seeds and a fixed grid of starts, the lowest chi2 that is ok), "
+                                "held at every point"),
+            (r'h, b_j', 'the height and the background (powers of u: %s) fitted at each point, linear' % background),
+            (r'k_p', "the spectrum's count scale (tau / M for a normalised spectrum): the model's variance is "
+                     "k mu, floored at a tenth of a count"),
+            (r'\Delta', "the channel width (keV): the rows' I is an area over it, in counts"),
+            (r'U(w)', "the core's area per unit height (peaks._area)"))
+    held = ("the width the sum's for a series, the detector's (Fano and the noise) for a single spectrum "
+            "(detector_width None)" if kw.get('detector_width') is None else
+            "the width the detector's at the line" if kw.get('detector_width') else "the width the sum's")
+    how = ("the Poisson likelihood at each point, its score solved by least squares iterated on the model's variance "
+           "(peaks._poisson_step) from the sigma-weighted fit" if poisson else
+           "least squares on sigma' at each point (poisson=False)")
+    why = ("%s; %s; %s; the held shape's own uncertainty is not in sigma (its part is kept apart, width_err). Where "
+           "the check refuses the sum's line (credible_line; another element's line or the scatter; the sum's width "
+           "not beating the detector's by a chi2 of 25), or the sum shows none, the fallback holds the line at the "
+           "detector's width at the asked energy, and where that misfits the sum (chi2/dof above 10) each point's "
+           "error is multiplied by sqrt(chi2/dof) where above 1 (the 'scaled' fallback, #799 item 1: a misfit "
+           "scaling, which the peak fits no longer make, #739)" % (esc_words, how, held))
+    if scale != 1.0:
+        why += '; the errors times the error scale %g (the fit chosen from the conditions)' % scale
+    if kw.get('pileup'):
+        why += "; every I times its spectrum's pile-up factor after the fit (pileup=%r)" % (kw['pileup'],)
+    if kw.get('preset'):
+        why += "; the preset's rows through the one engine (fitlines.engine_route): the per-element fits' engine"
+    if not known:
+        why += '; whether lines were fitted, and with what, is %s' % NOT_RECORDED
+    return Math(value, error, syms, why=why, refs=(CASH, REED) if kw.get('strip_escapes') not in (False, 'none')
+                else (CASH,))
+
+
+@_math(FL, 'Per-element fits')
+def _fl_elements(ctx):
+    c = ctx.call
+    known = isinstance(c, dict)
+    _, made = _arg(ctx, 'elements')
+    value = _rows(r"\hat\theta_{e,p} = \arg\min_{\theta}\ \Phi,\quad \Phi = \sum_{c\,\in\,w} 2\Big(\mu_c - n_c + "
+                  r"n^{+}_c\ln\frac{n^{+}_c}{\mu_c}\Big) + \Big(\frac{c - c_0}{\pi_c}\Big)^2 + \Big(\frac{w - w_0}"
+                  r"{\pi_w}\Big)^2,\quad n = \frac{y'_{e,p}}{k_{e,p}},\quad n^{+} = \max(n, 0)",
+                  r"\mu_c = h\,P(x_c;c,w) + \beta L\,\tfrac{1}{2}\operatorname{erfc}\frac{x_c - c}{\sqrt{2}\,s} + "
+                  r"\frac{\tau L}{2\lambda}\,e^{\frac{x_c - c}{\lambda} + \frac{s^2}{2\lambda^2}}\operatorname{erfc}"
+                  r"\Big(\frac{x_c - c}{\sqrt{2}\,s} + \frac{s}{\sqrt{2}\,\lambda}\Big) + b_0 + b_1 u_c + H_c,\quad "
+                  r"L = \frac{h\,U(w)}{1 - \tau},\quad s = \frac{w}{2\sqrt{2\ln 2}}",
+                  _SHAPES['gaussian'] + r',\qquad c \in w,\quad w_{\min} \le w \le w_{\max}',
+                  r'A_{e,p} = k_{e,p}\,L,\qquad I_p = \frac{1}{\Delta}\sum_e A_{e,p}')
+    error = _rows(r'\mathrm{Cov}(\hat\theta) = \big(J^{\top} M^{-1} J + \Pi\big)^{-1},\quad M = \mathrm{diag}'
+                  r'(\hat\mu_c),\quad \Pi = \mathrm{diag}\big(0,\ \pi_c^{-2},\ \pi_w^{-2},\ 0,\ 0\big),\quad '
+                  r'\sigma_{A} = k\,\sqrt{g^{\top}\mathrm{Cov}\,g},\ \ g = \frac{\partial L}{\partial\theta}',
+                  r'\sigma_{I,p} = \frac{1}{\Delta}\sqrt{\sum_e \sigma^2_{A_{e,p}} + \sigma^2_{B,p}}')
+    syms = ((r"y'_{e,p}", "element e's spectrum at point p, normalised as the sum's, the Si escape stripped as Fit "
+                          "lines strips it"),
+            (r'k_{e,p}', "its count scale, the median of sigma^2 / y over the window's channels with counts, times "
+                         "the Xspress3's dead-time factor f (#@DCT): the fit counts events"),
+            (r'n^{+}', 'the counts where positive: a channel the strip took below 0 costs 2(mu - n) there'),
+            (r'c_0, w_0', "the pull's centres: the sum's fit at the point for an element, the series fit's for the "
+                          "sum (which is fitted first, the same way)"),
+            (r'\pi_c, \pi_w', 'the pull: 15 eV on each (prior_kev), none with prior_kev None'),
+            (r'\tau, \lambda, \beta', "the tail's share and length and the step per keV, held at their fits on the "
+                                      "element's own series sum (shape 'tail', the default: rung 3; 'gauss' has "
+                                      "none, 'gstep' no tail); the tail's counts are in L, the step's are not"),
+            (r'H_c', 'the scatter held under the line (rung 4, where the scan crosses an edge; else 0), not fitted'),
+            (r'w_{\min}, w_{\max}', 'fwhm_bounds, 0.03 to 0.5 keV; the centre within the window'),
+            (r'\sigma_{B,p}', "the held background's correlated part (background 'held' only; 0 with each element's "
+                              "own straight background, the default)"))
+    why = ("each element's line alone at each point after the sum's (lss_core.fitcore.elements.fit_elements, "
+           "least_squares on the deviance residuals and the pull's); the covariance is the Fisher information at the "
+           "fit plus the pull's; where the model reaches its floor (1e-9 counts) in channels with counts the height's "
+           "error is the larger of that and the profile likelihood's half-width; a fit whose chi2/dof is above 1e4 "
+           "keeps its area and widens its error to cover the line absent (the guard, #810; #799 item 10: a "
+           "misfit-driven term); no error is scaled by sqrt(chi2/dof)")
+    if known and not made:
+        return Math(value, error, syms, applied=False, refs=(CASH,),
+                    why="the recipe's rows are the sum's (no elements=True): where the elements were fitted after "
+                        "the sum (the layout's _flu_combined.txt and _flu_elements.txt), they are this: " + why)
+    if not known:
+        why = 'whether the elements were fitted is %s; where they were: %s' % (NOT_RECORDED, why)
+    else:
+        why = ("the rows are the elements' areas added (elements=True: through the one engine, the recipe's "
+               "preset): " + why)
+    return Math(value, error, syms, why=why, refs=(CASH,))
+
+
+@_math(FL, 'Repeats merged')
+def _fl_merge(ctx):
+    c = ctx.call
+    known = isinstance(c, dict)
+    merges = c.get('merges') if known else None
+    m = dict(MERGE_DEFAULTS, **(merges[0] if merges and isinstance(merges[0], dict) else {}))
+    x = m.get('x') or 'qz'
+    win = m.get('window')
+    delta = (r'\delta = %s' % _num(win)) if win is not None else (
+        r'\delta = 0.1 \times \text{the Q}_z\ \text{grid step}' if x == 'qz' else r'\delta = 0')
+    value = _rows(r'G = \{i : |x_i - x_{g}| \le \delta\},\ \ x_g\ \text{the first row of the group, the rows sorted '
+                  r'on } x = %s,\quad ' % {'qz': r'Q_z', 'frame': r'\text{frame}', 'energy': r'E'}.get(x, 'x') + delta,
+                  r'I_G = \frac{\sum_{i\in G} w_i\,I_i}{\sum_{i\in G} w_i},\quad w_i = \frac{I_i}{\sigma_i^2}\ \ '
+                  r'\text{(each value and error pair alone; a row with no usable value adds nothing to it)}')
+    jit = float(m.get('jitter') or 0.0)
+    error = r'\sigma^2_{I,G} = \frac{\sum_{i\in G} w_i\,I_i}{\big(\sum_{i\in G} w_i\big)^2}'
+    if x == 'qz' and jit:
+        error = _rows(error + r' + \Big(I_G\,\Big|\frac{d\ln I}{dQ_z}\Big|_G\,j\,\frac{\sqrt{\sum_{i\in G} w_i^2}}'
+                      r'{\sum_{i\in G} w_i}\Big)^2,\quad j = %s\ \text{\AA}^{-1}' % _num(jit))
+    syms = ((r'w_i', "a row's weight: its value over its error squared (for counting errors the sums are pooled "
+                     "counts over pooled monitor, I22)"),
+            (r'\frac{d\ln I}{dQ_z}', "the merged curve's slope by central differences (numpy.gradient; one-sided at "
+                                     "its ends), 0 where I is not positive"))
+    if known and not merges:
+        return Math(value, error, syms, applied=False, why='the recipe merges no repeats')
+    why = ("merge_rows: the merged row keeps its group's first frame, Qz and energy; the merge is the pairwise "
+           "(a + b)/(c + d) of the window's arithmetic, which is this closed form")
+    if known and len(merges) > 1:
+        why += '; %d merges in turn, each on the rows the one before gave' % len(merges)
+    if not known:
+        why += '; whether the repeats were merged, and over what window, is %s' % NOT_RECORDED
+    return Math(value, error, syms, why=why)
 
 
 # ---------------------------------------------------------------- the records
