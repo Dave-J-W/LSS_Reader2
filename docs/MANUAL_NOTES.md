@@ -4172,3 +4172,8 @@ so. No number in any data file moves.
   residual, and it says so), the beam's height (1.0645 × the median rising edge of the accepted sample-height scans,
   with the guards) and width (the median of the S1 slit profiles, the gap's width taken out), and the g_l2 / g_l3
   and absorber-ratio least squares. Checked on NX's height scans and synthetic slit and absorber scans.
+- **Dynamics and burns.** A burn's, a fluorescence burn's and a Dynamics run's derivations now give their own
+  steps, each applied where it acts on that record: the burn's frames and times, the GID burn's readings (the
+  shoulder separated from the peak, each frame the peak shifted and stretched), one clock for a run's frames and
+  spectra with its peaks followed, the fluorescence burn, the trends (the models, AICc, the weights, the stable rule,
+  the change time) and the dose. Checked on NX's GID burn (scan 14) and synthetic runs.

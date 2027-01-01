@@ -455,8 +455,10 @@ settings as resolved, a `Factors` row per frame, spectrum or point) and the chai
 - An experiment's own steps after its chain get their formulas one experiment at a time (#960 item 5;
   `lss_core.derivation.DONE` lists those written: Line cuts, GIXOS and the diffuse track, GISAXS, Reflectivity, GID,
   EXAFS (its `exafs.fitted` results too), Fluorescence (XFNTR), whose Fit lines and merges the recipe's
-  `flu.fit_lines(...)` and `flu.merge(...)` record, and Alignment, whose curves' recipe is one `exp.curve(...)` a
-  scan; `derivation.PARTLY` holds an experiment being written, with its steps written so far). The others say
+  `flu.fit_lines(...)` and `flu.merge(...)` record, Alignment, whose curves' recipe is one `exp.curve(...)` a
+  scan, and Dynamics and burns, whose steps apply by the record: a burn (`exp.burn(...)`), a fluorescence burn
+  (`exp.burn_fluorescence(...)`) or a run (`exp.dynamics(...)`); `derivation.PARTLY` holds an experiment being
+  written, with its steps written so far). The others say
   "formula to come". A GID map's steps read its recipe's `params` (a GIDParams' text, read with
   `lss_core.live.value`, never executed), and its Cuts and rods every cut the recipe records
   (`derivation.calls_of(prov)`: the map's call, then its cut's and its rod's, each with its `gid_cut`); its Pinhole

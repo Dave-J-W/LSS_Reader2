@@ -57,6 +57,9 @@ def test_the_recipe_s_defaults_are_the_methods():
         if method == 'exafs':                  # Experiment.exafs hands its keywords to lss_core.exafs.exafs
             from lss_core import exafs
             params = dict(inspect.signature(exafs.exafs).parameters, **params)
+        if method == 'dynamics':               # and Experiment.dynamics its to lss_core.dynamics.run (#960 item 5)
+            from lss_core import dynamics
+            params = dict(inspect.signature(dynamics.run).parameters, **params)
         for key, value in D.DEFAULTS.get(method, {}).items():
             assert params[key].default == value, (method, key)
     from lss_core.experiment import FluorescenceResult        # Fluorescence's Fit lines and merge (#960 item 5)
@@ -365,6 +368,10 @@ def _own_records():
                        beam_levels='each'),
             _gd_record(pinhole=False), _gd_record(recipe=False),
             _al_record(), _al_record(fit=False), _al_record(recipe=False),
+            _db_record(), _db_record(recipe="burn = exp.burn(14, estimator='moments', trend_errors='given')"),
+            _db_record(recipe="burn = exp.burn(14, estimator='fit')"), _db_record(gain=False), _db_record(recipe=None),
+            _db_record('Experiment.burn_fluorescence', "res = exp.burn_fluorescence([1], window=(6.0, 6.8))"),
+            _db_record('Experiment.dynamics', "run = exp.dynamics([1, 2, 3], dose='monitor')"),
             dataclasses.replace(_gd_record(), results=dict(distance_mm=271.44, distance_error_mm=0.42,   # #969 item 24
                                                            distance_source='calibrated')),
             dataclasses.replace(_gd_record(recipe=False, background=True), results=dict(
@@ -2647,3 +2654,240 @@ def test_g_l2_g_l3_and_the_absorber_ratio_are_their_least_squares():
                          enumerate(np.diag(1e-6 * p))])
     assert np.max(np.abs(np.linalg.lstsq(J, -res(p), rcond=None)[0] / p)) < 1e-8
     assert fa.ratio == pytest.approx(1.6, rel=0.01)
+
+
+# ---- Dynamics and burns (#960 item 5)
+DB = 'Dynamics and burns'
+
+
+def _db_record(reduction='Experiment.burn', recipe="burn = exp.burn(14)\nprint(burn.summary())", gain=True):
+    if reduction == 'Experiment.dynamics':
+        prov = Provenance.combined([_prov('pilatus', reduction='Experiment.cut'),
+                                    _prov('vortex', rows=(Factors.of(2, 0, 2e5, 1.0, real_live=1.01),),
+                                          reduction='Experiment.fluorescence')], reduction)
+    elif reduction == 'Experiment.burn_fluorescence':
+        prov = _prov('vortex', rows=(Factors.of(1, 0, 1e5, 1.0, real_live=1.01),), reduction=reduction)
+    else:
+        prov = dataclasses.replace(_prov('pilatus', reduction=reduction), gain_applied=gain)
+    return _with_recipe(prov, recipe) if recipe else prov
+
+
+def test_dynamics_formulas_follow_its_record():
+    """The Dynamics and burns steps under each record: a GID burn (its frames a cut's, read by the template, its
+    trends with the errors from the scatter), a reflectivity burn (Reflectivity's frames, no template, the errors as
+    given), a fluorescence burn (a run's line made a burn) and a run (its clock; no trend); the estimator the recipe
+    names chooses the readings' formula; without a recipe the default is written and said."""
+    gid = _own_ops(D.derive(_db_record()), DB)
+    assert list(gid) == [s.name for s in chains.EXPERIMENTS[DB].steps]
+    assert [o.math.applied for o in gid.values()] == [True, True, False, False, True, True]
+    assert r'B_k\,S(x)' in gid['Frame readings'].math.value and 'scatter' in gid['Trends'].math.why
+    assert r'\mathrm{AICc}_f' in gid['Trends'].math.value and gid['Trends'].math.refs[:2] == (D.BURNHAM, D.HURVICH)
+    moments = _own_ops(D.derive(_db_record(recipe="burn = exp.burn(14, estimator='moments')")), DB)
+    assert r'm_{2,k}' in moments['Frame readings'].math.value and 'companion' not in moments['Frame readings'].math.why
+    refl = _own_ops(D.derive(_db_record(gain=False)), DB)
+    assert not refl['Frame readings'].math.applied and 'QAICc' in refl['Trends'].math.why
+    assert "Reflectivity's" in refl['Burn frames'].math.why
+    fluo = _own_ops(D.derive(_db_record('Experiment.burn_fluorescence',
+                                        "res = exp.burn_fluorescence([1], window=(6.0, 6.8), errors=None)\n")), DB)
+    assert [o.math.applied for o in fluo.values()] == [False, False, True, True, True, False]
+    run = _own_ops(D.derive(_db_record('Experiment.dynamics', "run = exp.dynamics([1, 2, 3], dose='monitor')")), DB)
+    assert [o.math.applied for o in run.values()] == [False, False, True, False, False, True]
+    assert not _own_ops(D.derive(_db_record('Experiment.dynamics', 'run = exp.dynamics([1, 2])')), DB)['Dose'].math.applied
+    bare = _own_ops(D.derive(_db_record(recipe=None)), DB)
+    assert D.NOT_RECORDED in bare['Frame readings'].math.why and 'shoulder separated' not in bare['Burn frames'].math.why
+
+
+@needs_nx
+def test_a_gid_burn_is_its_frames_cut_and_read_by_the_separated_template():
+    """NX scan 14, a GID burn (Experiment.burn's defaults: 'separated', the clock): each frame's t is its measured
+    start less the first's plus half its count (exact); its rows are the signal rows of the mean frame of N/M, and
+    its profile the Line cuts' Pix H cut over them (measured equal). The reference: T = the mean profile less its chord,
+    P = T − S − a − b(x − c*), S the Gaussian shoulder fitted outside ±1.5 FWHM (its least squares: the step left
+    below 1e-3 of its errors, measured 1e-6), c = Σ P x / Σ P. Each frame: I = A w Δx Σ P, x̄ = c + δ, FWHM = w FWHM(P)
+    (1e-12; measured equal), σ_I = Δx Σ P √((w σ_A)² + (A σ_w)² + 2 A w Cov_Aw) with the covariance (Jᵀ S⁻² J)⁻¹ of
+    the written model's analytic Jacobian (1e-10; measured 3e-14). Each frame is at its least χ²: fitted again from
+    there, its parameters move by less than 0.05 of their errors (measured 4.3e-4) and χ² falls by less than 1e-4
+    (measured 1.6e-6). The template is 0 outside the window, so the model jumps where an end point's stretched
+    position leaves it (1 to 6 points a frame here): a Gauss–Newton step is no test there."""
+    from scipy.interpolate import CubicSpline
+    from scipy.optimize import least_squares
+    from lss_core import burn
+    from lss_core.experiment import Experiment
+    from lss_core.images import read_pilatus
+    exp = Experiment(SPEC)
+    r = exp.burn(14)
+    idx, cols = r.points, exp.scans[14].columns
+    st = np.asarray(exp.point_times(14).start, float)[idx]
+    s = np.asarray(cols['Seconds'], float)[idx]
+    assert r.kind == 'gid' and np.array_equal(r.t, st - st[0] + s / 2)
+    frames = [f for f in exp.frames([14]) if f.index in idx]
+    mean = np.mean([np.asarray(read_pilatus(f.path), float) / f.monitor for f in frames], axis=0)
+    assert burn.signal_rows(mean) == r.rows
+    cut = exp.cut([14], 'Pix H', r.rows, axes='Q', points={14: idx})
+    assert all(np.array_equal(np.asarray(a, float), b, equal_nan=True) for a, b in zip(cut.cuts, r.profiles))
+    ref, x = r.reference, r.profiles[0][:, 0]
+    sel = (x >= r.window[0]) & (x <= r.window[1])
+    xw, m = x[sel], np.mean([p[:, 1] for p in r.profiles], axis=0)[sel]
+    T = m - burn._baseline(xw, m)
+    assert np.array_equal(T, ref['shape'])
+    h, ms, sg = ref['shoulder']
+    c0, w0 = ref['found']['centre'], ref['found']['fwhm']
+    S = h * np.exp(-0.5 * ((xw - ms) / sg) ** 2)
+    line = np.column_stack([np.ones_like(xw), xw - c0])
+    ab = np.linalg.lstsq(line, T - S - ref['peak'], rcond=None)[0]
+    assert np.allclose(T - S - line @ ab, ref['peak'], rtol=0, atol=1e-12 * np.max(np.abs(T)))
+    out = np.abs(xw - c0) > 1.5 * w0
+    p5 = np.array([h, ms, sg, ab[0], ab[1]])
+
+    def g(p):
+        return p[0] * np.exp(-0.5 * ((xw - p[1]) / p[2]) ** 2) + p[3] + p[4] * (xw - c0)
+    Jg = np.column_stack([(g(p5 + dp) - g(p5 - dp))[out] / (2 * dp[j]) for j, dp in
+                          enumerate(np.diag(1e-7 * np.abs(p5)))])
+    res = T[out] - g(p5)[out]
+    cov5 = np.linalg.inv(Jg.T @ Jg) * (res @ res) / (out.sum() - 5)
+    assert np.max(np.abs(np.linalg.lstsq(Jg, res, rcond=None)[0] / np.sqrt(np.diag(cov5)))) < 1e-3
+    P, c = ref['peak'], ref['peak_centre']
+    dx = float(np.median(np.abs(np.diff(xw))))
+    assert c == pytest.approx(np.sum(P * xw) / np.sum(P), rel=1e-12)
+    assert ref['peak_area'] == pytest.approx(dx * np.sum(P), rel=1e-12)
+    spline = CubicSpline(xw, P, bc_type='natural', extrapolate=False)
+    for k, (prof, det) in enumerate(zip(r.profiles, r.frame_fits)):
+        y, sk = prof[sel, 1], prof[sel, 2]
+        A, d, w, B, b0, b1 = det['params']
+        u = c + (xw - c - d) / w
+        v, dv = (np.nan_to_num(spline(u, nu)) for nu in (0, 1))
+        J = np.column_stack([v, -A * dv / w, -A * dv * (xw - c - d) / w ** 2, S, np.ones_like(xw), xw - c])
+        Jw = J / sk[:, None]
+        cov = np.linalg.inv(Jw.T @ Jw)
+        e = np.sqrt(np.diag(cov))
+
+        def resid(q, y=y, sk=sk):
+            vq = np.nan_to_num(spline(c + (xw - c - q[1]) / q[2]))
+            return (y - (q[0] * vq + q[3] * S + q[4] + q[5] * (xw - c))) / sk
+        again = least_squares(resid, det['params'], x_scale=e, xtol=1e-15, ftol=1e-15, gtol=1e-15)
+        assert np.max(np.abs((again.x - det['params']) / e)) < 0.05, k
+        assert np.sum(resid(det['params']) ** 2) - np.sum(again.fun ** 2) < 1e-4, k
+        assert not det['held']
+        vals = [r.values[q][0][k] for q in ('intensity', 'centre', 'fwhm', 'shoulder')]
+        assert np.allclose(vals, [A * w * ref['peak_area'], c + d, w * ref['peak_fwhm'], B * ref['shoulder_area']],
+                           rtol=1e-12, atol=0)
+        assert np.allclose(det['errors'], e, rtol=1e-10, atol=0)
+        assert r.values['intensity'][1][k] == pytest.approx(ref['peak_area'] * np.sqrt(
+            (w * e[0]) ** 2 + (A * e[2]) ** 2 + 2 * A * w * cov[0, 2]), rel=1e-10)
+
+
+@needs_nx
+def test_a_burn_s_trends_are_their_aicc_comparison():
+    """NX 14's trends (burn.analyse, trends.compare, errors 'scatter'): the constant and the line are the weighted
+    least-squares fits of the readings, their χ² divided by χ²_G/ν_G of the most general model G (the double
+    exponential), σ scaled by its root; AICc = χ² + 2k + 2k(k + 1)/(n − k − 1); the weights exp(−Δ/2)/Σ; stable
+    where AICc(constant) − AICc(line) ≤ 2; the best the least AICc; the intensity's change time, from the line (the
+    constant beats every changing model), is 0.05 |c/s| (1e-9: the crossing interpolated on a grid, exact for a
+    line; measured 1e-15)."""
+    from lss_core.experiment import Experiment
+    r = Experiment(SPEC).burn(14)
+    for q, cmp in r.trends.items():
+        y, s = (np.asarray(v, float) for v in r.values[q])
+        ok = np.isfinite(y) & np.isfinite(s) & (s > 0)
+        t, y, s = r.t[ok], y[ok], s[ok]
+        n = t.size
+        within = [f for f in cmp.fits.values() if f.ok and not f.at_bound]
+        G = max(within, key=lambda f: (f.k, -f.chi2))          # the most general model within the τ bound
+        assert G.chi2 == pytest.approx(n - G.k, rel=1e-12)      # its χ² scaled to its own dof
+        var = cmp.scatter_factor ** 2
+        for model, A in (('constant', np.ones((n, 1))), ('linear', np.column_stack([np.ones(n), t]))):
+            Aw = A / s[:, None]
+            p = np.linalg.lstsq(Aw, y / s, rcond=None)[0]
+            chi2 = float(np.sum((y / s - Aw @ p) ** 2)) / var
+            f = cmp.fits[model]
+            k = A.shape[1]
+            assert f.chi2 == pytest.approx(chi2, rel=1e-10) and np.allclose(f.params, p, rtol=1e-10, atol=0)
+            assert f.criterion == pytest.approx(chi2 + 2 * k + 2 * k * (k + 1) / (n - k - 1), rel=1e-10)
+        crit = {m: f.criterion for m, f in cmp.fits.items() if f.ok}
+        wts = {m: np.exp(-0.5 * (c - min(crit.values()))) for m, c in crit.items()}
+        assert all(cmp.fits[m].weight == pytest.approx(wts[m] / sum(wts.values()), rel=1e-12) for m in crit)
+        assert cmp.stable == (crit['constant'] - crit['linear'] <= 2) and cmp.best == min(crit, key=crit.get)
+    i = r.trends['intensity']
+    c, sl = i.fits['linear'].params
+    assert i.change.model == 'linear' and i.change.best == pytest.approx(0.05 * abs(c / sl), rel=1e-9)
+
+
+def test_a_dynamics_run_and_a_fluorescence_burn_are_their_clock(tmp_path):
+    """A synthetic interleaved run (tests/synthetic/dynamics: 3 GID scans of 3 frames, 3 MCA scans of 2 spectra,
+    expected counts) with the dose in Monc counts: a frame's t = (T + s/2 − t0)/60, a spectrum's (#D − ρ/2 − t0)/60
+    (its #D read as saved after counting), t0 the first start (exact); each track's peak in a frame is the frame
+    fit's nearest to the reference centre within the larger FWHM; d = 2π/Q, L = 0.9·2π/w with their errors (exact);
+    the dose at each exposure's middle Σ_before d + d/2, every exposure in time order (exact). A synthetic
+    fluorescence burn (tests/synthetic/mca_burn, 8 spectra, seed 1): t = 60 t_mca and its values the run's line
+    (exact), its trends with the errors as given."""
+    from synthetic import dynamics as sd, mca_burn
+    from lss_core import dose as dosemod, dynamics, timing
+    from lss_core.experiment import Experiment
+    spec, _truth = sd.make_run(str(tmp_path / 'run'), steps=3, frames=3, spectra=2)
+    exp = Experiment(spec)
+    run = exp.dynamics(sorted(exp.scans), dose='monitor')
+    starts, mid_g, mid_m, per_m = [], [], [], []
+    for n in run.gid_scans:
+        idx = [f.index for f in exp.frames([n])]
+        st = np.asarray(exp.point_times(n).start, float)[idx]
+        starts.append(st[0])
+        mid_g += list(st + np.asarray(exp.scans[n].columns['Seconds'], float)[idx] / 2)
+    sp = exp.spectra(run.mca_scans)
+    for n in run.mca_scans:
+        items = [(data, p) for (sc, _num, data, p) in sp if sc == n]
+        end = np.array([timing.parse_date(p['Date']) for _d, p in items]) - (dynamics._offset(exp, n) or 0.0)
+        real = np.array([float(p['Time'][1]) for _d, p in items])
+        starts.append(end[0] - real[0])
+        mid_m += list(end - real / 2)
+        params, _src = dynamics._borrowed(exp, n, run.gid_scans)
+        per_m += list(dosemod.scan_dose({'Monc': [float(d.get('Monc')) for d, _p in items], 'Seconds': list(real),
+                                         'L': [float(p['Q'][2]) for _d, p in items]}, params, unit='monitor').per_point)
+    t0 = min(starts)
+    assert run.t0 == t0 and np.array_equal(run.t_gid, (np.sort(mid_g) - t0) / 60)
+    assert np.array_equal(run.t_mca, (np.sort(mid_m) - t0) / 60)
+    widths = {p.centre: p.fwhm for p in run.reference.peaks}
+    for tr in run.tracks:
+        for i, f in enumerate(run.fits):
+            near = [p for p in f.peaks if abs(p.centre - tr.ref) <= max(p.fwhm, widths[tr.ref])]
+            best = min(near, key=lambda p: abs(p.centre - tr.ref))
+            assert (tr.centre[i], tr.area[i], tr.fwhm[i]) == (best.centre, best.area, best.fwhm)
+        (dd, de), (q, qe) = tr.value('d'), tr.value('centre')
+        assert np.array_equal(dd, 2 * np.pi / q) and np.array_equal(de, 2 * np.pi * qe / q ** 2)
+        (L, Le), (w, we) = tr.value('coherence'), tr.value('fwhm')
+        assert np.allclose(L, 0.9 * 2 * np.pi / w, rtol=1e-15) and np.allclose(Le, 0.9 * 2 * np.pi * we / w ** 2,
+                                                                               rtol=1e-15)
+    ev = [(run.t_gid[k], exp.dose(sc, [pt], unit='monitor').per_point[0], 'g', k) for k, (sc, pt) in
+          enumerate(run.frames)]
+    ev += [(run.t_mca[j], v, 'm', j) for j, v in enumerate(per_m)]
+    total, dg, dm = 0.0, np.zeros(len(run.t_gid)), np.zeros(len(run.t_mca))
+    for _t, v, kind, k in sorted(ev, key=lambda e: e[0]):
+        (dg if kind == 'g' else dm)[k] = total + v / 2
+        total += v
+    assert np.array_equal(run.dose_gid, dg) and np.array_equal(run.dose_mca, dm)
+    spec2, _ = mca_burn.write(str(tmp_path / 'fb'), npts=8, decay=1e-3, seed=1)
+    res = Experiment(spec2).burn_fluorescence([1], window=(6.0, 6.8))
+    assert np.array_equal(res.t, 60 * res.dynamics.t_mca)
+    assert np.array_equal(res.values['intensity'][0], res.dynamics.line[0])
+    assert res.trends['intensity'].scatter_factor is None
+
+
+@needs_nx
+def test_a_burn_s_dose_is_its_monitor_through_the_absorbers_in_photons():
+    """NX 14's dose (dose.scan_dose as Experiment.burn asks it): each point's photons M / (φ A), φ Monc's counts per
+    incident photon at the scan's energy and gain with the dark rate subtracted at M/t (flux.photon_factor), A the
+    calibrated foils at its #A (exact); per mm² × sin α / (W H); at each exposure's middle Σ_before d + d/2 (1e-12;
+    measured equal)."""
+    from lss_core import absorbers, cuts, dose, flux
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    sc = exp.scans[14]
+    d = exp.dose(14)
+    M, t = (np.asarray(sc.columns[k], float) for k in ('Monc', 'Seconds'))
+    e = absorbers.energy_kev(sc.parameters['Wavelength'])
+    A = dose.absorber_factor(sc.parameters)[0]
+    phi = np.array([flux.photon_factor(sc.parameters['MoncGain'], e, m / s)[0] for m, s in zip(M, t)])
+    assert d.unit == 'photons' and A > 1 and np.array_equal(d.per_point, M / phi / A)
+    per = exp.dose(14, beam_mm=(1.0, 0.04))
+    alpha = dose.point_incidence(sc.columns, sc.parameters, list(range(len(M))))
+    assert np.allclose(per.per_point, M / phi / A * np.sin(alpha) / 0.04, rtol=1e-12, atol=0)
+    assert np.allclose(d.cumulative(), np.cumsum(d.per_point) - d.per_point / 2, rtol=1e-12, atol=0)

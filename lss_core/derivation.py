@@ -439,7 +439,7 @@ def _c_absorbers(ctx):
 
 # with formulas; the others' to come
 DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'GID', 'EXAFS', 'Fluorescence (XFNTR)',
-        'Alignment')
+        'Alignment', 'Dynamics and burns')
 # an experiment being written step by step: the steps that have their formulas so far (the others say "formula to
 # come"; tests/test_derivation.py keeps MATH to DONE's steps and these)
 PARTLY = {}
@@ -449,14 +449,18 @@ CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment
          'Experiment.gisaxs_frame': ('gisaxs', 'gisaxs_cut'), 'Experiment.gisaxs_track': ('gisaxs_track',),
          'Experiment.reflectivity': ('reflectivity',), 'Experiment.gid': ('gid',), 'Experiment.exafs': ('exafs',),
          'Experiment.exafs, fitted': ('exafs',), 'Experiment.fluorescence': ('fluorescence',),
-         'Experiment.curve': ('curve',)}
+         'Experiment.curve': ('curve',), 'Experiment.burn': ('burn',),
+         'Experiment.burn_fluorescence': ('burn_fluorescence',), 'Experiment.dynamics': ('dynamics',)}
 # each method's positional arguments by name, and the defaults of the keywords the formulas read: the signatures of
 # lss_core.experiment.Experiment's methods (tests/test_derivation.py checks them against the code)
 POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diffuse_track': ('scans', 'band'),
               'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
               'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',), 'gid': ('scans',),
               'exafs': ('scans', 'window', 'fitted', 'line_kev'), 'fluorescence': ('scans', 'window', 'monitor'),
-              'curve': ('scan', 'x', 'y')}
+              'curve': ('scan', 'x', 'y'), 'burn': ('scan', 'points', 'time', 'qxy_range', 'rows', 'fit'),
+              'burn_fluorescence': ('scans', 'window', 'options', 'channels', 'monitor', 'errors', 'threshold',
+                                    'confidence'),
+              'dynamics': ('scans',)}
 DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
                         background_factor=1.0, ignore_negative=False),
             'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
@@ -476,6 +480,14 @@ DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
 DEFAULTS['gid'] = dict(params=None, axes='Q', relax=False, background=None, background_factor=1.0)
 DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
 DEFAULTS['curve'] = dict(monitor=None, monitor_gain=True, per_photon=False, fit=False, absorbers_out=False)
+DEFAULTS['burn'] = dict(points=None, time='clock', qxy_range=None, rows='mean', fit=None, threshold=0.05,
+                        confidence=0.95, overdispersion=True, estimator='separated', trend_errors=None, axis='time',
+                        dose_unit='photons', beam_mm=None, shutter='closed', companion=True)
+DEFAULTS['burn_fluorescence'] = dict(window=None, options=None, channels=None, monitor='Monc', errors=None,
+                                     threshold=0.05, confidence=0.95)
+# Experiment.dynamics hands its keywords to lss_core.dynamics.run
+DEFAULTS['dynamics'] = dict(rows='mean', fit=None, mca_options=None, channels=None, monitor='Monc', errors=None,
+                            dose=None, beam_mm=None, line_kw=None)
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
 BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
              '3rd ed., McGraw-Hill, 2003 (least squares and its error matrix)')
@@ -2599,6 +2611,285 @@ def _al_absorber(ctx):
                             "paralysable counter"))
     why = ("alignment.fit_absorber_ratio (scipy's leastsq, the main window's calabsrat) of an absorber scan on show; "
            "made on request (the Calculations tools), so whether it was is not recorded")
+    return Math(value, error, syms, why=why)
+
+
+# ---- Dynamics and burns (Experiment.burn, burn_fluorescence, dynamics; lss_core.burn, trends, dynamics, dose)
+DB = 'Dynamics and burns'
+HURVICH = 'C. M. Hurvich and C.-L. Tsai, Biometrika 76, 297, 1989 (AICc, the small-sample correction of the criterion)'
+_BURN = 'Experiment.burn'
+_FLUO_BURN = 'Experiment.burn_fluorescence'
+_RUN = 'Experiment.dynamics'
+_SIGNAL_ROWS = (r"(r_1, r_2):\ \text{the run of rows about the maximum of the peak's row profile of } \bar F = "
+                r'\frac{1}{K}\sum_k \frac{N_k}{M_k}\ \text{above } 0.1 \text{ of it, } \pm 2 \text{ rows}')
+_SIGNAL_SYMBOLS = (r'(r_1, r_2)', "the signal rows (burn.signal_rows): the mean frame per monitor count, 3 × 3 "
+                                  "median-filtered; the peak's columns, the run above half the column profile's "
+                                  "maximum (less its median) widened by its width on each side; their row profile "
+                                  "less each row's median, over 5 rows; all rows where the column or row peak is "
+                                  "not 5 times its noise")
+
+
+def _dyn_call(ctx):
+    """(method, keywords over its defaults) of a Dynamics record's recipe (``Experiment.burn``,
+    ``burn_fluorescence`` or ``dynamics``); (None, {}) where the record holds none."""
+    c = ctx.call
+    if not isinstance(c, dict) or c.get('method') not in ('burn', 'burn_fluorescence', 'dynamics'):
+        return None, {}
+    m = c['method']
+    kw = dict(DEFAULTS[m])
+    for name, v in zip(POSITIONAL[m], c.get('args') or ()):
+        kw[name] = v
+    kw.update(c.get('kwargs') or {})
+    return m, kw
+
+
+def _dyn_reflectivity(ctx):
+    """A burn in reflectivity geometry: its frames' record is Reflectivity's (no gain, ``gain_applied`` False)."""
+    return ctx.reduction == _BURN and not ctx.gain_applied
+
+
+def _dyn_not(value, why, syms=(), refs=()):
+    return Math(value, '', syms, applied=False, why=why, refs=refs)
+
+
+@_math(DB, 'Burn frames')
+def _db_frames(ctx):
+    method, kw = _dyn_call(ctx)
+    value = _rows(
+        r"\delta \le 2^{\circ}:\ \ y_k = r_k\ \ \text{(each frame's ROI boxes over its monitor, Reflectivity's, the "
+        r'scan alone; } R/R_F \text{ off)}',
+        r'\delta > 2^{\circ}:\ \ y_k(Q_{xy,j}) = \frac{1}{n_k}\sum_{i=r_1}^{r_2} N_{k,ij},\quad \sigma^2_{y,k} = '
+        r"\frac{1}{n_k^2}\sum_{i=r_1}^{r_2}\sigma^2_{k,ij} + (u_M\,y_k)^2\ \ \text{(the Line cuts' Pix H cut, axes Q)}",
+        _SIGNAL_ROWS,
+        r't_k = T_k - T_{k_0} + \frac{s_k}{2}\ \ (\text{clock}),\qquad t_k = \sum_{j<k} s_j + \frac{s_k}{2}\ \ '
+        r'(\text{exposure, or the clock without per-point times})')
+    syms = ((r'\delta', "the scan's Det_Th at its first frame (burn.scan_dth_deg; a GID burn above 2°)"),
+            (r'r_k', "frame k's reflected intensity (I68), the absorbers out"),
+            (r'N_{k,ij}, n_k', "frame k's counts and normalisation number (the Pilatus chain's)"),
+            _SIGNAL_SYMBOLS,
+            (r'T_k, s_k', "frame k's measured start (Experiment.point_times) and counting time (Seconds)"))
+    if ctx.reduction in (_FLUO_BURN, _RUN):
+        return _dyn_not(value, "%s: its exposures are put on one clock by dynamics.run (One clock), not read as a "
+                               "burn's frames" % ctx.reduction, syms)
+    why = ("Experiment.burn: the frames of one scan (its points), each a number (reflectivity) or a profile (GID), "
+           "at the middle of its exposure since the first began (burn.frame_times)")
+    if _dyn_reflectivity(ctx):
+        why += "; this burn's frames are Reflectivity's (reflectivity geometry)"
+    elif ctx.reduction == _BURN:
+        why += "; this burn's frames are a cut's (GID geometry)"
+    if method == 'burn':
+        why += "; time '%s', rows %s" % (kw.get('time'), _said(kw.get('rows')))
+    elif ctx.reduction == _BURN:
+        why += '; the time axis and the rows are %s' % NOT_RECORDED
+    return Math(value, '', syms, why=why)
+
+
+_DB_SEPARATED = (
+    r'S(x) = h_S\,e^{-(x - m_S)^2/2\sigma_S^2},\quad (h_S, m_S, \sigma_S, a, b) = \arg\min \sum_{|x - c^{\ast}| > '
+    r'1.5\,w^{\ast}} \big(T - S - a - b\,(x - c^{\ast})\big)^2,\ \ \sigma_S \ge 1.5\,w^{\ast},\qquad P = T - S - a - '
+    r'b\,(x - c^{\ast})')
+_DB_FRAME = (r'y_k(x) \approx A_k\,P\Big(c + \frac{x - c - \delta_k}{w_k}\Big) + %s b_{0k} + b_{1k}\,(x - c),\quad '
+             r'(A, \delta, w, %sb) = \arg\min \sum_{x\,\in\,W} \frac{(y_k - F_k)^2}{s_k^2},\ \ A \ge 0,\ |\delta| \le '
+             r'20\,\Delta x,\ 0.3 \le w \le 3')
+
+
+@_math(DB, 'Frame readings')
+def _db_readings(ctx):
+    method, kw = _dyn_call(ctx)
+    from .burn import ALIASES
+    est = kw.get('estimator', 'separated') if method == 'burn' else 'separated'
+    est = ALIASES.get(est, est)
+    head = _rows(
+        r'\bar y(x) = \frac{1}{K}\sum_k y_k(x),\quad T(x) = \bar y(x) - \ell(x),\quad c = \frac{\sum_x P\,x}'
+        r'{\sum_x P},\quad x \in W = [c^{\ast} - 3w^{\ast},\ c^{\ast} + 3w^{\ast}]\ \text{(inside the lit columns)}')
+    if est == 'moments':
+        value = _rows(head, r'I_k = \Delta x\sum_{x\in W} (y_k - \ell_k),\quad \bar x_k = \frac{\sum (y_k - \ell_k)\,x}'
+                            r'{\sum (y_k - \ell_k)},\quad \mathrm{FWHM}_k = 2\sqrt{2\ln 2}\,\sqrt{m_{2,k}},\ \ m_{2,k} = '
+                            r'\frac{\sum (y_k - \ell_k)(x - \bar x_k)^2}{\sum (y_k - \ell_k)}')
+        error = (r'\sigma_{I,k} = \Delta x\sqrt{\sum_x c_x^2 s_{k,x}^2},\quad \sigma_{\bar x,k} = \frac{\sqrt{\sum (x - '
+                 r'\bar x_k)^2 s_{k,x}^2}}{|\sum (y_k - \ell_k)|},\quad \sigma_{\mathrm{FWHM},k} = \frac{2\sqrt{2\ln 2}'
+                 r'\,\sigma_{m_2}}{2\sqrt{m_{2,k}}},\ \ \sigma_{m_2} = \frac{\sqrt{\sum ((x - \bar x_k)^2 - m_{2,k})^2 '
+                 r's_{k,x}^2}}{|\sum (y_k - \ell_k)|}')
+        words = "the moments (the legacy burn test's arithmetic): each frame less its own chord ℓ_k"
+    elif est == 'fit':
+        value = _rows(head, r'(I_k, \bar x_k, \mathrm{FWHM}_k) = \text{the area, centre and FWHM of one peak fitted to '
+                            r"} y_k \text{ in } W \text{ from } c \text{ (the Line cuts' peak fit)}")
+        error = r"\text{the fit's covariance, not scaled (the Line cuts' Peak fits)}"
+        words = "'fit': one peak of the recipe's FitOptions in each frame (fitcore.peaks.fit)"
+    else:
+        sep = est in ('separated', 'separated_held')
+        free = est == 'separated'
+        value = _rows(head, _DB_SEPARATED if sep else r'P = T\ \ (\text{the shoulder stretched with the peak})',
+                      _DB_FRAME % ((r'B_k\,S(x) + ', r'B, ') if free else (r'S(x) + ', '') if sep else ('', '')),
+                      r'I_k = A_k w_k\,\Delta x\sum_x P,\quad \bar x_k = c + \delta_k,\quad \mathrm{FWHM}_k = w_k\,'
+                      r'\mathrm{FWHM}(P)' + (r',\quad \mathrm{shoulder}_k = B_k\,\Delta x\sum_x S' if free else ''))
+        error = _rows(r'\mathrm{Cov} = \big(J^{\top} S_k^{-2} J\big)^{-1}\ \ (\text{the analytic Jacobian, } \sigma '
+                      r'\text{ absolute}),\quad \sigma_{I,k} = \Delta x\sum_x P\,\sqrt{(w\sigma_A)^2 + (A\sigma_w)^2 + '
+                      r'2Aw\,\mathrm{Cov}_{Aw}},\quad \sigma_{\bar x} = \sigma_\delta,\quad \sigma_{\mathrm{FWHM}} = '
+                      r'\sigma_w\,\mathrm{FWHM}(P)',
+                      r'\text{faint: } s^2_{k,x} = \kappa\,y_{k,x},\ \min_x y_k/\kappa < 100:\ s^2_{k,x} \leftarrow '
+                      r'\max(\kappa F_{k,x},\ \kappa^2/2)\ \text{(3 times)};\quad A_k/\sigma_{A_k} < 3:\ \delta = 0,\ w = 1,'
+                      r'\ A \text{ free in sign, linear least squares; } \bar x_k,\ \mathrm{FWHM}_k \text{ not read}')
+        words = {'separated': "'separated' (the default): the broad shoulder S separated from the peak P of the "
+                              "mean shape; each frame the peak shifted and stretched, plus B × the shoulder, free",
+                 'separated_held': "'separated_held': the shoulder separated and held (B = 1)",
+                 'stretched': "'stretched': the mean shape, shoulder and peak together, shifted and stretched"}[est]
+        words += ("; where no shoulder is kept (fewer than 8 points outside the core, the fit failing, or its height "
+                  "known to worse than ±50 %%, #187) separated is stretched") if sep else ''
+    syms = ((r'y_k(x), s_{k,x}', "frame k's profile and σ on the Qxy grid (Burn frames)"),
+            (r'\ell(x)', "the chord through the means of the window's first and last 3 points"),
+            (r'c^{\ast}, w^{\ast}', "the strongest peak of the mean profile (peaks.find_peaks, 3 or more σ), or the "
+                                    "middle of the Qxy range given"),
+            (r'\Delta x', "the median step of the window's x"),
+            (r'c_x', "the chord's net weights: Σ(y − ℓ) = Σ c_x y_x (#448)"),
+            (r'\kappa', "the frame's count scale, med s²/y, where the errors follow the counts"))
+    from .burn import COMPANION
+    why = 'burn.measure_gid, %s' % words
+    if est in COMPANION and (method != 'burn' or kw.get('companion', True)):
+        why += '; the companion reading (%s) is measured and reported beside it' % COMPANION[est]
+    if ctx.reduction in (_FLUO_BURN, _RUN) or _dyn_reflectivity(ctx):
+        return _dyn_not(value, '%s: no GID profile is read by a template (%s)' % (
+            ctx.reduction, 'each frame is one number, its boxes\'' if _dyn_reflectivity(ctx) else
+            "the line's area is Fit lines'" if ctx.reduction == _FLUO_BURN else
+            "a run's peaks are followed by their fits, One clock"), syms)
+    if method != 'burn':
+        why += '; the estimator is %s (the default written)' % NOT_RECORDED
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(DB, 'One clock')
+def _db_clock(ctx):
+    method, kw = _dyn_call(ctx)
+    value = _rows(
+        r't_k = \frac{T_k + s_k/2 - t_0}{60}\ \ (\text{a GID frame, min}),\qquad t_p = \frac{D_p - \Delta_{\mathrm{UTC}}'
+        r' - \rho_p/2 - t_0}{60}\ \ (\text{an MCA spectrum}),\qquad t_0 = \min_{\text{scans}} (\text{first start})',
+        r"y_k = \text{the Pix H cut over the run's signal rows (the mean frame of every GID frame)},\quad \bar y = "
+        r'\frac{1}{K}\sum_k y_k,\ \ \bar\sigma = \frac{1}{K}\sqrt{\sum_k \sigma_k^2}',
+        r'\text{the reference: the peaks of } \bar y \text{ (peaks.fit)};\ \text{each frame fitted from their centres; '
+        r"track } m \text{ takes the frame's peak nearest } c_m \text{ within } \max(w, w_m)",
+        r'd = \frac{2\pi}{Q_{xy}},\ \ \sigma_d = \frac{2\pi\,\sigma_Q}{Q_{xy}^2},\qquad L = \frac{0.9 \cdot 2\pi}{w},'
+        r"\ \ \sigma_L = \frac{0.9 \cdot 2\pi\,\sigma_w}{w^2},\qquad a_p = \text{each spectrum's line area (Fit lines)}",
+        r'D_e = \sum_{e^{\prime} \prec e} d_{e^{\prime}} + \tfrac{1}{2}\,d_e\ \ (\text{every exposure in time order, '
+        r'where the dose is asked})')
+    error = (r"\text{each peak's errors its fit's covariance, not scaled; a spectrum's its Fit lines'; the times "
+             r'carry none}')
+    syms = ((r'T_k, s_k', "a GID frame's start (the scan's point times, else its #D and the counts accumulated) and "
+                          "count"),
+            (r'D_p, \rho_p', "an MCA spectrum's #D, read as the moment it was saved after counting (the owner, "
+                             "2026-11-28), and its real time; without #D the scan's #D and the real times "
+                             "accumulated"),
+            (r'\Delta_{\mathrm{UTC}}', "the SPEC file's time zone (timing.utc_offset)"),
+            (r'w, Q_{xy}', "a peak's FWHM and centre (1/Å); L the apparent coherence length (Scherrer, the "
+                           "resolution not taken out)"),
+            (r'd_e', "exposure e's dose (Dose), at its middle d_e/2 (or the counting's part with the shutter open)"))
+    why = ("dynamics.run: the GID frames' cuts and the MCA spectra of the run's scans (dynamics.classify) on one "
+           "time axis, the peaks followed (dynamics.follow_peaks), the line fitted by Fit lines")
+    if ctx.reduction == _BURN:
+        return _dyn_not(value, "a burn test: one scan's frames on its own clock (Burn frames' t)", syms)
+    if method == 'dynamics':
+        why += '; rows %s%s' % (_said(kw.get('rows')), '' if kw.get('dose') is None else '; dose %s' % kw['dose'])
+    elif method == 'burn_fluorescence':
+        why += '; its MCA spectra only, no dose'
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(DB, 'Fluorescence burn')
+def _db_fluo(ctx):
+    method, kw = _dyn_call(ctx)
+    value = _rows(r"t_p = 60\,t^{\mathrm{MCA}}_p\ (\mathrm{s}),\quad (y_p, \sigma_p) = \text{the line's area and "
+                  r'error at spectrum } p \text{ (Fit lines, One clock)},\quad p \in \mathcal{K} \iff y_p, \sigma_p '
+                  r'\text{ finite},\ \sigma_p > 0',
+                  r'|\mathcal{K}| \ge 3;\ \ \text{then the Trends of } (t_p, y_p, \sigma_p)\ \text{with the errors as '
+                  r'given}')
+    syms = ((r't^{\mathrm{MCA}}_p', "spectrum p's middle on the run's clock (min)"),)
+    why = ("burn.from_line: the fitted line of a run's spectra made a burn, its count times each spectrum's own "
+           "(#@CTIME)")
+    if ctx.reduction != _FLUO_BURN and ctx.reduction:
+        return _dyn_not(value, '%s: not a fluorescence burn' % ctx.reduction, syms)
+    if method == 'burn_fluorescence' and kw.get('window') is not None:
+        why += '; the window %s' % _said(kw['window'])
+    return Math(value, '', syms, why=why)
+
+
+@_math(DB, 'Trends')
+def _db_trends(ctx):
+    method, kw = _dyn_call(ctx)
+    scatter = (kw.get('trend_errors') or ('given' if _dyn_reflectivity(ctx) else 'scatter')) == 'scatter' \
+        if method == 'burn' else not (_dyn_reflectivity(ctx) or ctx.reduction == _FLUO_BURN)
+    value = _rows(
+        r'f \in \big\{c,\ c + s\,t,\ a\,e^{kt},\ a_1 e^{k_1 t} + a_2 e^{k_2 t}\big\},\quad |k| \le 1/\tau_{\min},\ '
+        r'\tau_{\min} = 3\operatorname*{med}\Delta t,\qquad \hat\theta_f = \arg\min \chi^2_f,\ \ \chi^2_f = \sum_k '
+        r'\frac{(y_k - f(t_k))^2}{\sigma_k^2}',
+        r'\mathrm{AICc}_f = \frac{\chi^2_f}{\hat c} + 2k^{\prime} + \frac{2k^{\prime}(k^{\prime} + 1)}{n - k^{\prime} - '
+        r'1},\quad \omega_f = \frac{e^{-\Delta_f/2}}{\sum e^{-\Delta/2}},\quad \text{stable} \iff \mathrm{AICc}_c - '
+        r'\mathrm{AICc}_{c + st} \le 2',
+        (r'\text{scatter: } \sigma_k \leftarrow \sigma_k\sqrt{\chi^2_G/\nu_G},\ \ \chi^2_f \leftarrow \chi^2_f\,\nu_G/'
+         r'\chi^2_G,\ \ \hat c = 1,\ k^{\prime} = k' if scatter else
+         r'\hat c = \max(1, \chi^2_G/\nu_G),\ \ k^{\prime} = k + [\hat c > 1]\ \ (\text{QAICc above 1})'),
+        r't_c = \min\big\{t:\ |f(t) - f(0)| \ge q\,\mathrm{scale}\big\},\quad \text{confident: the } (1 - '
+        r'\mathrm{conf})\ \text{quantile of } t_c \text{ over 2000 draws } \theta \sim \mathcal{N}(\hat\theta, '
+        r'\mathrm{Cov})')
+    error = (r'\mathrm{Cov}_f = \big(J^{\top}\Sigma^{-1}J\big)^{-1}\ \times\ ' +
+             (r'\frac{\chi^2_G}{\nu_G}\ \ (\text{scatter: the errors only as weights})' if scatter else
+              r'\hat c\ \ (\text{QAICc: up where } \chi^2_G/\nu_G > 1)'))
+    syms = ((r'G', "the most general model fitted within the τ bound (most parameters, least χ²)"),
+            (r'k, n', "a model's parameters and the points"),
+            (r'q, \mathrm{scale}', "the threshold (5 %) and what the change is measured against: |f(0)| (intensity, "
+                                   "width), the mean FWHM (position)"),
+            (r'f', "for t_c: the least AICc of the models that can change within the bound (the line where the "
+                   "constant beats them)"))
+    how = ("burn.analyse: trends.compare for each quantity against the time (or the dose) since the first exposure "
+           "began; the constant and the line by weighted linear least squares, the exponentials from a grid of "
+           "rates refined by curve_fit (σ absolute); a fit at the τ bound kept, never the default")
+    how += ("; the errors 'scatter' (a GID burn's default, the owner 2026-11-21): the frames' σ only as relative "
+            "weights, their scale and the covariances from the scatter about G, up or down" if scatter else
+            "; the errors as given (reflectivity and fluorescence burns), with QAICc and the covariances times "
+            "c = χ²/ν of G where that is above 1 (Burnham and Anderson §6.2): a misfit scaling, up only, not in "
+            "#799's list")
+    if ctx.reduction == _RUN:
+        return _dyn_not(value, "a Dynamics run: its tracks are drawn against time, no trend is fitted "
+                               "(dynamics.run)", syms, (BURNHAM, HURVICH))
+    if method == 'burn':
+        how += '; threshold %g, confidence %g' % (float(kw.get('threshold')), float(kw.get('confidence')))
+    elif method is None and ctx.reduction == _BURN:
+        how += '; the error mode is %s (the default written)' % NOT_RECORDED
+    return Math(value, error, syms, why=how, refs=(BURNHAM, HURVICH, BEVINGTON))
+
+
+@_math(DB, 'Dose')
+def _db_dose(ctx):
+    method, kw = _dyn_call(ctx)
+    value = _rows(
+        r'd_i = \frac{M_i}{\phi_i\,A}\ \ (\text{photons}),\quad \phi_i = \frac{1}{q(E)\,(S/500\ \mathrm{nA/V})\,'
+        r'\gamma\,(1 - D/r_i)},\ \ r_i = \frac{M_i}{t_i};\qquad d_i = \frac{M_i}{A\,g}\ \ (\text{Monc counts at 5 '
+        r'}\mu\mathrm{A/V})',
+        r'd_i \leftarrow d_i\,\frac{\sin\alpha_i}{W H}\ \ (\text{per mm}^2),\qquad D_i = \sum_{j<i} d_j + '
+        r'\tfrac{1}{2}\,d_i\ \ (\text{at the middle of each exposure, the shutter closed between them})',
+        r'\text{shutter open: } d_i \leftarrow d_i\,\frac{T_{i+1} - T_i}{t_i},\ \ \text{to its middle } \tfrac{1}{2}'
+        r'\,d_i^{\mathrm{counting}}')
+    error = r"\text{no } \sigma;\ \text{the flux route's bounds (} \pm 3.6\,\% \text{ below 13 keV) a common scale}"
+    syms = ((r'M_i, t_i', "point i's Monc and Seconds"),
+            (r'A', "the scan's absorbers' factor at its #A setting and energy: the calibrated foils whatever the "
+                   "preference says (dose.absorber_factor as Experiment.burn calls it; decision 4 of the "
+                   "walkthrough's section 6)"),
+            (r'q(E), \gamma, D', "the chamber's photons-to-counts table at the energy, its gas at the table's "
+                                 "conditions and Monc's dark rate (flux.photon_factor, route D); a point at or below "
+                                 "the dark rate gives 0"),
+            (r'S, g', "Monc's gain (A/V) and its factor S_ref/S; monitor counts where the gain or the energy is "
+                      "not known"),
+            (r'\alpha_i, W, H', "point i's incidence and the beam's width and height (Beam width, Beam height)"))
+    why = "dose.scan_dose (Experiment.dose) of the scan's points: photons through the absorbers, or Monc counts"
+    if ctx.reduction == _FLUO_BURN:
+        return _dyn_not(value, 'a fluorescence burn: dynamics.run is called without a dose', syms)
+    if ctx.reduction == _RUN:
+        if method == 'dynamics' and kw.get('dose') is None:
+            return _dyn_not(value, 'the recipe asks for no dose (dose None)', syms)
+        why += ("; the run's exposures in time order, an MCA scan's wavelength, gain and motors borrowed from the "
+                "GID scan before it" + ('' if method == 'dynamics' else '; whether a dose was asked is %s'
+                                        % NOT_RECORDED))
+    elif ctx.reduction == _BURN:
+        why += ('; a burn works it out whenever it can (its axis where axis=%r)' % kw.get('axis') if method == 'burn'
+                else '; a burn works it out whenever it can')
     return Math(value, error, syms, why=why)
 
 

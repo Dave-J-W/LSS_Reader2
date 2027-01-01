@@ -91,3 +91,70 @@ The formulas, as the code computes them:
 - The box's centre and width errors leave out the covariance of its two edges, and its area h W has no error (NaN).
 - The beam's height and width carry no σ: their spread (height) or nothing (width) is all that is said.
 - The g_l2, g_l3 and absorber-ratio fits weigh every point alike and report no error.
+
+## Dynamics and burns (`Experiment.burn`, `burn_fluorescence`, `dynamics`; `lss_core.burn`, `trends`, `dynamics`, `dose`)
+
+- **Three records.** A burn (`Experiment.burn`: its frames' record, Reflectivity's in reflectivity geometry, whose
+  `gain_applied` is False, or a cut's in GID geometry), a fluorescence burn (`Experiment.burn_fluorescence`: the
+  run's spectra) and a run (`Experiment.dynamics`: a record of parts, the cut's and the spectra's). Each step says
+  whether it applies to the record: Burn frames and Frame readings to a burn (the readings to a GID burn only), One
+  clock to a run and a fluorescence burn, Fluorescence burn to that one, Trends to the burns (a run fits none), Dose
+  to a burn, and to a run where its recipe asks for one. The recipes' calls `burn`, `burn_fluorescence` and
+  `dynamics` are read (`Experiment.dynamics` hands its keywords to `dynamics.run`, whose defaults the "as coded"
+  defaults test now reads as it reads `exafs.exafs`'s).
+- **Sources:** Burnham and Anderson (AIC, AICc, QAICc, Akaike weights; §6.2 for QAICc) and Hurvich and Tsai
+  (Biometrika 76, 297, 1989) for AICc, both cited by `lss_core/trends.py`; Bevington and Robinson for the least squares.
+
+The formulas, as the code computes them:
+
+- **Burn frames:** reflectivity geometry (Det_Th ≤ 2°): each frame's ROI boxes over its monitor (I68), the scan
+  alone. GID geometry: the Line cuts' Pix H cut over the signal rows of the mean frame Σ N/M / K. t = T − T₀ + s/2
+  on the clock, Σ_before s + s/2 on the exposure.
+- **Frame readings** (`burn.measure_gid`; 'separated' by default): T = the mean profile less its chord through the
+  window's first and last 3 points; the shoulder S, a Gaussian fitted with a line to T outside ±1.5 FWHM, and the
+  peak P = T − S − line; each frame A P(c + (x − c − δ)/w) + B S + b₀ + b₁(x − c) by weighted least squares (A ≥ 0,
+  |δ| ≤ 20 steps, 0.3 ≤ w ≤ 3), I = A w Δx Σ P, x̄ = c + δ, FWHM = w FWHM(P), the shoulder B Δx Σ S. σ_I comes from
+  the covariance with Cov_Aw. Faint frames are reweighted by the model, and held (δ = 0, w = 1) below 3σ. 'stretched',
+  'moments' and 'fit' are written too.
+- **One clock** (`dynamics.run`): a GID frame at (T + s/2 − t₀)/60 min, a spectrum at (#D − ρ/2 − t₀)/60 (#D read as
+  saved after counting); the tracks the frame fit's peak nearest each reference centre within the larger FWHM;
+  d = 2π/Q and L = 0.9 · 2π/w with their errors; the dose at each exposure's middle, in time order.
+- **Fluorescence burn** (`burn.from_line`): t = 60 t_mca, the line's area and error, three spectra or more.
+- **Trends** (`burn.analyse`, `trends.compare`): the constant, the line, one and two exponentials (|k| ≤ 1/(3 median
+  Δt)), by weighted least squares; AICc = χ²/ĉ + 2k′ + 2k′(k′ + 1)/(n − k′ − 1), weights e^(−Δ/2)/Σ, stable where
+  AICc(constant) − AICc(line) ≤ 2; the change time where |f(t) − f(0)| reaches 5 % of the scale, its confident value
+  the 5 % quantile over 2000 draws from the covariance.
+- **Dose** (`dose.scan_dose`): photons M/(φ A), φ Monc's counts per photon with its dark rate subtracted at M/t, A
+  the calibrated foils at the scan's #A; or Monc counts at 5 µA/V; per mm² × sin α/(W H); cumulative at each
+  exposure's middle.
+
+**Checked (measured).**
+
+- NX scan 14, a GID burn with the defaults (I88): t and the rows exact, the profiles the cut's, the reference (T, P,
+  c, Δx Σ P) to 1e-12, each frame's readings to 1e-12 and σ_I to 3e-14 of the written covariance. Each frame is at
+  its least χ²: fitted again from there, its parameters move by 4.3e-4 of their errors and χ² falls by 1.6e-6.
+- NX 14's trends (I89): the constant's and the line's χ² and AICc as written after the scatter's scaling (1e-10),
+  the weights, the stable rule and the best model; the intensity's change time from the line is 0.05 |c/s| (2e-16).
+- A synthetic interleaved run and a synthetic fluorescence burn (I90): the clock, the tracks, d, L and the
+  cumulative dose exact; the burn's t and values the run's line exactly.
+- NX 14's dose (I91): M/(φ A) exactly, per mm² and cumulative to 1e-12.
+
+**Where the code differs from its words (read):**
+
+- `burn`'s module docstring says "Reflectivity keeps the counting errors". With `overdispersion` on (the default)
+  the trends of the errors as given use QAICc and multiply every covariance by ĉ = χ²/ν of the most general model
+  where that is above 1. The change time's draws then come from the inflated covariance.
+- `measure_gid`'s docstring writes each frame as "A × that shape shifted by δ and stretched by w". The shape is a
+  natural cubic spline of the reference that is read as 0 outside the window (not extrapolated). The model therefore
+  jumps where an end point's stretched position leaves the window (1 to 6 points a frame on NX 14). The fits still
+  reach their least χ², but a Gauss–Newton step is no test of it there (0.44 of an error on frame 12, against 4e-4
+  fitted again).
+
+**Found (read):**
+
+- Two misfit scalings in the trends, neither in #799's inventory: the 'scatter' errors (a GID burn's default, the
+  owner's rule of 2026-11-21) scale every σ and covariance by χ²/ν of the most general model, up or down; and QAICc's
+  ĉ inflation with the errors as given, up only.
+- The shoulder is kept where its height's relative error is at most 50 %. That error comes from an unweighted fit
+  whose covariance is scaled by its residual, so the guard is misfit-driven.
+- A run's GID frames are fitted without σ as soon as one point's σ is 0 (as the curves: #799 item 5).
