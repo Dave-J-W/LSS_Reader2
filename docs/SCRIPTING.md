@@ -531,7 +531,11 @@ files from the same workbook row (`lss_core.export`):
 - **Formats:**
   - a reflectivity has `ref` (`_ref.txt`), `rrf` (`_rrf.txt`, made from R with the Qc and Qoff it was saved
     with), `ort` and `cov`. The `cov` sidecars are made again from the recipe, so they need `spec_file`; they
-    are written only when the patch made again is the saved one.
+    are written only when the patch made again is the saved one. The `.ort` needs the header saved with the
+    result (`settings['orso']`): the old window's saves keep it since 2026-12-01, the Experiment layout's since
+    2027-01-01 (#961 row 7, the corrections in the layout's words, `expgui.refl.corrections`); a result saved
+    without one has `('ort', '<id> was saved without the ORSO header (...): reduce it again and Save, in either
+    window')` in `done.missing`.
   - Every other kind has `txt`: the saved columns, under a line of their names.
 - **The record:** `export_result` records the export in the workbook and saves it. Pass `record=False` to
   leave the workbook alone, or use `export.export(export.Record.from_workbook(wb, rid), base, formats)`.

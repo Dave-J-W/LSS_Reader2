@@ -4021,3 +4021,12 @@ exported run's files could not say about how it was made. No number in any data 
   files as before and no `.provenance.json`; Messages now says so once, in one sentence: "no provenance is written
   beside its files, because this page's map is the old window's". How: the page's `NO_PROVENANCE`, said by
   `ExperimentWindow.export_run`.
+- **ORSO from a Reflectivity the layout saved** (row 7). File › Export… (and Export all) refused the `.ort` of a
+  Reflectivity saved by the Experiment layout, saying it was "saved before 2026-12-01", which was untrue, and
+  reducing again and saving did not help: the layout's save kept no ORSO header. It now keeps the header the old
+  window's save keeps (the first scan's wavelength and start, the sample its series macro names, the Qc and beta of
+  the edge fit) with the corrections in the layout's settings: the frames' normalisation and absorbers, the ROI and
+  background, the error model, the patch, the normalisation of R, and the frames left out with why. A result saved
+  without a header (by the old window before 2026-12-01, by the layout before today) is refused in words that say
+  so and that reducing it again and saving, in either window, gives it one. How: `expgui.refl.orso_header` in
+  `ReflModel.save`; `lss_core.export` unchanged but for its message.

@@ -300,6 +300,42 @@ def test_an_exported_figure_carries_its_title_the_run_s_sentence_and_the_program
     assert recorder.exceptions == []
 
 
+@needs_nx
+def test_a_result_the_layout_saved_is_written_as_orso_with_its_corrections(qapp, recorder, tmp_path, prefs, nx):
+    """#961 row 7: the layout's save keeps the .ort's header as the old window's save does (the wavelength, the start,
+    the sample, the corrections in the layout's settings, the edge's Qc and beta), so that a Reflectivity it saved is
+    written as R, ORSO and the covariance; one saved without a header is refused in words that say why and what
+    helps."""
+    import dataclasses
+    from lss_core import export, workbook
+    from expgui import refl
+    w, m = _reduced(qapp, tmp_path, nx)
+    try:
+        rid = m.last_saved
+        wb = workbook.Workbook(m.workbook_path())
+        rec = export.Record.from_workbook(wb, rid)
+        o, made = rec.settings['orso'], m.made_settings
+        assert o['wavelength'] == pytest.approx(1.23984) and o['start'] > 0 and o['beta'] > 0
+        assert o['qc'] == float(made['qc']) and o['corrections'] == refl.corrections(m, made)
+        assert o['corrections'][0] == 'frames normalised: ' + refl.rows_label(m, made)
+        assert any(c.startswith('error model: budget') for c in o['corrections'])
+        _f, _made, (done,) = export.export_all(wb, [rid], ('ref', 'ort', 'cov'), str(tmp_path / 'saved'), nx, {},
+                                               record=False)
+        assert not done.missing, done.missing
+        ends = sorted(p[len(done.base):] for p in done.files)
+        assert ends == ['.ort', '_ref.cov.json', '_ref.txt', '_rrf.cov.json']
+        with open(done.base + '.ort', encoding='utf-8') as f:
+            head = ' '.join(line[1:].strip() for line in f if line.startswith('#'))
+        assert 'frames normalised: ' + refl.rows_label(m, made) in head and 'ROI 21,11 pixels' in head
+        bare = dataclasses.replace(rec, settings={k: v for k, v in rec.settings.items() if k != 'orso'})
+        assert export.export(bare, str(tmp_path / 'bare'), ('ort',)).missing == [(
+            'ort', '%s was saved without the ORSO header (the old window kept none before 2026-12-01, the Experiment '
+                   'layout none before 2027-01-01): reduce it again and Save, in either window' % rid)]
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
 def test_figure_metadata_takes_each_format_s_keys():
     from expgui import madewith
     assert madewith.figure_metadata('png', 't', 's', 'p') == {'Title': 't', 'Description': 's', 'Software': 'p'}
