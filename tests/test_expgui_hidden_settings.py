@@ -288,3 +288,43 @@ def test_the_foils_tick_moves_a_reduction_by_the_two_factors_ratio_and_its_recip
     assert np.array_equal(b[:, 0], a[:, 0], equal_nan=True)
     _call, again, _scans, _points = live.remake(off.gioxs_recipe, [6], exp)
     assert np.array_equal(np.asarray(again.profiles[0][1], float), b, equal_nan=True)
+
+
+# ---------------------------------------------------------------- 3. the Pilatus tab says what its default reads
+
+def _notes(d):
+    """(the legacy note shown, the default line shown, the default line's text)."""
+    return not d.flatLegacyNote.isHidden(), not d.flatDefaultNote.isHidden(), d.flatDefaultNote.text()
+
+
+@pytest.mark.parametrize('pref_exact', [True, False])
+def test_the_pilatus_tab_says_which_reading_its_default_gives_and_why(qapp, recorder, monkeypatch, pref_exact):
+    """One of the two lines always says what the flat field's default reads and why (it follows the old GUI's
+    preference "PILATUS3: as camserver stored", ``images.FLAT_FIELD_EXACT``), and a choice made here says what the
+    default would read; what the default follows, and the value at the default, are as before."""
+    from lss_core import images
+    from expgui import divide as D
+    from expgui import normdialog as N
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', pref_exact)
+    d = N.NormDialog()
+    got = []
+    d.valueChanged.connect(got.append)
+    pref = 'the old GUI\'s preference "PILATUS3: as camserver stored"'
+    assert d.flatButtons[pref_exact].isChecked() and D.flat_field_exact(None) is pref_exact   # the default, as before
+    if pref_exact:
+        assert _notes(d) == (False, True, 'The default reads Exact now: it follows %s, which is unticked.' % pref)
+    else:
+        assert _notes(d)[:2] == (True, False) and N.flat_default_text(None) == ''
+    d.flatButtons[not pref_exact].setChecked(True)                          # the other reading, chosen here
+    assert got[-1] == dict(D.DEFAULT, flat_field='exact' if not pref_exact else 'stored')
+    assert _notes(d) == (False, True, 'Chosen here; the default would read %s, as %s is %s.'
+                         % (N.FLAT_LABELS[pref_exact], pref, 'unticked' if pref_exact else 'ticked'))
+    d.flatButtons[pref_exact].setChecked(True)                              # the default's reading: the default
+    assert got[-1] == D.DEFAULT and D.stored(got[-1]) is None
+    assert _notes(d)[:2] == ((False, True) if pref_exact else (True, False))
+    # a choice kept while the old GUI's preference changed since: the default would read the same
+    d.set_value({'flat_field': 'exact' if pref_exact else 'stored'})
+    assert _notes(d)[2] == ('Chosen here; the default would read %s too, as %s is %s.'
+                            % (N.FLAT_LABELS[pref_exact], pref, 'unticked' if pref_exact else 'ticked'))
+    d.deleteLater()
+    assert recorder.exceptions == []

@@ -51,8 +51,29 @@ FLAT_TIPS = {
     True: 'Camserver\'s flat field applied exactly, each pixel\'s error from its arithmetic (the default).',
     False: 'The values as camserver stored them, with √N errors (the legacy reading).',
 }
+# #961 batch C: the line that says which reading the flat field's default gives now and why (``flat_default_text``)
+FLAT_PREF = 'the old GUI\'s preference "PILATUS3: as camserver stored"'
 DEAD_NAMES = {'real/live': 'normDeadTimeRealLiveRadioButton'}
 DEAD_TIPS = {'real/live': 'Each spectrum times its real time over its live time, both from the file.'}
+
+
+def flat_default_text(value):
+    """The Pilatus tab's line on the flat field's default (#961 batch C; the owner, 2027-01-01: "We must make the
+    reduction less black-boxed in all cases"): which reading the default gives now, and why, where the tab is at its
+    default (``flat_field`` None: it follows the old GUI's preference "PILATUS3: as camserver stored",
+    ``images.FLAT_FIELD_EXACT``); with a choice made here, what the default would read. '' where the default reads
+    frames as stored, which the legacy note (``normFlatFieldLegacyLabel``) says. What the default follows is the
+    owner's decision (#961, decision 4): this only says it."""
+    v = D.value_of(value)
+    pref_exact = bool(images.FLAT_FIELD_EXACT)
+    state = 'unticked' if pref_exact else 'ticked'
+    if v['flat_field'] is None:
+        if not pref_exact:
+            return ''
+        return 'The default reads %s now: it follows %s, which is %s.' % (FLAT_LABELS[True], FLAT_PREF, state)
+    same = D.flat_field_exact(v) == pref_exact
+    return ('Chosen here; the default would read %s%s, as %s is %s.'
+            % (FLAT_LABELS[pref_exact], ' too' if same else '', FLAT_PREF, state))
 
 
 def _note(text, parent):
@@ -348,6 +369,9 @@ class NormDialog(QDialog):
                                     'is the reading here too until Exact is chosen.', fw)
         self.flatLegacyNote.setObjectName('normFlatFieldLegacyLabel')
         fv.addWidget(self.flatLegacyNote)
+        self.flatDefaultNote = _note('', fw)              # #961 batch C: the default's reading and why, otherwise
+        self.flatDefaultNote.setObjectName('normFlatFieldDefaultLabel')
+        fv.addWidget(self.flatDefaultNote)
         g.addWidget(fw, 1, 1)
 
         g.addWidget(_key('Bad-pixel pass', w), 2, 0)
@@ -535,7 +559,8 @@ class NormDialog(QDialog):
     def _enable(self):
         """What follows the value: the Monc gain tick live for Monc only; the bad-pixel factor greyed while the pass
         is off, where the value holds it at its default (``divide.value_of``); the note on the old GUI's preference
-        where the default flat field follows it and that reads frames as stored."""
+        where the default flat field follows it and that reads frames as stored, else the line that says what the
+        default reads and why (``flat_default_text``, #961 batch C)."""
         by = self._value['by']
         self.gainMonc.setEnabled(by == 'Monc')
         self.photonsDark.setEnabled(by == 'photons')       # #936: it matters per incident photon only
@@ -544,6 +569,9 @@ class NormDialog(QDialog):
         self.badFactorSpin.blockSignals(False)
         self.badFactorSpin.setEnabled(self._value['bad_pixel_iterations'] > 0)
         self.flatLegacyNote.setVisible(self._value['flat_field'] is None and not images.FLAT_FIELD_EXACT)
+        text = flat_default_text(self._value)          # one of the two notes always says what the default reads
+        self.flatDefaultNote.setText(text)
+        self.flatDefaultNote.setVisible(bool(text))
 
     def _changed(self, **kw):
         new = D.value_of(dict(self._value, **kw))

@@ -3972,3 +3972,9 @@ who touches nothing.
   factors, 0.318. Restore defaults of Monitors and detectors leaves it, as it leaves the absorbers' switch. The old
   GUI's preference of that name stays the old GUI's: its row, greyed in the layout's Preferences, and the foils' energy
   range now point to Absorbers › Foils. Addendum: `exp.absorbers.calibrated-foils`.
+- **Monitors and detectors › Pilatus: what the flat field's default reads.** At its default the flat field follows the
+  old GUI's preference "PILATUS3: as camserver stored" (`images.FLAT_FIELD_EXACT`); the tab said so only where that
+  preference is ticked. A line under the choice now always says which reading the default gives and why ("The
+  default reads Exact now: it follows the old GUI's preference … which is unticked"), or, with a choice made here,
+  what the default would read. What the default follows is unchanged: the owner's decision 4 of #961. Addendum:
+  `exp.norm.flat-field`.
