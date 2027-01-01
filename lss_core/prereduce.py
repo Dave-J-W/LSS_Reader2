@@ -57,6 +57,10 @@ NEUTRAL = {'absfac': (None,), 'monitor_gain': (True, None), 'per_photon': (False
            'divide_by': (None, 'Monc'), 'absorbers_out': (False, None), 'calibrated_foils': (True, None),
            'bad_pixel_iterations': (0, None), 'bad_pixel_factor': (1, None), 'flat_field': (None,)}
 SLOW_CPS = 2000.0      # Monc counts per second of real time below which a Vortex point is slow (the owner, #531)
+# #961 (the labels audit): Monp's gain tick applies a factor only where a scan's header records Monp's gain (no file
+# read so far does), so a setting says where, and a result whose rows all have a factor of 1 says that
+MONP_GAIN_WHERE_RECORDED = ', with its gain correction where recorded'
+MONP_GAIN_ONE = 'divided by Monp, its gain factor 1 on every row (no Monp gain recorded, or the reference gain)'
 PHOTONS_NEED_MONC = ('per incident photon needs Monc: Monp, the counting time and nothing have no photon '
                      'calibration')
 
@@ -247,7 +251,9 @@ class PreReduction:
         words = {'Monc': 'Monc', 'photons': 'Monc per incident photon', 'Monp': 'Monp',
                  'time': 'the counting time (counts per second)', 'none': 'nothing (counts)'}[self.by]
         gain = ''
-        if self.by in ('Monc', 'Monp'):
+        if self.by == 'Monp' and self.monitor_gain:     # #961: Monp's gain is applied only where a header records it
+            gain = MONP_GAIN_WHERE_RECORDED
+        elif self.by in ('Monc', 'Monp'):
             gain = ', with its gain correction' if self.monitor_gain else ', without the gain correction'
         parts = ['the absorbers out (over T(n))' if self.absorbers else 'the absorbers kept in']
         if self.absfac is not None:
@@ -489,7 +495,41 @@ class Provenance:
                 self.divided_by or divided_by(self.pre, self.kind or 'pilatus'))
         elif self.divided_by and self.kind in KINDS and self.divided_by != divided_by(self.pre, self.kind):
             first = 'divided by %s' % self.divided_by
+        elif self._monp_gain_one():
+            first = MONP_GAIN_ONE
         return '%s: %s; %s.' % (self.reduction or 'a result', what, '; '.join([first] + rest))
+
+    def _all_rows(self):
+        return list(self.rows) + [r for p in self.parts for r in p._all_rows()]
+
+    def _monp_gain_one(self):
+        """True where it divides by Monp with the gain asked for and every row's gain factor is 1 (#961): no Monp gain
+        recorded (every file read so far), or the reference gain; the rows cannot tell which, and the numbers are the
+        same."""
+        rows = self._all_rows()
+        return (self.pre.by == 'Monp' and self.pre.monitor_gain and self.gain_applied and bool(rows)
+                and all(r.gain == 1 for r in rows))
+
+    def unit(self):
+        """What its values are in, in the norm badge's and the absorbers badge's words (#961, for a label such as a
+        burn panel's): (what they are divided by, the absorbers), ('/ Monc / gain', 'absorbers out'), ('/ Monc
+        photons', ...), ('/ Monp', ...), ('/ s', ...), ('counts', 'absorbers in'); ('counts', 'as recorded') where
+        nothing was divided or multiplied. Reflectivity's (``gain_applied`` False) without a gain or per photon; Monp's
+        gain only where a row has one (``_monp_gain_one``); a Fluorescence call's own monitor by its name."""
+        rows = self._all_rows()
+        if rows and all(r.divisor is None for r in rows):
+            return 'counts', 'as recorded'
+        p = self.pre
+        by = 'Monc' if p.by == 'photons' else p.by
+        if by == 'Monc' and self.divided_by not in ('', 'Monc'):
+            words = '/ %s' % self.divided_by
+        elif not self.gain_applied:
+            words = divisor.describe(by, False)
+        elif by == 'Monp':
+            words = divisor.describe(by, p.monitor_gain, False, not self._monp_gain_one())
+        else:
+            words = divisor.describe(by, p.monitor_gain, p.per_photon)
+        return words, 'absorbers out' if p.absorbers else 'absorbers in'
 
     def to_dict(self):
         """The record as JSON takes it (numbers, names and lists; NaN as null): its format and version, what made

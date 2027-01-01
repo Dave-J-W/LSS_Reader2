@@ -25,8 +25,19 @@ def test_the_run_median_s_key_holds_the_reading_a_default_flat_field_stands_for(
 
 @pytest.mark.parametrize('by, label', [('Monc', 'counts / Monc'), ('photons', 'counts / Monc'),
                                        ('Monp', 'counts / Monp'), ('time', 'counts / s'), ('none', 'counts')])
-def test_the_count_chart_names_what_its_rows_divide_by(by, label):
-    assert D.count_label(dict(D.DEFAULT, by=by)) == label
+@pytest.mark.parametrize('absorbers', [True, False])
+def test_the_count_chart_names_what_its_rows_divide_by(by, label, absorbers):
+    """#961: the chart's label is ``refl.rows_label`` (``divide.frame_label``), which names the absorbers too (the
+    rows are over T(n) with them out: count_label, which this tested before, left that out), from the settings the
+    result was made with."""
+    from expgui import refl as R
+    m = R.ReflModel()
+    m.settings['divide'] = dict(D.DEFAULT, by=by, absorbers=absorbers)
+    want = '%s, absorbers %s' % (label, 'out' if absorbers else 'in')
+    assert R.rows_label(m) == want
+    m.result, m.made_settings = object(), dict(m.settings)          # a result made so, then the badges changed
+    m.settings['divide'] = dict(D.DEFAULT, by='time' if by != 'time' else 'none', absorbers=not absorbers)
+    assert R.rows_label(m) == want
 
 
 def test_the_mca_cache_keeps_the_default_beamline_s_reading_alone(monkeypatch, tmp_path):

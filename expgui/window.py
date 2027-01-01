@@ -1468,7 +1468,8 @@ class ExperimentWindow(QMainWindow):
             self.say(dropped, warning=True)
         err = layout_prefs.keep(self, D.PREF, None if value is None else dict(value))
         self.update_badges()
-        self.say(D.describe(value))
+        opened = next((m.exp for m in self.models.values() if getattr(m, 'exp', None) is not None), None)
+        self.say(D.describe(value, D.monp_gain_known(opened)))   # #961: Monp's gain said only where recorded
         if err:
             self.say('What every experiment divides by was not kept in the preferences: %s' % err, warning=True)
 

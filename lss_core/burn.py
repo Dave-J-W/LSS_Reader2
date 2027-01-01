@@ -1035,6 +1035,28 @@ UNITS = {'reflectivity': {'intensity': 'Reflected intensity / Monc'},
          'gid': {'intensity': 'Intensity / Monc', 'centre': r'Position $Q_{xy}$ [$\AA^{-1}$]',
                  'fwhm': r'FWHM [$\AA^{-1}$]'},
          'fluorescence': {'intensity': 'Line intensity / Monc'}}
+# the intensity's name on its panel; what it is divided by follows from the result's provenance (``ylabel``, #961)
+NAMES = {'reflectivity': 'Reflected intensity', 'gid': 'Intensity', 'fluorescence': 'Line intensity'}
+KIND_DATA = {'reflectivity': 'pilatus', 'gid': 'pilatus', 'fluorescence': 'vortex'}
+
+
+def ylabel(res, q):
+    """The y label of quantity ``q``'s panel (``plot``): ``UNITS``', but the intensity's in the words of the
+    normalisation its values were made with (#961: it read "/ Monc" whatever the Experiment layout's badges said), from
+    ``res.provenance`` (``Provenance.unit``): what they are divided by on the first line, the absorbers on the second,
+    'Intensity / Monc / gain\nabsorbers out', 'Reflected intensity / Monp\nabsorbers in', 'Line intensity
+    (counts)\nabsorbers out'. A result without a provenance keeps ``UNITS``' label."""
+    base = UNITS.get(res.kind, {}).get(q, q)
+    prov = getattr(res, 'provenance', None)
+    if q != 'intensity' or prov is None or res.kind not in NAMES:
+        return base
+    if prov.parts:                                 # a run of frames and spectra: the part the intensity comes from
+        prov = next((p for p in prov.parts if p.kind == KIND_DATA[res.kind]), None)
+        if prov is None:
+            return base
+    words, absorbers = prov.unit()
+    name = NAMES[res.kind]
+    return '%s\n%s' % ('%s %s' % (name, words) if words.startswith('/') else '%s (%s)' % (name, words), absorbers)
 SHORT = {'constant': 'const', 'linear': 'lin', 'exponential': 'exp', 'double exponential': 'dbl'}
 NO_FIT = 'no model fitted'       # a trend with too few usable frames (#400): said, never a KeyError
 
@@ -1215,7 +1237,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
                     elinewidth=S.ERROR_LW, ecolor=to_rgba(col, S.ERROR_ALPHA), capsize=0)
         if q in (res.first_frame or {}):          # #188: a first frame far from the next ones, kept
             ax.plot(res.x[:1], y[:1], 'o', mfc='none', mec='k', ms=9, mew=2 * S.MARKER_MEW)
-        ax.set_ylabel(UNITS[res.kind].get(q, q), color=col, fontsize=fs['axis'])
+        ax.set_ylabel(ylabel(res, q), color=col, fontsize=fs['axis'])
         ax.tick_params(axis='y', colors=col, labelsize=fs['tick'])
         ax.tick_params(axis='x', labelsize=fs['tick'])
         c = res.trends.get(q)

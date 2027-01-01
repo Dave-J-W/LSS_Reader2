@@ -486,8 +486,10 @@ TRACK_TIPS = {'errors': 'σ/R in % along the curve, stacked by the parts\' share
 
 
 def roi_view(model, scan, point):
-    """The close-up's view (``RoiPanel.show``) of frame ``point`` of ``scan`` as Ref Patch sums it with the model's
-    settings (``reflectivity.frame_row``; on the Pilatus 1M the spot the result found), or a sentence why not."""
+    """The close-up's view (``RoiPanel.show``) of frame ``point`` of ``scan`` with the boxes where Ref Patch sums them
+    with the model's settings (``reflectivity.frame_row``; on the Pilatus 1M the spot the result found), or a sentence
+    why not. The frame and its sums are in counts per Monc with the absorbers in, whatever the two badges say
+    (``divide.PER_MONC``; #961: its units read "as Ref Patch sums", which the rows are not under the default)."""
     from lss_core import display, reflectivity as refl
     from TwoDDetector import TwoDDetector
     from expgui.refl import parse_slit
@@ -535,7 +537,7 @@ def roi_view(model, scan, point):
     cues = display.roi_cues(img, err, boxes, sums, direction, None, None, 'ref')
     return {'image': img, 'error': err, 'region': region, 'boxes': boxes, 'old': None, 'direction': direction,
             'sums': sums, 'rates': None, 'cues': cues, 'saturated': None, 'beam': None, 'kind': 'ref',
-            'title': 'S# %d point %d · Qz %.4f' % (f.scan, f.index, f.qz), 'units': 'counts / Monc (as Ref Patch sums)',
+            'title': 'S# %d point %d · Qz %.4f' % (f.scan, f.index, f.qz), 'units': _divide.PER_MONC,
             'tip': 'This frame: %s; slit %s, BG offset %g°.' % (where, use, float(st['bg_offset'])),
             'cmap': None}
 

@@ -26,7 +26,9 @@ def test_headers_verdicts_and_one_colour_per_quantity(window, qapp, recorder, tm
         head = by[burnmod.LABELS[q]]
         assert head.get_fontweight() == 'bold' and head.get_fontsize() > body
         assert mcolors.same_color(head.get_color(), burnmod.COLOURS[q])
-        panel = next(ax for ax in fig.axes if ax.get_ylabel().replace('\n', ' ') == burnmod.UNITS[res.kind][q])
+        # #961: the intensity's label says what its values were divided by (burn.ylabel, from the provenance), no
+        # longer UNITS' '/ Monc'; a long label is wrapped, so the words are compared
+        panel = next(ax for ax in fig.axes if ax.get_ylabel().split() == burnmod.ylabel(res, q).split())
         assert mcolors.same_color(panel.yaxis.label.get_color(), burnmod.COLOURS[q])     # the panel's colour too
         if c.stable is not None:
             i = texts.index(head)

@@ -43,6 +43,7 @@ RESPONSES = ('beam', 'fit', 'physical', 'physical+fit', 'none')     # GIDParams.
 STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING          # Stop pressed, the run not landed yet
 PLAY_MS = 250                     # Raw data's movie: one frame per PLAY_MS
+FRAME_TIP = 'The frame in %s, on its pixels\' exact 2θ and β.'     # Raw data's frame card (#961: it said per Monc)
 MAP_KEYS = ('response', 'distance', 'relax', 'monitor_doubt', 'divide') + DISTANCE_OPTIONS   # a map's settings (the
                                                                  # monitor rule, #621; what it divides by, #921); the
                                                                  # bands and fits are not
@@ -352,10 +353,26 @@ def provenance(model):
     st = model.made_settings if r is not None and model.made_settings is not None else model.settings
     bits = [model.label or series_label(model.scans),
             'Experiment.gid, response %s, distance %s%s' % (st.get('response'), st.get('distance'),
-                                                            ', relaxed' if st.get('relax') else '')]
+                                                            ', relaxed' if st.get('relax') else ''),
+            counts_words(model, st)]               # #961: it named no normalisation
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
+def counts_words(model, st):
+    """What the map's frames are in under the settings ``st``, from both badges (``divide.frame_label``, as GISAXS's
+    ``counts_words``), Monp's gain said only where the open file records one."""
+    known = _divide.monp_gain_known(getattr(model, 'exp', None))
+    return _divide.frame_label(st.get('divide'), 'gid', gain_known=known)
+
+
+def raw_frame_words(model, divide):
+    """What Raw data's frame is in when read under ``divide`` (#961): the frame over its divisor alone, times 1/T(n)
+    with the absorbers out (``Experiment.gid_view_image``: no gain, no per-photon factor), 'counts / Monp, absorbers
+    out'."""
+    known = _divide.monp_gain_known(getattr(model, 'exp', None))
+    return _divide.frame_label(divide, 'gid', gain_known=known, divisor_only=True)
+
+
 # ---------------------------------------------------------------- Raw data
 def views_job(exp, scans, divide=None):
     """Experiment.gid_views of ``scans``, in the page's worker thread (only the arguments are read); ``divide`` the
@@ -376,11 +393,11 @@ def image_job(exp, view, divide=None):
 
 
 class RawPage(QWidget):
-    """GID › Raw data: the frames of the series on show as a movie fixed in 2θ and β (each frame's image per Monc on
-    its pixels' exact 2θ and β, Experiment.gid_view_image), the usable pinhole columns of each frame
-    (Experiment.gid_views: lss_core.pinhole.frame_columns, the header's S4–detector distance), and Monc and the
-    absorber per frame. The frames are read in a worker of the page's own, once per series; each image as it is
-    asked for."""
+    """GID › Raw data: the frames of the series on show as a movie fixed in 2θ and β (each frame's image over its
+    divisor, the absorbers as the badge says, on its pixels' exact 2θ and β, Experiment.gid_view_image; its card says
+    which, ``raw_frame_words``), the usable pinhole columns of each frame (Experiment.gid_views:
+    lss_core.pinhole.frame_columns, the header's S4–detector distance), and the divisor and the absorber per frame.
+    The frames are read in a worker of the page's own, once per series; each image as it is asked for."""
 
     def __init__(self, model):
         super().__init__()
@@ -390,6 +407,7 @@ class RawPage(QWidget):
         self.running = False              # gid_views in flight
         self.running_for = None
         self.image = None                 # (frame index, (image, 2θ edges, β edges)) on show
+        self.views_divide = self.image_divide = None    # the normalisation they were read with (#961: the labels)
         self.image_busy = False
         self.want = 0                     # the frame asked for (the slider)
         h = QHBoxLayout(self)
@@ -410,7 +428,7 @@ class RawPage(QWidget):
         f.addRow(self.playButton)
         self.log = QCheckBox('Log scale')
         self.log.setObjectName('gidRawLogCheckBox')
-        self.log.setToolTip('The frame\'s counts per Monc on a log colour scale (display only)')
+        self.log.setToolTip('The frame\'s counts on a log colour scale (display only)')
         f.addRow(self.log)
         lv.addWidget(box)
         self.geometry = QLabel('')
@@ -431,8 +449,8 @@ class RawPage(QWidget):
         rv.setContentsMargins(0, 0, 0, 0)
         c1, self.figF, self.canF = figure_card('The frame, fixed in 2θ', height=300)
         c1.setObjectName('gidRawFrameCard')
-        addendumtip.tip(c1, 'The frame\'s counts per Monc on its pixels\' exact 2θ and β, every frame on the same '
-                            'limits.', 'exp.gid.raw-frame')
+        self.frameCard = c1
+        addendumtip.tip(c1, FRAME_TIP % raw_frame_words(model, model.settings.get('divide')), 'exp.gid.raw-frame')
         self.lineCut = base.line_cut(c1, self.canF, ('2θ', 'β'), ('deg', 'deg'), 'y', 'gidRawCut', self)
         rv.addWidget(c1, 3)
         c2, self.figP, self.canP = figure_card('Pinhole columns', height=160,
@@ -441,10 +459,12 @@ class RawPage(QWidget):
         addendumtip.tip(c2, 'Each frame\'s usable columns, lowest to highest, and the direct beam\'s column.',
                         'exp.gid.raw-pinhole')
         rv.addWidget(c2, 2)
-        c3, self.figM, self.canM = figure_card('Monc and absorber', height=140,
-                                               tip='Monc and the absorber, frame by frame.')
+        c3, self.figM, self.canM = figure_card(
+            _divide.DIVISOR_CAPTION % _divide.divisor_name(model.settings.get('divide')), height=140,
+            tip=_divide.DIVISOR_TIPS[0])
         c3.setObjectName('gidRawMonitorCard')
-        c3.setToolTip('The monitor count (Monc) of each frame and its absorber number, as the SPEC file gives them')
+        c3.setToolTip(_divide.DIVISOR_TIPS[1])          # #961: it plots the divisor, which it called Monc
+        self.monitorCard = c3
         rv.addWidget(c3, 2)
         h.addWidget(right, 1)
         self.timer = QTimer(self)
@@ -483,6 +503,18 @@ class RawPage(QWidget):
         key = self._key()
         if self.isVisible() and key is not None and key != self.views_for:
             QTimer.singleShot(0, self.load)
+        self.show_labels()
+
+    def show_labels(self):
+        """The frame card's tooltip and the divisor card's caption say what is on show (#961: "counts per Monc" and
+        "Monc" whatever was divided by): the normalisation the image and the views were read with, else, with none on
+        show, the one they will be read with. Returns the divisor's name."""
+        shown = bool(self.views) and self.image is not None
+        divide = self.image_divide if shown else self.model.settings.get('divide')
+        addendumtip.tip(self.frameCard, FRAME_TIP % raw_frame_words(self.model, divide), 'exp.gid.raw-frame')
+        name = _divide.divisor_name(self.views_divide if self.views else self.model.settings.get('divide'))
+        self.monitorCard.caption.setText(_divide.DIVISOR_CAPTION % name)
+        return name
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
@@ -507,7 +539,7 @@ class RawPage(QWidget):
         self.running, self.running_for = True, key
         exp, scans, divide = key[0], list(key[1]), self.model.settings.get('divide')
         w = Worker(lambda: views_job(exp, scans, divide))
-        w.key = key
+        w.key, w.divide = key, divide
         w.done.connect(self._views_done)        # a slot, not a lambda: the page may go first
         w.start()
         self.draw_all()
@@ -522,7 +554,7 @@ class RawPage(QWidget):
                 self.load()
             self.draw_all()
             return
-        self.views_for = w.key
+        self.views_for, self.views_divide = w.key, w.divide
         if isinstance(out, Exception):
             self.views, self.views_error = None, out
         else:
@@ -551,7 +583,7 @@ class RawPage(QWidget):
         exp, view, k = self.model.exp, self.views[self.want], self.want
         divide = self.model.settings.get('divide')
         w = Worker(lambda: image_job(exp, view, divide))
-        w.k, w.views = k, self.views
+        w.k, w.views, w.divide = k, self.views, divide
         w.done.connect(self._image_done)
         w.start()
 
@@ -566,7 +598,7 @@ class RawPage(QWidget):
         if isinstance(out, Exception):
             self.status.setText('Frame %d not read: %s' % (w.k + 1, out))
         else:
-            self.image = (w.k, out)
+            self.image, self.image_divide = (w.k, out), w.divide
         if self.want != w.k:
             self.show_frame(self.want)
         self.draw_frame()
@@ -611,6 +643,7 @@ class RawPage(QWidget):
         from matplotlib.colors import LogNorm
         self.figF.clf()
         ax = self.figF.add_subplot(111)
+        self.show_labels()
         if not self.views or self.image is None:
             message_on(ax, self.status.text() or 'Reading the frame…')
             self.geometry.setText('')
@@ -645,6 +678,7 @@ class RawPage(QWidget):
         self.figM.clf()
         ap = self.figP.add_subplot(111)
         am = self.figM.add_subplot(111)
+        name = self.show_labels()
         if not self.views:
             message_on(ap, self.status.text() or 'No frames')
             message_on(am, self.status.text() or 'No frames')
@@ -655,7 +689,7 @@ class RawPage(QWidget):
             ap.vlines(n, lo, hi, color='C0', lw=3, label='usable columns')
             ap.plot(n, [v.geom.c0 for v in self.views], 'k.', ms=3, label='direct beam column')
             am.plot(n, [v.monitor for v in self.views], 'o-', ms=3, lw=0.8, color='C0')
-            am.set_ylabel('Monc')
+            am.set_ylabel(name)
             ab = am.twinx()
             ab.step(n, [v.absorber for v in self.views], where='mid', color='C3', lw=0.8)
             ab.set_ylabel('absorber', color='C3')

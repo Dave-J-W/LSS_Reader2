@@ -3883,3 +3883,35 @@ with the setting before until its series changed.
   `--mermaid` or `--dot` writes a flow chart. No window shows it yet: the owner will brainstorm one.
 - The sidecar's version is 2. An experiment's own steps after its data type's chain say "formula to come" for now.
 
+
+
+## Labels follow the badges (2027-01-01, #961 batch A)
+
+No number moves: only what the labels, tooltips and provenance lines say. Each now says what the numbers on show are
+under every setting of the norm badge and the absorbers badge (the owner, 2027-01-01: "We must make the reduction less
+black-boxed in all cases"; the labels audit of the same day).
+
+- **Reflectivity › Raw data:** the ROI and background chart's axis said "counts / Monc" (or the divisor) and its
+  tooltip "counts per Monc"; both now say what the rows are in, as the result was made, from both badges ("counts /
+  Monp, absorbers out"). The frame's colour bar said "counts / Monc" and its tooltip "counts per Monc"; they now say
+  "counts / Monc, absorbers in": this frame follows the Pilatus tab but neither badge (whether it should is still
+  open), which its Addendum entry says. The burn test's tooltip said "per Monc"; now "divided as the badges say".
+- **Reflectivity › Reduce & fit, the atlas's close-up:** "the frame in counts / Monc (as Ref Patch sums)" is now "the
+  frame in counts / Monc, absorbers in": the boxes are where Ref Patch sums them, the units are not the rows'.
+- **Reduce & fit's provenance line:** Reflectivity's said "/ Monc" whatever was divided by (in the workbook's saved
+  `command` too), now "frames in counts / Monp, absorbers out", from the settings the result was made with, as the
+  other pages' lines; Fluorescence's said "/ Monc" under Monp too, now "Experiment.fluorescence, counts / Monp,
+  absorbers out"; GID's and GIXOS's named no normalisation, now they do ("counts / Monc / gain, absorbers out").
+- **GID › Raw data:** the frame's tooltips said "counts per Monc"; the frame card's now says what the frame on show
+  is in ("counts / s, absorbers in": the divisor alone, no gain or per-photon factor), the Log scale's no unit. The
+  card "Monc and absorber" plotted the divisor under the name Monc; its caption and axis now name it ("Monp and
+  absorber", "Count time (s) and absorber", "Divisor 1 (none) and absorber").
+- **GIXOS › Raw data:** the same card, the same change.
+- **Dynamics & burn (Reflectivity, GID, Fluorescence):** the intensity panel said "… / Monc"; it now says what the
+  burn's values were divided by, from its provenance, with the absorbers on a second line ("Intensity / Monp",
+  "absorbers out"). The old GUI's live burn view keeps its labels.
+- **Monp's gain:** the norm badge's tooltip, Messages, Alignment's "Divided by" line and its provenance line said
+  Monp was gain-corrected where no file records Monp's gain; they now say "without a gain correction as none is
+  recorded" (or leave "× gain" out). A `.provenance.json`'s sentence says "its gain factor 1 on every row" where
+  every row's is 1, and a setting's "with its gain correction where recorded".
+- The Addendum's `exp.ref.raw-frame`, `exp.ref.roi-sums` and `exp.gid.raw-frame` say so.

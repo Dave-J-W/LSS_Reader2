@@ -33,6 +33,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayou
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import base
+from . import divide as _divide
 from .base import MUTED, ExperimentModel, Worker, figure_card, left_column, message_on, scans_text, series_label
 
 from lss_core import alignment
@@ -86,15 +87,26 @@ def script_line(scan, x, y, st):
             % (int(scan), x, y, kw['monitor'], kw['monitor_gain'], kw['per_photon'], kw['fit'], kw['absorbers_out']))
 
 
-def divide_text(st):
-    """What y is divided by, from the global normalisation's settings ``st``: 'Monc × gain · absorbers out'."""
+def gain_words(st, gain_known=True):
+    """' × gain' where the curve's divisor takes a gain under the settings ``st``: Monc's with its tick, Monp's with
+    its tick only where the open file records Monp's gain (``gain_known``, ``divide.monp_gain_known``; #961: it was said
+    of Monp in every file read so far, none of which records it); '' otherwise."""
+    mon = st.get('monitor')
+    if not st.get('monitor_gain') or mon not in ('Monc', 'Monp') or (mon == 'Monp' and not gain_known):
+        return ''
+    return ' × gain'
+
+
+def divide_text(st, gain_known=True):
+    """What y is divided by, from the global normalisation's settings ``st``: 'Monc × gain · absorbers out'.
+    ``gain_known``: as for ``gain_words``."""
     mon = st.get('monitor')
     if not mon:
         words = 'nothing (counts)'
     elif st.get('per_photon'):
         words = '%s per photon' % mon
     else:
-        words = '%s%s' % (mon, ' × gain' if st.get('monitor_gain') and mon in ('Monc', 'Monp') else '')
+        words = mon + gain_words(st, gain_known)
     return '%s · absorbers %s' % (words, 'out' if st.get('absorbers_out') else 'in')
 
 
@@ -407,8 +419,8 @@ def provenance(model):
     bits = [model.label or series_label(model.scans)]
     bits.append('x %s, y %s' % (st.get('x') or 'default', st.get('y') or 'default'))
     if st.get('monitor'):
-        bits.append('/ %s%s' % (st['monitor'], ' per photon' if st.get('per_photon') else
-                                ' × gain' if st.get('monitor_gain') else ''))
+        known = _divide.monp_gain_known(getattr(model, 'exp', None))      # #961: Monp's gain only where recorded
+        bits.append('/ %s%s' % (st['monitor'], ' per photon' if st.get('per_photon') else gain_words(st, known)))
     if st.get('absorbers_out'):
         bits.append('absorbers out')
     bits.append('Experiment.curve, peaks.fit_scan')
@@ -500,7 +512,7 @@ class ColumnsBox(QGroupBox):
         self.logCheck.blockSignals(True)
         self.logCheck.setChecked(bool(st.get('log')))
         self.logCheck.blockSignals(False)
-        self.divideLabel.setText(divide_text(st))
+        self.divideLabel.setText(divide_text(st, _divide.monp_gain_known(self.model.exp)))
 
     def changed(self, *_a):
         m = self.model
