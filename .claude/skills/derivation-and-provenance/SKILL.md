@@ -82,6 +82,20 @@ black-box audit. Issue #969 lists where the code computes other than its words s
 - **Push an agent's committed work before the container goes.** A worktree under `.claude/worktrees/` does not
   outlive the session.
 - **An agent stopped by the usage limit keeps its work:** resume it with a message, not a new agent.
+- **What this cost** (the owner asked which agent types were used, 2027-01-01):
+  - 21 launches, read from the session's transcript:
+    - 18 `general-purpose`, all in the background: 14 in a `worktree` (the ones that wrote code), and 4
+      read-only audits and surveys without one;
+    - 3 `web-fetch`, in the foreground, to read web pages for the dead-time brief of 2026-12-17.
+  - None set `model`, so every one ran on the session's own model.
+  - A code-writing agent cost about 0.4–0.6 million tokens: the formula waves about 0.58–0.59 M each, the
+    provenance batches 0.41–0.47 M.
+  - Plan the number of agents against the usage left. Four agents at once hit the 5-hour limit twice in one
+    day.
+  - **The owner's answer** (2027-01-01): the session's own model at max effort was not worth it for every task.
+    Launch with `model: "opus"` (Opus 5.6) and `effort: "high"` (AGENTS.md, "Sessions and coordination").
+    Opus 5.6 and 5.5 cost the same per token (the `claude-api` skill's price table of 2026-12-10), so what this
+    saves is the effort: a lower one thinks less and makes fewer tool calls.
 
 ## Where it stands (2027-01-01)
 

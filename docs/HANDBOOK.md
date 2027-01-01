@@ -303,6 +303,11 @@ data.
     lane label.
   - It comes in by pull request, and announces a change to `mainwindow.py` on the task's issue first.
 - **A subagent** works for its lane's session and reports through it.
+  - **Its model and effort** (owner, 2027-01-01): "I don't think it was worth using opus 5.5 max subagents for
+    every task you had. I know it can be difficult to decide what type to use but opus 5.6 high effort are
+    probably sufficient for most things". Launch it with the Agent tool's `model: "opus"` (Opus 5.6 on that date)
+    and `effort: "high"`. Until then no launch set either: the perf session's 21 agents (2026-12-17 to
+    2027-01-01) all ran on the session's own model, at about 0.4–0.6 million tokens for each that wrote code.
 - **Retired sessions:** questor, Manual writing, tools man, the Detectors session, GID guy and reffer are named in
   older notes. Their work is in the lanes above, and their lane labels (`lane:perf`, `lane:questor`,
   `lane:manual`, `lane:tools`) are retired too.
