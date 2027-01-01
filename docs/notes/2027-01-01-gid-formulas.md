@@ -88,6 +88,43 @@ a number: the formulas are written down, and no reduction changes. The pattern i
   agrees to 1e-10 of itself (measured 8e-12: a difference of two angles 1e-5 rad apart keeps their rounding). A
   centre's distance σ at σ_D = 1.2 mm was measured equal. With the header's distance there is none.
 
+## The distance calibration (`gid.set_distance`, `calibrate_level`; `pinhole.calibrate_distance`)
+
+It sets the map with distance 'calibrate' (the default since #483) and no distance typed; it is written in the
+Pinhole map step, where D_p is set.
+
+- **What is minimised:** χ²_ν(D) = Σ_k (c_k − c̄)² / σ_k² / (K − 1), the single frames' fitted centres about their
+  weighted mean, on a grid of D from 0.90 to 1.06 × the header's, 1 mm apart. D̂ is the vertex of the least-squares
+  parabola through the five grid points about the least. Where no parabola opens upwards inside them, the least grid
+  point is taken, with σ 1 mm.
+- **Each frame's centre:** a Gaussian on a line through its usable columns at D, each at its own mean 2θ over the rows
+  of β −0.1° to 2°. y is the counts over M n_r L, where L is the light the column received: the level's own response
+  'beam' at the header's distance, fitted again at D̂ where that lies more than 0.5 mm away, and the level
+  calibrated once more. Columns lit below 0.05 are left out, and so are frames whose fit is implausible.
+- **The errors, and two misfit scalings (both the code's):**
+  - each frame's centre error is the covariance's times √(χ²/ν) of its own fit, up or down (#799:
+    `scale_by_misfit`, kept "until an independent statistics review decides");
+  - σ_D = √(χ²_ν,min / (b₂ (K − 1))) is where the χ², scaled to 1 per dof at the least, rises by 1, that is the
+    plain Δχ² = 1 error times √χ²_ν,min.
+
+  The owner ruled √(χ²/dof) scaling out of the peak fits (#739). The calibration keeps both, and the derivation
+  writes them. Whether it should keep them is the owner's to decide.
+- **The set:** the first Qz level that calibrates reliably (K ≥ 5, χ²_ν ≤ 25, drift ≤ 0.01°/°, D̂ inside the range,
+  σ < 5 mm), on the frames as measured (a background left out). The header's distance is used where no level does.
+  #937's two options change the monitor (per Monc) and the peak's scale (per monitor alone).
+
+**Checked on a synthetic set with a known distance (I77, measured).** One level of 11 frames over Det_Th 14.6–16.4°,
+drawn at 271 mm under NX's beam, with the header saying 276 mm (seed 1):
+
+- the map is made at the calibration's distance: its bins are p/D̂ wide, to 1e-12;
+- the vertex agrees to 1e-14 and σ_D to 5e-13; the least grid point's χ²_ν and centre are the single frames' (equal);
+- each kept frame's centre is the fit of the written (x, y, e), measured equal. Its error is the covariance's times
+  √(χ²/ν) of its fit, to 2.4e-12; curve_fit's Jacobian at its last step differs from the model's at the reported θ;
+- the distance found is 271.44 ± 0.42 mm, 1.0σ from the truth, and the header is ten σ off.
+
+The light had to be fitted again once: the first calibration, with the header's light, gave 271.49 mm. The response
+'physical' (and 'physical+fit') is written from the code and not tied to numbers here.
+
 **Where the code differs from its words (read):**
 
 - `pinhole`'s module docstring writes W = M · A(2θ_c) · P(2θ_c, β_r) · R(c) and σ = √ΣN/ΣW on one 2θ grid. The code
@@ -99,6 +136,10 @@ a number: the formulas are written down, and no reduction changes. The pattern i
   at the scan's Monc rate, where `photons_dark` is on (the default; `frame_parts`).
 - GIDParams' docstring puts `hard_slit_offset_mm` in the area correction. The pinhole map's footprint fraction does
   not use it (S4 at D_s − D_p, one pixel at D_s). Only the legacy patch's `cal_area` does.
+- `strongest_peak`'s docstring finds the calibration's peak in "the frames' counts per monitor". The code weighs each
+  frame by M / s, the frame's scale in. Only #937's `distance_peak_per_monitor` makes it per monitor alone.
+- `calibrate_distance`'s docstring says "the vertex of a parabola through the χ² minimum". The parabola is fitted to
+  χ²/dof, whose dof changes along the grid with the frames kept.
 - `level_map`'s docstring says "I is per monitor count times the level's mean monitor". With a frame scale s ≠ 1 it
   is the counts times s per monitor count, times M̄.
 

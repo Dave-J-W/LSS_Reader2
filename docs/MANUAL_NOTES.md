@@ -4128,3 +4128,9 @@ recipe, it writes the defaults and says so. No number in any data file moves: th
   a calibrated distance, a centre along Qxy also takes the distance's error. The derivation writes each cut the
   export recorded: the Qxy cut with its fit, and the rod. Checked on NX: the cuts, their σ and a fit's errors agree
   to 1e-12.
+- **The distance calibration,** where it sets the map: the single frames' fitted centres must agree whatever columns
+  see the peak. The distance is the vertex of their χ²/dof over a 1 mm grid, the light each column received divided
+  out. Its error is where the χ², scaled to 1 per degree of freedom, rises by 1, and each frame's centre error is
+  scaled by its own fit's misfit. The derivation writes both scalings as the code does them (the peak fits have none,
+  #739). Checked on a synthetic set drawn at 271 mm with its header at 276 mm: the formula gives the calibration's
+  numbers, and the distance found, 271.4 ± 0.4 mm, is the truth within its error.

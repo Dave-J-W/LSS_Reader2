@@ -1480,19 +1480,66 @@ def _gd_weights(ctx):
     return Math(value, '', syms, why='; '.join(words) + "; the only place the normalisation enters the map")
 
 
+_GD_CALIBRATION = _rows(
+    r'\hat D_p = -\frac{b_1}{2 b_2},\qquad \chi^2_\nu(D) \approx b_2 D^2 + b_1 D + b_0\ \ \text{(least squares through the '
+    r'five grid points about the least } \chi^2_\nu)',
+    r'\chi^2_\nu(D) = \frac{1}{K_D - 1}\sum_{k}\frac{\big(c_k(D) - \bar c(D)\big)^2}{\sigma_{c_k}^2},\qquad \bar c = '
+    r'\frac{\sum_k c_k/\sigma_{c_k}^2}{\sum_k 1/\sigma_{c_k}^2},\qquad D = 0.90\,D_p^{\mathrm{hdr}},\ 0.90\,'
+    r'D_p^{\mathrm{hdr}} + 1\ \mathrm{mm},\ \dots,\ 1.06\,D_p^{\mathrm{hdr}}',
+    r'c_k(D):\ \text{a Gaussian on a line fitted to } \Big(x_j = \frac{1}{n_r}\sum_i 2\theta_{k,ij}(D),\ \ y_j = '
+    r'\frac{\sum_i \tilde N_{k,ij}}{M_k\,n_r\,L_{k,j}},\ \ e_j = \frac{\sqrt{\max(\sum_i V_{k,ij},\,1)}}{M_k\,n_r\,'
+    r'L_{k,j}}\Big),\qquad |x_j - \theta_0| \le 0.4^{\circ},\ \ L_{k,j} \ge 0.05')
+_GD_CALIBRATION_ERROR = _rows(
+    r'\sigma_{\hat D_p} = \sqrt{\frac{\chi^2_{\nu,\min}}{b_2\,(K - 1)}}\ \ \text{(the } \chi^2 \text{ scaled to 1 per '
+    r'degree of freedom at the least, where it rises by 1)},\qquad \chi^2_{\nu,\min} = b_0 - \frac{b_1^2}{4 b_2}',
+    r"\sigma_{c_k} = \sqrt{\big[(J^{\top} S^{-2} J)^{-1}\big]_{cc}}\,\sqrt{\chi^2_k/\nu_k}\ \ \text{(each frame's "
+    r"centre error scaled by its own fit's misfit, up or down)}")
+_GD_CALIBRATION_SYMBOLS = (
+    (r'D_p^{\mathrm{hdr}}', "the header's S4–detector distance (#B1 4th number)"),
+    (r'\theta_0', "the peak calibrated on: the level's strongest narrow feature (its counts per monitor binned in 2θ, "
+                  "less a running median over ± 1°, the largest among the bins whose ± 0.4° window 6 frames hold; up "
+                  "to 5 candidates 0.8° apart, strongest first, the first that 5 single frames fit)"),
+    (r'c_k, \sigma_{c_k}', "frame k's fitted centre and its error (pinhole.single_frame_peaks: the frame unbinned, each "
+                           "column at its own mean 2θ; kept where σ_c < 0.02°, 0.02° < FWHM < 1.6° and the centre "
+                           "within 0.4° of θ_0)"),
+    (r'K_D, K', 'the frames kept at D, and at the grid point of the least χ²_ν'),
+    (r'n_r', "the rows whose β at the direct-beam column lies in −0.1° to 2° (pinhole.rows_for_beta)"),
+    (r'L_{k,j}', "the light column j of frame k received: the response 'beam' fitted on the level alone, its frames' "
+                 "scale left out, at D_p^hdr, interpolated at the column's point on the beam axis; fitted again at the "
+                 "calibrated D_p where that lies more than 0.5 mm from the header's, and the level calibrated once more "
+                 "(gid.calibrate_level, #483); columns lit below 0.05 of it left out"),
+    (r'\chi^2_k/\nu_k', "frame k's fit's own χ²/dof"))
+
+
 def _gd_distance(p, known):
-    """(LaTeX, words) of the S4–detector distance the map was made at (gid.patch_distance): typed (or the worksheet's
-    Fit), the header's, or calibrated from the set's single frames."""
+    """(value, error, symbols, words) of the S4–detector distance the map was made at (gid.patch_distance): typed (or
+    the worksheet's Fit), the header's, or calibrated from the set's single frames (gid.set_distance, calibrate_level,
+    pinhole.calibrate_distance)."""
     if known and p.pinhole_distance_mm:
-        return (r'D_p = %s\ \mathrm{mm}' % _num(p.pinhole_distance_mm),
+        return (r'D_p = %s\ \mathrm{mm}' % _num(p.pinhole_distance_mm), '', (),
                 'D_p typed (pinhole_distance_mm, or a reliable Fit of the worksheet): every frame at it')
     if known and p.distance == 'header':
-        return r'D_p = D_p^{\mathrm{hdr}}', "D_p the header's (#B1 4th number) of each frame (distance 'header')"
-    return (r'D_p = \hat D_p\ \ (\text{the set calibrated; } D_p^{\mathrm{hdr}} \text{ where no level calibrates '
-            r'reliably})',
-            "D_p calibrated from the set's single frames (distance 'calibrate', gid.set_distance: the first Qz level "
-            "that calibrates reliably, else the header's); its value is the result's info['join']['distance'], not "
-            "in the record" + ('' if known else '; the distance mode is %s (the default written)' % NOT_RECORDED))
+        return (r'D_p = D_p^{\mathrm{hdr}}', '', (),
+                "D_p the header's (#B1 4th number) of each frame (distance 'header')")
+    value = _rows(r'D_p = \hat D_p\ \ (\text{the first Qz level that calibrates reliably; } D_p^{\mathrm{hdr}} '
+                  r'\text{ where none does})', _GD_CALIBRATION)
+    options = []
+    if getattr(p, 'distance_per_monc', False):
+        options.append('each frame per its Monc count, whatever the map divides by (distance_per_monc, #937)')
+    if getattr(p, 'distance_peak_per_monitor', False):
+        options.append("the peak found per monitor alone, the frames' scale left out (distance_peak_per_monitor, "
+                       "#937)")
+    words = ("D_p calibrated from the set's single frames (distance 'calibrate', gid.set_distance): a wrong distance "
+             "stretches every column's offset, so a peak drifts with Det_Th; the level's frames as measured (a "
+             "background left out, #467)%s; reliable where K ≥ 5, χ²_ν ≤ 25, the drift ≤ 0.01°/°, the calibrated D_p "
+             "inside the range and σ < 5 mm (else the least grid point, σ 1 mm, where no parabola opens upwards inside it); "
+             "both the code's misfit scalings: each frame's centre error by √(χ²/ν) of its fit (#799, kept until a "
+             "statistics review decides) and the distance's error where the χ² scaled to 1 per dof rises by 1; "
+             "the value is the result's info['join']['distance'], not in the record"
+             % ('; ' + '; '.join(options) if options else ''))
+    if not known:
+        words += '; the distance mode is %s (the default written)' % NOT_RECORDED
+    return value, _GD_CALIBRATION_ERROR, _GD_CALIBRATION_SYMBOLS, words
 
 
 def _gd_response(p):
@@ -1573,7 +1620,7 @@ def _gd_map(ctx):
                           r'interpolated ratios}'), '', (),
                     why="the legacy (slit) patch (pinhole False, gid.legacy_patch, the window's before 2026-11-18); "
                         "no closed form is written here")
-    dist, dwords = _gd_distance(p, known)
+    dist, derr, dsyms, dwords = _gd_distance(p, known)
     resp, rsyms, rwords = _gd_response(p)
     ml = p.join_estimator != 'ivw'
     scan_fit = (r'\hat f_s:\ ' + _GD_JOIN_SCORE + r',\qquad W_{k\in s} \leftarrow W_{k}/\hat f_s' if ml else
@@ -1613,8 +1660,9 @@ def _gd_map(ctx):
         and p.apply_joins else '',
         r'\text{on the centres: } \sigma_{\mathrm{j}} \leftarrow \sigma_{\mathrm{j}}\,\frac{I^{\mathrm{new}}}'
         r'{I^{\mathrm{old}}},\quad \sigma^2 \leftarrow \sigma^2 + \sigma^2_{\mathrm{j}}\Big(\Big(\frac{I^{\mathrm{new}}}'
-        r'{I^{\mathrm{old}}}\Big)^2 - 1\Big)')
-    syms = rsyms + (
+        r'{I^{\mathrm{old}}}\Big)^2 - 1\Big)',
+        derr)
+    syms = rsyms + dsyms + (
         (r'\ell', "a Qz level: the frames whose Qz rounded to qz_decimals (%s) agree" % (p.qz_decimals if known else
                                                                                        'qz_decimals')),
         (r'b, \beta', "a 2θ bin (one column wide at the first frame's D_p, the grid shared by every level, "
@@ -1974,7 +2022,8 @@ _TEX = {'\\': r'\textbackslash{}', '&': r'\&', '%': r'\%', '$': r'\$', '#': r'\#
         '\u2265': r'$\geq$', '\u2248': r'$\approx$', '\u00b1': r'$\pm$', '\u2192': r'$\to$', '\u2190': r'$\leftarrow$',
         '\u00b0': r'$^\circ$', '\u00b2': r'$^2$', '\u00b3': r'$^3$', '\u2211': r'$\Sigma$', '\u2026': r'\ldots{}',
         '\u2022': r'$\bullet$', '\u2032': r"$'$", '\u00b7': r'$\cdot$', '\u2080': r'$_0$', '\u2081': r'$_1$',
-        '\u2082': r'$_2$', '\u27e8': r'$\langle$', '\u27e9': r'$\rangle$', '\u221e': r'$\infty$'}
+        '\u2082': r'$_2$', '\u27e8': r'$\langle$', '\u27e9': r'$\rangle$', '\u221e': r'$\infty$',
+        '\u2013': '--', '\u2113': r'$\ell$', '\u2202': r'$\partial$'}      # GID's words (#960 item 5)
 _GREEK_UPPER = {'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Upsilon', 'Phi', 'Psi', 'Omega'}
 
 
