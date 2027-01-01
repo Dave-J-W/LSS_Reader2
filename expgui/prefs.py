@@ -6,7 +6,7 @@ rewritten"). Both windows keep their preferences in the one file of ``lss_core.p
 reads its value from. A change is kept, saved and acted on here, never through ``prefsdialog.set_preference``, whose
 hooks are the old window's. Each row of the dialog is in one of three buckets in the layout:
 
-- the layout follows it already (its badges, GISAXS raw counts, the ORSO header of File › Export…, the monitor rule,
+- the layout follows it already (its badges, the ORSO header of File › Export…, the monitor rule,
   the worker processes; Starts in, read at the next start): ``ACTS`` and the badges make a change show at once where
   that is cheap;
 - wired here, in ``NOTES`` (the tooltip says when the layout takes it): the patch method and the between-scan step
@@ -24,20 +24,22 @@ from lss_core import preferences as prefs_store
 log = logging.getLogger(__name__)
 NOT_YET = '; the layout does not follow this yet'
 OLD_ONLY = '; the old GUI only'
+BADGES = '; the old GUI only (the layout follows the badges)'   # 2027-01-01: GISAXS's raw counts are the badges' counts
 PILATUS_TAB = '; in the layout, Monitors and detectors › Pilatus sets it'   # the layout's own control (#918)
 AT_OPEN = '; the layout takes it when a file opens'
 AT_REDUCE = '; the layout takes it at the next reduction'
 AT_ONCE = '; the layout takes it at once'
 
-# the rows the layout follows already (bucket A): State badges (ExperimentWindow.update_badges), GISAXS raw counts
-# (GISAXSModel.follow_preference), the ORSO header (File › Export…), the monitor rule (ExperimentModel.
+# the rows the layout follows already (bucket A): State badges (ExperimentWindow.update_badges), the ORSO header
+# (File › Export…), the monitor rule (ExperimentModel.
 # follow_monitor_doubt), the worker processes (lss_core.procpool, which the layout's reductions use) and Starts in
 # (read at the start, LSS_Reader.start_window: nothing acts at once)
-FOLLOWED = ('state_badges', 'gisaxs_raw_counts', 'orso_owner_name', 'orso_owner_affiliation', 'monitor_doubt',
+FOLLOWED = ('state_badges', 'orso_owner_name', 'orso_owner_affiliation', 'monitor_doubt',
             'worker_processes', 'start_window')
 
 # the rows the layout shows greyed: key -> the clause its tooltip gains
 GREYED = {
+    'gisaxs_raw_counts': BADGES,           # 2027-01-01: GISAXS follows both badges, as every page does
     'calibrated_foils': NOT_YET,           # the layout's reductions take the calibrated foils (absorber_model)
     'patch_auto_known_ratio': NOT_YET,     # the layout's patch never switches to the known ratio by itself
     'patch_threshold_percent': NOT_YET,
@@ -95,12 +97,6 @@ def low_background(p):
     return v if v >= 0 else errmod.LOW_BACKGROUND
 
 
-def _gisaxs_raw(window, value):
-    model = window.models.get('gisaxs')
-    if model is not None:
-        model.follow_preference()
-
-
 def _worker_processes(window, value):          # #424: the one pool of the program, started or stopped
     from lss_core import procpool
     if value:
@@ -125,7 +121,7 @@ def _auto_save(window, value):
 
 # what the layout does at once when a preference changes in its dialog; the badges follow every change, State
 # badges among them (ExperimentWindow.update_badges reads it)
-ACTS = {'gisaxs_raw_counts': _gisaxs_raw, 'worker_processes': _worker_processes, 'auto_save': _auto_save}
+ACTS = {'worker_processes': _worker_processes, 'auto_save': _auto_save}
 
 
 def is_old_window(w):

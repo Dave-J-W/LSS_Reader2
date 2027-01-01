@@ -421,7 +421,7 @@ Monc and Monp sit upstream of the absorbers, so no monitor is ever corrected for
 <!-- key: exp.norm.pilatus; controls: normPilatusTab, normRateCorrectionLabel -->
 *Experiment layout › Monitors and detectors › Pilatus*
 
-How every experiment reads its Pilatus frames, one setting for all of them (#918, #933; the owner, 2026-12-27: "there's really only three kinds of data: monitors, pilatus, vortex"): the [flat field](#exp.norm.flat-field) and the [bad-pixel pass](#exp.norm.bad-pixels). It reaches Reflectivity, GID, GIXOS and GISAXS (its raw counts too, since 2026-12-31, #947), their cuts, tracks and burn tests, through the one settings object every reduction takes (`lss_core.prereduce.PreReduction`, `pre=`); Fluorescence and Alignment read no frames, so a change here leaves them as they are. The rate correction is camserver's own, made as it writes each frame (the counts the counter saw, through its rate-correction table), so there is nothing to set: the reader goes back through it only to give each pixel its error, in the exact reading ([PILATUS3: as camserver stored](#prefs.pilatus-ff-legacy)). Away from its defaults, the norm badge of those four pages names the setting ("· flat field as stored", "· bad-pixel pass ×1") and turns orange.
+How every experiment reads its Pilatus frames, one setting for all of them (#918, #933; the owner, 2026-12-27: "there's really only three kinds of data: monitors, pilatus, vortex"): the [flat field](#exp.norm.flat-field) and the [bad-pixel pass](#exp.norm.bad-pixels). It reaches Reflectivity, GID, GIXOS and GISAXS, whatever the badges divide by, their cuts, tracks and burn tests, through the one settings object every reduction takes (`lss_core.prereduce.PreReduction`, `pre=`); Fluorescence and Alignment read no frames, so a change here leaves them as they are. The rate correction is camserver's own, made as it writes each frame (the counts the counter saw, through its rate-correction table), so there is nothing to set: the reader goes back through it only to give each pixel its error, in the exact reading ([PILATUS3: as camserver stored](#prefs.pilatus-ff-legacy)). Away from its defaults, the norm badge of those four pages names the setting ("· flat field as stored", "· bad-pixel pass ×1") and turns orange.
 
 <a id="exp.norm.flat-field"></a>
 ### Flat field (Pilatus)
@@ -2389,14 +2389,14 @@ Save what is shown into this SPEC file's workbook (<SPEC file>_reader.xlsx in th
 <!-- key: prefs.gisaxs-raw; controls: prefGisaxsRawCheckBox -->
 *Preferences › Reduction options*
 
-Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before.
+Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before. The old GUI's alone since 2027-01-01: in the Experiment layout GISAXS follows the norm badge and the absorbers badge, as every page does, and the norm badge's counts with the absorbers badge off give the same raw counts, bit for bit (the owner: "'neither badge affects them' sounds like something that needs to be fixed").
 
 <a id="exp.gisaxs.counts"></a>
-### Counts or per Monc (GISAXS Raw data)
+### What the frame is in (GISAXS Raw data)
 <!-- key: exp.gisaxs.counts; controls: gisaxsRawCountsLabel -->
 *Experiment layout › GISAXS › Raw data, Frame, the line under Log scale*
 
-Per Monc (each frame divided by its monitor, times its absorber factor) unless the preference Reduction options > GISAXS: raw counts is ticked, which shows the counts as the detector gave them, as the main window's GISAXS view does: divided by nothing, the absorbers kept in, and read with the [Pilatus tab](#exp.norm.pilatus)'s flat field and bad-pixel pass, as every Pilatus view is (#947; the owner, 2026-12-31). See [GISAXS: raw counts (legacy)](#prefs.gisaxs-raw).
+What the norm badge and the absorbers badge divide the frames by, in their words: "counts / Monc / gain, absorbers out" at the defaults, and the Pilatus tab's settings away from its defaults after them, as on the badge. The detector's counts as it recorded them, once GISAXS's raw-counts mode, are the norm badge's counts with the absorbers badge off ("counts, absorbers in"); they are read with the [Pilatus tab](#exp.norm.pilatus)'s flat field and bad-pixel pass, as every Pilatus view is. Since 2027-01-01 the old GUI's preference [GISAXS: raw counts](#prefs.gisaxs-raw) no longer reaches the layout: with it, GISAXS ignored both badges (the owner: "'neither badge affects them' sounds like something that needs to be fixed").
 
 <a id="exp.gisaxs.dbpos"></a>
 ### Direct beam (GISAXS)

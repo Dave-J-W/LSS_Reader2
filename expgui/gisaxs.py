@@ -11,8 +11,9 @@ ratio to the first ticked of each direction).
   Background box is filled from the dock's selection ("Use the dock's selection") or typed; an empty one means no
   subtraction (ruling 3 of the plan: GISAXS-1 has no background, the box is offered all the same, as GIXOS does);
 - Raw data: the frame as Experiment.gisaxs takes it, before it is regridded (``Experiment.gisaxs_frame``): one frame
-  or the sum of the series on show, per Monc or raw counts (the preference ``gisaxs_raw_counts``), the background
-  subtracted when there is one; log colour, the direct beam marked, the geometry the map is made with (typed distance
+  or the sum of the series on show, divided as the norm badge and the absorbers badge say (the detector's counts as
+  recorded: the norm badge's counts with the absorbers badge off; the old GUI's preference ``gisaxs_raw_counts`` no
+  longer reaches the layout, 2027-01-01), the background subtracted when there is one; log colour, the direct beam marked, the geometry the map is made with (typed distance
   and DBPos, the pinhole box: ruling 1) and Monc and the absorber per frame.
 
 The model's job makes the q map (Experiment.gisaxs) and, for each band that is set, the cut of that map (the qy cut:
@@ -39,36 +40,29 @@ from expgui.base import (BackgroundBox, ExperimentModel, TrackOut, Worker, backg
 KINDS = ('gisaxs',)               # the series kind lss_core.series gives a GISAXS series: routed here
 DIRECTIONS = ('H', 'V')           # lss_core.gisaxs.DIRECTIONS: H the qy cut (band in Qz), V the qz cut (band in Qxy)
 # the window's defaults (Experiment.gisaxs's own): the geometry from the SPEC header (distance, db_pos None), the
-# pinhole box ticked (ruling 1), no band set (so no cut is made: ruling 4), no background. ``raw_counts`` is set from
-# the preference ``gisaxs_raw_counts`` whenever a reduction starts (``GISAXSModel.follow_preference``)
-DEFAULTS = dict(raw_counts=False, pinhole=True, distance=None, db_pos=None, qy_band=None, qz_band=None,
-                background=None, log=True)
+# pinhole box ticked (ruling 1), no band set (so no cut is made: ruling 4), no background. What the frames are divided
+# by is the global normalisation's alone (settings['divide']): the raw-counts mode the old GUI's preference
+# gisaxs_raw_counts set here until 2027-01-01 ignored both badges (the owner: "'neither badge affects them' sounds like
+# something that needs to be fixed"); the norm badge's counts with the absorbers badge off give the same numbers
+DEFAULTS = dict(pinhole=True, distance=None, db_pos=None, qy_band=None, qz_band=None, background=None, log=True)
 DISPLAY_ONLY = ('log',)
 STOPPED = 'Stopped: the map and plots are as they were'
 STOPPING = base.STOPPING
 NO_BACKGROUND = 'no background: nothing subtracted'
-RAW_BACKGROUND = ('A Background is subtracted per Monc, so not from raw counts: clear the Background, or untick '
-                  'Preferences > Reduction options > GISAXS: raw counts')
 EV_ANGSTROM = 12.398419843320026      # keV·Å: the photon energy of a wavelength, for the geometry line only
 
 
 def map_kwargs(exp, st):
     """The keywords Experiment.gisaxs takes for the settings ``st``: the geometry (typed distance and DBPos, or None
-    for the SPEC header's), the pinhole box, raw counts or per Monc, the background's frames, and the global
-    normalisation (raw counts: its Pilatus section alone). Reads the disk (the background's frame list), so it runs in
-    a worker."""
+    for the SPEC header's), the pinhole box, the background's frames, and the global normalisation, all of it (the
+    norm badge, the absorbers badge and the Pilatus tab). Reads the disk (the background's frame list), so it runs in a
+    worker."""
     db = st.get('db_pos')
     dist = st.get('distance')
-    kw = dict(raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
+    kw = dict(raw_counts=False, distance=None if dist is None else float(dist),
               db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
               background=background_points(exp, st.get('background')), **errors_kw(st))
-    p = _divide.pre(st.get('divide'))      # #921: the Monitors tab's choice
-    if kw['raw_counts']:
-        # raw counts divide by nothing at all, but their frames take the Pilatus tab's flat field and bad-pixel pass as
-        # every Pilatus view's do (#947 item 4; the owner, 2026-12-31: "of course, that's why we are working in a
-        # per-data-type paradigm now"); until then they took neither
-        p = p.pilatus_only()
-    kw.update(p.call_kw('frame'))          # #933: the object where its keywords can't say it
+    kw.update(_divide.pre(st.get('divide')).call_kw('frame'))   # #921, #933: the object where its keywords can't say it
     return kw
 
 
@@ -166,26 +160,6 @@ class GISAXSModel(ExperimentModel):
     DISPLAY_ONLY = DISPLAY_ONLY
     PROGRESS = True                       # Experiment.gisaxs's progress: the Stop
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.follow_preference()
-
-    def follow_preference(self):
-        """``settings['raw_counts']`` set from the preference ``gisaxs_raw_counts`` (the window's: Preferences >
-        Reduction options > GISAXS: raw counts) now, so that a change there reaches the next reduction, its settings
-        key and its recipe. Called as a reduction or a frame read starts, in the GUI thread. A change is announced
-        (``settingsChanged``) so that the pages' controls and a frame on show follow; that starts no reduction (only
-        ``change`` does), so a reduction the caller starts is the one and only."""
-        from lss_core import preferences
-        on = bool(preferences.load().get('gisaxs_raw_counts', False))
-        if self.settings.get('raw_counts') != on:
-            self.settings['raw_counts'] = on
-            self.settingsChanged.emit()
-
-    def reduce(self):
-        self.follow_preference()
-        return super().reduce()
-
     def reset_file(self):
         """Another file: no band, no background and no typed geometry (they are of the file before)."""
         self.settings.update(qy_band=None, qz_band=None, background=None, distance=None, db_pos=None)
@@ -206,8 +180,6 @@ class GISAXSModel(ExperimentModel):
         db = settings.get('db_pos')
         if db is not None and len(db) != 2:
             raise ValueError('the direct beam is a column and a row, not %r' % (db,))
-        if settings.get('raw_counts') and settings.get('background'):
-            raise ValueError(RAW_BACKGROUND)
 
     def busy_text(self, scans, settings):
         return 'Making the GISAXS map of %s (%d scan%s)…' % (series_label(scans), len(scans),
@@ -261,12 +233,11 @@ class GISAXSModel(ExperimentModel):
 
     # ---- what a page asks
     def frame_key(self):
-        """What the frame the Raw page shows depends on, besides the series: the geometry, raw counts or per Monc,
-        the background, and the global normalisation it is read with (``settings['divide']``: ``map_kwargs`` reads
-        the frame with it; left out until #937, so a frame read before a switch stayed). The pages read a frame again
-        when any of them changes."""
+        """What the frame the Raw page shows depends on, besides the series: the geometry, the background, and the
+        global normalisation it is read with (``settings['divide']``: ``map_kwargs`` reads the frame with it; left out
+        until #937, so a frame read before a switch stayed). The pages read a frame again when any of them changes."""
         st = self.settings
-        return (bool(st.get('raw_counts')), st.get('distance'), st.get('db_pos'), bool(st.get('pinhole', True)),
+        return (st.get('distance'), st.get('db_pos'), bool(st.get('pinhole', True)),
                 tuple(st.get('background') or ()), repr(st.get('divide')),
                 _divide.flat_field_exact(st.get('divide')))    # #947: the reading a flat field of None stands for
 
@@ -337,8 +308,7 @@ def provenance(model):
     if r is not None:
         m = r.map
         frames = len(m.labels)
-        how = ('raw counts' + (', their mean' if frames > 1 else '')) if st.get('raw_counts') else (
-            'per Monc' + (', ΣN/ΣM of %d frames' % frames if frames > 1 else ''))
+        how = _divide.frame_label(st.get('divide'), 'gisaxs') + (', ΣN/ΣM of %d frames' % frames if frames > 1 else '')
         bits.append('Experiment.gisaxs, %s' % how)
         bits.append(geometry_text(m.geometry, st))
         bits.append('background S# %s' % base.scans_text(sorted(r.background)) if r.background else NO_BACKGROUND)
@@ -353,7 +323,7 @@ def frame_job(exp, scans, point, st, progress=None):
     """The frame of ``scans`` as Experiment.gisaxs takes it, without the q map (Experiment.gisaxs_frame), in the page's
     worker thread (only the arguments are read): ``point`` (scan, point) for one frame, None for the series summed;
     ``st`` a copy of the settings; ``progress`` the read's Stop, which a page cancels when what it shows has moved
-    on. Returns the lss_core.gisaxs.GISAXSFrame: the frame before it is regridded (raw counts or per Monc, the
+    on. Returns the lss_core.gisaxs.GISAXSFrame: the frame before it is regridded (divided as the badges say, the
     background subtracted), the geometry, and each frame's Monc and absorber."""
     points = None if point is None else {int(point[0]): [int(point[1])]}
     return exp.gisaxs_frame(list(scans), points=points, progress=progress, **map_kwargs(exp, st))
@@ -395,7 +365,7 @@ class RawPage(QWidget):
         self.counts = QLabel('')
         self.counts.setObjectName('gisaxsRawCountsLabel')
         self.counts.setWordWrap(True)
-        addendumtip.tip(self.counts, 'What the frame is in: counts per Monc, or the detector\'s raw counts.',
+        addendumtip.tip(self.counts, 'What the frame is in, as the norm badge and the absorbers badge say.',
                         'exp.gisaxs.counts')
         f.addRow(self.counts)
         lv.addWidget(box)
@@ -521,7 +491,7 @@ class RawPage(QWidget):
             QTimer.singleShot(0, self.draw_frame)
 
     def show_counts(self):
-        self.counts.setText('raw counts (the preference)' if self.model.settings.get('raw_counts') else 'per Monc')
+        self.counts.setText(_divide.frame_label(self.model.settings.get('divide'), 'gisaxs'))
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
@@ -557,7 +527,6 @@ class RawPage(QWidget):
         something no longer on show is cancelled and this one is read once it has landed. The sum is taken from the
         model's result when that is of the series and settings on show (no second read). Returns whether a read
         started."""
-        self.model.follow_preference()
         self.show_counts()
         key = self._key()
         if key is None or (self.frame_for == key and (self.frame is not None or self.frame_error is not None)):
@@ -680,7 +649,7 @@ class RawPage(QWidget):
         self._drawn = (self.frame_for, bool(self.model.settings.get('log', True)))
         n = len(m.labels)
         ax.set_title('%s · %s' % (m.labels[0] if n == 1 else 'sum of %d frames' % n,
-                                  'raw counts' if m.settings.get('raw_counts') else 'per Monc'), fontsize=8)
+                                  _divide.frame_label(self.model.settings.get('divide'), 'gisaxs')), fontsize=8)
         self.geometry.setText('%s: %s' % ('Frame ' + m.labels[0] if n == 1 else 'Sum of %d frames' % n,
                                           geometry_text(g, self.model.settings)))
         self.lineCut.attach(ax)
@@ -1119,8 +1088,9 @@ class ReducePage(base.ExportsOnShow, QWidget):
         ax.set_xlabel('Qxy (1/Å)')
         ax.set_ylabel('Qz (1/Å)')
         n = len(m.labels)
+        made = self.model.made_settings if self.model.made_settings is not None else self.model.settings
         ax.set_title('%s · %s' % (m.labels[0] if n == 1 else 'sum of %d frames' % n,
-                                  'raw counts' if m.settings.get('raw_counts') else 'per Monc'), fontsize=8)
+                                  _divide.frame_label(made.get('divide'), 'gisaxs')), fontsize=8)
         self.make_selector(ax)
         self.draw_bands()
         self.canQ.draw_idle()
@@ -1302,7 +1272,8 @@ class DynamicsPage(base.DynamicsBase):
 
     def kwargs(self):
         """The run's keywords from what is on show: the cut's direction and its band (the model's), the time axis here,
-        the background scans and the map's settings (raw counts, typed distance and direct beam, the pinhole box),
+        the background scans and the map's settings (typed distance and direct beam, the pinhole box, the global
+        normalisation),
         checked as Reduce & fit checks them. ValueError, with how to set a band, where none is set."""
         m = self.model
         st = m.settings
@@ -1316,7 +1287,7 @@ class DynamicsPage(base.DynamicsBase):
         dist = st.get('distance')
         return dict(direction=d, band=(float(band[0]), float(band[1])), time=self.timeCombo.currentData(),
                     background=tuple(sorted(int(s) for s in bg)) if bg else None,
-                    raw_counts=bool(st.get('raw_counts')), distance=None if dist is None else float(dist),
+                    distance=None if dist is None else float(dist),
                     db_pos=None if db is None else (float(db[0]), float(db[1])), pinhole=bool(st.get('pinhole', True)),
                     divide=st.get('divide'))       # #921: the global normalisation
 
