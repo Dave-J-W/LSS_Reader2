@@ -63,9 +63,11 @@ def test_a_changed_setting_is_orange_and_says_it():
     assert text['factor'] == ('÷ 1.08', False)
     assert text['drops'] == ('3 dropped', False)
     assert {'factors', 'qoff', 'low_qz', 'bad_pixel'} <= set(text)
-    gisaxs = {b.key: b for b in B.page_badges('gisaxs', _M(mods['gisaxs'], raw_counts=True, pinhole=False,
-                                                           distance=500.0, db_pos=12, background={1: [0]}), None)}
-    assert gisaxs['norm'].text == 'raw counts' and not gisaxs['norm'].default
+    # 2027-01-01: GISAXS's norm badge is the global one (its raw-counts mode, which ignored both badges, is gone)
+    gisaxs = {b.key: b for b in B.page_badges('gisaxs', _M(mods['gisaxs'], divide={'by': 'none', 'absorbers': False},
+                                                           pinhole=False, distance=500.0, db_pos=12,
+                                                           background={1: [0]}), None)}
+    assert gisaxs['norm'].text == 'counts' and not gisaxs['norm'].default
     assert {'pinhole', 'distance', 'db_pos', 'background'} <= set(gisaxs)
     # #921: Alignment's norm badge is every experiment's, the global normalisation (no exception, the owner)
     align = B.page_badges('alignment', _M(mods['alignment'], divide={'by': 'photons', 'absorbers': False}), None)
@@ -83,7 +85,7 @@ def test_every_tooltip_is_one_short_sentence():
     loud = dict(method='linear', between_scans=False, norm=1.08, factors={1: 2.0}, drops={1: [3]}, qoff=0.001,
                 low_qz_slit=True, roi_bad_pixel=True, errors={'mode': 'budget', 'counting_scale': 1.5,
                                                               'excess_fraction': 0.01},
-                raw_counts=True, pinhole=False, distance=500.0, db_pos=12, background={1: [0]}, aveframe=3,
+                pinhole=False, distance=500.0, db_pos=12, background={1: [0]}, aveframe=3,
                 avepoint=2, response='physical+fit', relax=True, per_photon=True, poisson=False, elements=False,
                 recommended=True)
     for monitor in (None, {'kind': 'student_t', 'sigma_scan': 0.001, 'width': 1.0, 'nu': 3.0},

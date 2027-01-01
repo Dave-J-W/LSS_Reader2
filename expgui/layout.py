@@ -280,7 +280,7 @@ CELLS = {
     # ---------------- GISAXS
     ('gisaxs', 'raw'): dict(
         groups=[_g('Input', ('GISAXS frames, background', 'Pilatus tab')),
-                _g('Frames', ('Raw counts or per Monc', 'Preferences (gisaxs_raw_counts)'),
+                _g('Frames', ('What they are divided by', 'the norm badge and the absorbers badge'),
                    ('Beam-stop mask drawn', 'F104 (to come)'))],
         figures=[('frame_gisaxs', 'Frame: the Yoneda band, the specular rod, the beam stop'),
                  ('monitor', 'Monc per frame')]),

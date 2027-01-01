@@ -137,7 +137,7 @@ ROWS = {
     'prefSumAllLegacyCheckBox': ('gap', ['prefs-follow'], "greyed: the old frame list's Sum All (gap frames)"),
     'prefRepeatsLegacyCheckBox': ('gap', ['prefs-follow'], 'greyed: the layout merges no repeated scans'),
     'prefGisaxsRawCheckBox': ('hosted', ['expPreferencesAction'],
-        "GISAXS's reductions and frames follow it, at once (follow_preference)"),
+        "greyed: the old GUI's only; the layout's GISAXS follows the norm badge and the absorbers badge (2027-01-01)"),
     'prefMcaFitLegacyCheckBox': ('gap', ['mca-fit-options'],
         "in the old window's Fit setup sub-tab since #738, not in Preferences; the layout cannot set it"),
     'prefMcaFitDataWeightsCheckBox': ('gap', ['mca-fit-options'],
