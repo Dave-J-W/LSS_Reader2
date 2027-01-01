@@ -288,6 +288,7 @@ def provenance(model):
             band_text(g.band), '' if st.get('band') is not None else ' (the direct beam ± 4)',
             'all frames in one group' if g.aveframe is None else '%d frames a group' % g.aveframe,
             g.avepoint, '' if g.avepoint == 1 else 's'))
+        bits.append(counts_words(model, st))       # #961: it named no normalisation
         bits.append('background S# %s' % base.scans_text(sorted(r.background)) if r.background else NO_BACKGROUND)
         if r.cut_args:
             from lss_core import cuts
@@ -297,6 +298,13 @@ def provenance(model):
     if model.last_saved and model.current():
         bits.append('saved %s' % model.last_saved)
     return ' · '.join(bits)
+def counts_words(model, st):
+    """What the frames are in under the settings ``st``, from both badges (``divide.frame_label``, as GISAXS's
+    ``counts_words``), Monp's gain said only where the open file records one."""
+    known = _divide.monp_gain_known(getattr(model, 'exp', None))
+    return _divide.frame_label(st.get('divide'), 'gixos', gain_known=known)
+
+
 # ---------------------------------------------------------------- Raw data
 def frame_job(exp, scans, divide=None):
     """Experiment.gioxs_frame of ``scans``, in the page's worker thread (only the arguments are read), each frame
@@ -307,15 +315,17 @@ def frame_job(exp, scans, divide=None):
 class RawPage(QWidget):
     """GIXOS & diffuse › Raw data: the mean frame of the scans on show (Experiment.gioxs_frame: each frame normalised
     as Experiment.gioxs reads it), log colour, the direct beam's column marked, the column band the profiles and the
-    cut sum as a span dragged on the frame (ruling 3: GID's settings, base.band_selector), and Monc and the absorber
-    per frame. The frames are read in a worker of the page's own, once per series. A band dragged reduces again; a
-    left double-click puts the default band (the direct beam ± 4) back."""
+    cut sum as a span dragged on the frame (ruling 3: GID's settings, base.band_selector), and each frame's divisor
+    (Monc, Monp, its counting time or 1, as the norm badge says) and absorber. The frames are read in a worker of the
+    page's own, once per series. A band dragged reduces again; a left double-click puts the default band (the direct
+    beam ± 4) back."""
 
     def __init__(self, model):
         super().__init__()
         self.model = model
         self.setObjectName('gixosRawPage')
         self.frame, self.frame_for, self.frame_error = None, None, None
+        self.frame_divide = None          # the normalisation the frame was read with (#961: the divisor's card)
         self.running = False              # gioxs_frame in flight
         self.running_for = None
         self.selector = None              # the band on the frame (make_selector); None with no frame
@@ -362,10 +372,12 @@ class RawPage(QWidget):
         addendumtip.tip(c1, 'The mean frame in pixels, with the direct beam dashed; drag across it to set the column '
                             'band.', 'exp.gixos.raw-frame')
         rv.addWidget(c1, 3)
-        c2, self.figM, self.canM = figure_card('Monc and absorber', height=140,
-                                               tip='Monc and the absorber, frame by frame.')
+        c2, self.figM, self.canM = figure_card(
+            _divide.DIVISOR_CAPTION % _divide.divisor_name(model.settings.get('divide')), height=140,
+            tip=_divide.DIVISOR_TIPS[0])
         c2.setObjectName('gixosRawMonitorCard')
-        c2.setToolTip('The monitor count (Monc) of each frame and its absorber number, as the SPEC file gives them')
+        c2.setToolTip(_divide.DIVISOR_TIPS[1])          # #961: it plots the divisor, which it called Monc
+        self.monitorCard = c2
         rv.addWidget(c2, 1)
         h.addWidget(right, 1)
         self.log.toggled.connect(self.log_changed)
@@ -404,6 +416,15 @@ class RawPage(QWidget):
             QTimer.singleShot(0, self.load)
         elif self.frame is not None and self._drawn != (self.band_on_show(), on):
             QTimer.singleShot(0, self.draw_frame)
+        self.show_labels()
+
+    def show_labels(self):
+        """The divisor card's caption names what it plots (#961: "Monc" whatever was divided by): the divisor the frames
+        were listed with, else, with none on show, the one they will be. Returns its name."""
+        name = _divide.divisor_name(self.frame_divide if self.frame is not None else
+                                    self.model.settings.get('divide'))
+        self.monitorCard.caption.setText(_divide.DIVISOR_CAPTION % name)
+        return name
 
     def log_changed(self, on):
         self.model.change(log=bool(on))
@@ -436,7 +457,7 @@ class RawPage(QWidget):
         self.running, self.running_for = True, key
         exp, scans, divide = key[0], list(key[1]), self.model.settings.get('divide')
         w = Worker(lambda: frame_job(exp, scans, divide))
-        w.key = key
+        w.key, w.divide = key, divide
         w.done.connect(self._frame_done)        # a slot, not a lambda: the page may go first
         w.start()
         self.draw_all()
@@ -451,7 +472,7 @@ class RawPage(QWidget):
                 self.load()
             self.draw_all()
             return
-        self.frame_for = w.key
+        self.frame_for, self.frame_divide = w.key, w.divide
         if isinstance(out, Exception):
             self.frame, self.frame_error = None, out
         else:
@@ -575,12 +596,13 @@ class RawPage(QWidget):
         self.figM.clf()
         am = self.figM.add_subplot(111)
         fv = self.frame
+        name = self.show_labels()
         if fv is None:
             message_on(am, self.status_line() or 'No frames')
         else:
             n = np.arange(1, len(fv.frames) + 1)
             am.plot(n, [fr.monitor for fr in fv.frames], 'o-', ms=3, lw=0.8, color='C0')
-            am.set_ylabel('Monc')
+            am.set_ylabel(name)
             ab = am.twinx()
             ab.step(n, [fr.absorber for fr in fv.frames], where='mid', color='C3', lw=0.8)
             ab.set_ylabel('absorber', color='C3')

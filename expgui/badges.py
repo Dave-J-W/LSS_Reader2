@@ -59,7 +59,7 @@ def norm_badge(exp, st, gain_known=False):
     from . import divide as D
     if exp in D.TAKES:
         v = st.get('divide')
-        return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp), D.badge_tip(v, exp),
+        return Badge('norm', D.badge_text(v, exp, gain_known), D.page_default(v, exp), D.badge_tip(v, exp, gain_known),
                      NORM_TARGET)
     return None
 
