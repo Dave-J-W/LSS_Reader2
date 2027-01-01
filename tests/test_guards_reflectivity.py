@@ -178,7 +178,10 @@ def test_parameter_fields_without_selected_qz_are_silent(qapp, recorder, tmp_pat
 def _run_median_said(w, qapp, timeout=60.0):
     """The run's median, which the patch starts on a thread (#864, reftab.refRunResStart), finished and said: its
     message otherwise lands in whatever the test watches next, earlier or later as the machine is fast or loaded (it
-    landed after the export below on a loaded CI worker, 2026-12-31)."""
+    landed after the export below on a loaded CI worker, 2026-12-31). The thread's end is not its landing: the
+    window's poll lands it and says it on the timer's next tick (REF_RUN_POLL_MS, 200 ms), so a few passes of the
+    event loop could end first and the message land in the export (CI, 2027-01-01, #971). refRunResWait lands it
+    now, as it does for scripts and tests."""
     import time
     end = time.monotonic() + timeout
     while True:
@@ -188,7 +191,8 @@ def _run_median_said(w, qapp, timeout=60.0):
         assert time.monotonic() < end, "the run's median did not finish"
         qapp.processEvents()
         time.sleep(0.01)
-    for _ in range(3):                           # its landing, queued as the thread ends, posts the message
+    w.refRunResWait()                            # the landing (its poll, forced) posts the message now
+    for _ in range(3):
         qapp.processEvents()
 
 
