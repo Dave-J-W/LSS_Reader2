@@ -10,8 +10,9 @@ leaves its chain for steps of its own). Each step of the chain says its mathemat
 
 - ``Math``: the value's equation and σ's propagation (LaTeX, amsmath), the symbols, whether it applied and, where
   not, why; ``by`` says who did it ('reader', or upstream: 'camserver', 'Xspress3');
-- ``MATH``: {(kind, step name): function(Context) -> Math}, one for every step of ``chains.CHAINS``
-  (tests/test_derivation.py keeps them together, as tests/test_chains.py keeps the chains and the code);
+- ``MATH``: {(kind, step name): function(Context) -> Math}, one for every step of ``chains.CHAINS``, and, keyed
+  (experiment, step name), for the own steps of each experiment written (``DONE``; tests/test_derivation.py keeps
+  them together, as tests/test_chains.py keeps the chains and the code);
 - ``Operation``: one step of a result: the chain step, its ``Math``, the settings that chose it and the values it used
   (from the rows: the divisors, gains, absorber factors, normalisation numbers);
 - ``Derivation``: a result's operations (its parts' for a result of several kinds of data) and notes, rendered by
@@ -20,22 +21,25 @@ leaves its chain for steps of its own). Each step of the chain says its mathemat
 
 ``derive(provenance)`` makes one; ``Provenance.derivation()`` calls it, and ``Provenance.save`` writes it into the
 ``.provenance.json`` sidecar. ``python -m lss_core.derivation NAME.provenance.json --latex OUT.tex --mermaid OUT.mmd
---dot OUT.dot`` renders a sidecar's. An experiment's own steps after its chain carry no formula yet ("formula to
-come"): they get theirs one experiment at a time (#960 item 5), each with a test tying its formula to its numbers.
+--dot OUT.dot`` renders a sidecar's. An experiment's own steps after its chain get their formulas one experiment at a
+time (#960 item 5), each with a test tying its formula to its numbers (``DONE``); they read the recipe's call where
+the record keeps it and the background part's factor (``own_context``), and the others say "formula to come". In a
+record of parts the own steps are written once, after the parts, where they act on what the parts' chains gave.
 
 The check that the mathematics is the code's: on real frames, a value times the normalisation number the derivation
-writes down is the frame's counts (tests/test_derivation.py; the invariant table of docs/physics_notes.md).
+writes down is the frame's counts, and each experiment's values are its formulas of the frames' counts, n and the
+recipe's settings (tests/test_derivation.py; the invariant table of docs/physics_notes.md).
 """
 import argparse
 import dataclasses
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from . import chains
+from . import chains, prereduce
 
 DERIVATION_FORMAT = 'lss_reader-derivation'
-DERIVATION_VERSION = 1
+DERIVATION_VERSION = 2       # 2 (2027-01-01, #960 item 5): the experiments' own formulas, each step's ``refs``
 TO_COME = 'formula to come (#960 item 5)'
 
 # a result's reduction -> the experiment of lss_core.chains.EXPERIMENTS whose steps follow its chain
@@ -62,21 +66,29 @@ EXPERIMENT_OF = {
 class Math:
     """One step's mathematics under one setting: ``value`` (LaTeX of what it computes, amsmath, no $), ``error`` (how
     σ goes through it; '' where σ is untouched), ``symbols`` ((symbol, meaning), ...), ``applied`` (False where the
-    settings make it the identity or leave it out), ``why`` (the setting that chose this, or why it did not apply) and
-    ``by`` (who does it: 'reader', or upstream 'camserver' or 'Xspress3')."""
+    settings make it the identity or leave it out), ``why`` (the setting that chose this, or why it did not apply),
+    ``by`` (who does it: 'reader', or upstream 'camserver' or 'Xspress3') and ``refs`` (the sources of the formula, a
+    book or paper each, given only where the formula is theirs; #960 item 5)."""
     value: str = ''
     error: str = ''
     symbols: tuple = ()
     applied: bool = True
     why: str = ''
     by: str = 'reader'
+    refs: tuple = ()
 
 
 @dataclass(frozen=True)
 class Context:
     """What a step's mathematics depends on: the resolved ``pre`` (a PreReduction), the ``kind`` of data, its ``rows``
     (Factors), the flat-field ``reading`` resolved at reduction time ('exact', 'stored', '' not recorded), the error
-    ``model`` ('budget', 'legacy', '' not recorded), what it was ``divided_by`` and whether a gain was applied."""
+    ``model`` ('budget', 'legacy', '' not recorded), what it was ``divided_by`` and whether a gain was applied.
+
+    An experiment's own steps (#960 item 5) also read: the ``reduction`` that made the result; ``call``, the recipe's
+    call that made it (a dict of 'method', 'args' and 'kwargs' as ``Provenance.recipe`` keeps it; None where no recipe
+    is recorded, as in a script's own result); ``background_factor``, the factor of the record's background part
+    (None: nothing subtracted) and ``background_rows`` its rows; ``error_terms``, the error model's terms where the
+    record keeps them (``Provenance.error_model``); ``left_out``, the rows read and not used."""
     pre: object
     kind: str
     rows: tuple = ()
@@ -84,6 +96,12 @@ class Context:
     model: str = ''
     divided_by: str = ''
     gain_applied: bool = True
+    reduction: str = ''
+    call: object = field(default=None, compare=False, hash=False)
+    background_factor: object = None
+    background_rows: tuple = ()
+    error_terms: object = field(default=None, compare=False, hash=False)
+    left_out: tuple = ()
 
 
 MATH = {}
@@ -398,6 +416,866 @@ def _c_absorbers(ctx):
     return dataclasses.replace(m, value=r'Y_k \leftarrow Y_k\,A(n_k),\qquad ' + m.value)
 
 
+# ---------------------------------------------------------------- the experiments' own steps (#960 item 5)
+#
+# "One experiment at a time, each with a test tying its formula to its numbers": each written step is registered as
+# the chains' are, keyed (experiment, step name), and tests/test_derivation.py recomputes the values the reduction
+# gives from the formula's ingredients on the public NX file (the invariants table of docs/physics_notes.md). A
+# step's mathematics reads the recipe's call where the record keeps it (``Provenance.recipe``: File › Export… and the
+# saves record it, a script's own result does not) and the factor of the record's background part; where a value is
+# not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
+# (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
+
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity')     # with formulas; the others' to come
+# the recipe calls that make each reduction's result (lss_core.live's methods)
+CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
+         'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
+         'Experiment.gisaxs_frame': ('gisaxs', 'gisaxs_cut'), 'Experiment.gisaxs_track': ('gisaxs_track',),
+         'Experiment.reflectivity': ('reflectivity',)}
+# each method's positional arguments by name, and the defaults of the keywords the formulas read: the signatures of
+# lss_core.experiment.Experiment's methods (tests/test_derivation.py checks them against the code)
+POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diffuse_track': ('scans', 'band'),
+              'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
+              'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',)}
+DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
+                        background_factor=1.0, ignore_negative=False),
+            'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
+            'diffuse_track': dict(band=None, background=None, direction='Pix V', time='clock', background_factor=1.0,
+                                  ignore_negative=False),
+            'gisaxs': dict(raw_counts=False, pinhole=True, background=None, background_factor=1.0,
+                           ignore_negative=False)}
+DEFAULTS['reflectivity'] = dict(slit=(21, 11), bg_offset=0.5, direction='H', qc=0.0217, qoff=0.0, norm_factor=None,
+                                rrf=True, drops=None, factors=None, method='joint', foil_prior=True, between_scans=None,
+                                output=None, step_error=None, rf_smear=None, low_qz_slit=False)
+DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
+DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
+NOT_RECORDED = 'not recorded (the record holds no recipe)'
+BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
+             '3rd ed., McGraw-Hill, 2003 (least squares and its error matrix)')
+
+
+def call_of(prov):
+    """The recipe's call that made ``prov`` (``Provenance.recipe``'s 'calls', #961 row 2): the first whose method makes
+    its reduction (``CALLS``), a dict of 'method', 'args' and 'kwargs' as JSON keeps it; None where none is
+    recorded."""
+    rec = getattr(prov, 'recipe', None)
+    if not isinstance(rec, dict):
+        return None
+    want = CALLS.get(prov.reduction, ())
+    for c in rec.get('calls') or ():
+        if isinstance(c, dict) and c.get('method') in want:
+            return c
+    return None
+
+
+def _arg(ctx, name):
+    """(recorded, value) of the recipe call's argument ``name``: as given (by position or keyword), else the method's
+    default (``DEFAULTS``); (False, None) where the record holds no call."""
+    c = ctx.call
+    if not isinstance(c, dict):
+        return False, None
+    method = c.get('method')
+    args, kwargs = c.get('args') or [], c.get('kwargs') or {}
+    pos = POSITIONAL.get(method, ())
+    if name in kwargs:
+        return True, kwargs[name]
+    if name in pos and pos.index(name) < len(args):
+        return True, args[pos.index(name)]
+    return True, DEFAULTS.get(method, {}).get(name)
+
+
+def _rows(*pieces):
+    """LaTeX pieces on lines of their own in the align* a step's formula is set in (the empty ones left out)."""
+    return r' \\ '.join(p for p in pieces if p)
+
+
+def _num(v):
+    """A number as LaTeX: '%g', its exponent as a power of ten."""
+    s = '%g' % float(v)
+    if 'e' in s:
+        m, e = s.split('e')
+        return r'%s\times 10^{%d}' % (m, int(e))
+    return s
+
+
+def _span(xs, fmt='%.6g'):
+    """The range of ``xs`` as text ('a' or 'a to b'), None for none."""
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return None
+    lo, hi = min(xs), max(xs)
+    return fmt % lo if lo == hi else '%s to %s' % (fmt % lo, fmt % hi)
+
+
+def _said(v):
+    """A recorded argument as text."""
+    if isinstance(v, (list, tuple)):
+        return '(%s)' % ', '.join(_said(x) for x in v)
+    if isinstance(v, float):
+        return '%g' % v
+    return str(v)
+
+
+# the recipe's arguments each step shows among its values, where recorded
+SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
+         ('Line cuts', 'Sum All'): ('summed', 'sum_mode', 'reject'),
+         ('Line cuts', 'Cut'): ('direction', 'range', 'axes'),
+         ('GIXOS and the diffuse track', 'Mean frame of each group'): ('aveframe',),
+         ('GIXOS and the diffuse track', 'Qz profile of the band'): ('band',),
+         ('GIXOS and the diffuse track', 'Background and neighbours'): ('avepoint',),
+         ('GIXOS and the diffuse track', 'Diffuse track'): ('band', 'direction', 'time', 'ignore_negative'),
+         ('GISAXS', 'Frames summed'): ('raw_counts', 'ignore_negative'), ('GISAXS', 'q map'): ('pinhole',),
+         ('GISAXS', 'Cuts'): ('direction', 'range'), ('GISAXS', 'Track'): ('direction', 'range', 'time'),
+         ('Reflectivity', 'ROI boxes'): ('slit', 'bg_offset', 'direction', 'low_qz_slit'),
+         ('Reflectivity', 'Patch'): ('method', 'output', 'step_error', 'foil_prior', 'between_scans', 'factors',
+                                     'drops'),
+         ('Reflectivity', 'R and R/R_F'): ('qc', 'qoff', 'norm_factor', 'rrf', 'rf_smear')}
+BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
+                    ('GIXOS and the diffuse track', 'Background and neighbours'),
+                    ('GIXOS and the diffuse track', 'Diffuse track'), ('GISAXS', 'Frames summed'),
+                    ('GISAXS', 'Track')}
+
+
+def _own_values(experiment, step, ctx):
+    """((name, text), ...): the values an experiment's step used: the background's factor and frames where it takes
+    them, and the recipe's arguments it reads (``SHOWN``) where recorded."""
+    out = []
+    if (experiment, step) in BACKGROUND_STEPS and ctx.background_factor is not None:
+        out += [('f', '%g' % ctx.background_factor), ('K_B', str(len(ctx.background_rows)))]
+        s = _span([r.n for r in ctx.background_rows])
+        if s:
+            out.append(('n^B', s))
+    if (experiment, step) == ('Reflectivity', 'Absorbers out') and ctx.rows:
+        by_scan = {r.scan: r.absorber_factor for r in ctx.rows}
+        out.append(('A(n)', ', '.join('scan %s: %.6g' % (k, v) for k, v in sorted(by_scan.items()))))
+    for name in SHOWN.get((experiment, step), ()):
+        known, v = _arg(ctx, name)
+        if known:
+            out.append((name, _said(v)))
+    return tuple(out)
+
+
+def _legacy(ctx):
+    return ctx.model == 'legacy'
+
+
+def _background_image(ctx):
+    """(B's value, its variance, its monitor amplitude: '' in the legacy model) in LaTeX, as
+    ``Experiment._background_image`` makes B (TwoDDetector.sumFiles of the Background frames)."""
+    value = r'B_{ij} = \frac{1}{K_B}\sum_{l=1}^{K_B} \frac{N^{B}_{l,ij}}{n^{B}_{l}}'
+    if _legacy(ctx):
+        return value, (r'\sigma^2_{B,ij} = \frac{1}{K_B^2}\sum_{l} \Big(\frac{(\sigma^{B}_{l,ij})^2}{M_l^2} + '
+                       r'\frac{(N^{B}_{l,ij})^2}{M_l^3}\Big)\big(A(n_l)\,g_l\big)^2'), ''
+    return (value, r'\sigma^2_{B,ij} = \frac{1}{K_B^2}\sum_{l} \frac{(\sigma^{B}_{l,ij})^2}{(n^{B}_{l})^2}',
+            r'a^{B}_{l} = \frac{u_M}{K_B\,n^{B}_{l}}\sum N^{B}_{l}')
+
+
+_B_SYMBOLS = ((r'B_{ij}', "the Background frames' image: each frame over its n, their absorbers at the first "
+                          "background scan's factor, averaged (Experiment._background_image)"),
+              (r'K_B', 'the Background frames'),
+              (r'n^{B}_{l}', "background frame l's normalisation number (the background part's rows)"),
+              (r'f', 'the background factor'),
+              (r'a^{B}_{l}', "background frame l's monitor amplitude on a sum of B's pixels (budget model)"))
+
+
+# ---- Line cuts (Experiment.cut)
+CUT_DIRECTIONS = ('Q H', 'Q V', 'Pix H', 'Pix V')     # lss_core.cuts.DIRECTIONS
+
+
+def _cut_paths(ctx):
+    """(recorded, summed, clipped, per-pixel) of a cut: whether the recipe is recorded, whether the frames were summed
+    and a background clipped by ignore negative, and whether ``Experiment.cut`` took its per-pixel path
+    (``_cut_pixels``: the legacy model, the legacy mean, a clipped background) rather than the counts form."""
+    known, summed = _arg(ctx, 'summed')
+    _, clip = _arg(ctx, 'ignore_negative')
+    _, mode = _arg(ctx, 'sum_mode')
+    clip = bool(clip) and ctx.background_factor is not None
+    return known, summed, clip, _legacy(ctx) or clip or (bool(summed) and mode == 'mean')
+
+
+@_math('Line cuts', 'Background subtracted')
+def _lc_background(ctx):
+    f = ctx.background_factor
+    if f is None:
+        return Math(r"R'_{k,ij} = R_{k,ij}", '', (), applied=False,
+                    why='no Background frames subtracted (the record has no background part)')
+    known, summed, clip, per_pixel = _cut_paths(ctx)
+    bval, bvar, bamp = _background_image(ctx)
+    fv = r'f = %s' % _num(f)
+    amp = bamp + r',\ \text{taken at } -f' if bamp else ''
+    if per_pixel:              # B off each normalised frame, pixel by pixel (normalise.subtract_background)
+        value = _rows(bval, r"R'_{k,ij} = R_{k,ij} - f\,B_{ij}",
+                      r"R'_{k,ij} \leftarrow \max(R'_{k,ij},\,0)" if clip else '', fv)
+        error = _rows(r"\sigma'^2_{k,ij} = \sigma^2_{R,k,ij} + f^2\,\sigma^2_{B,ij}", bvar, amp)
+        why = ('B taken off each normalised frame before any sum%s (%s)'
+               % (', its negative pixels then set to 0 (ignore negative)' if clip else '',
+                  'the legacy error model' if _legacy(ctx) else
+                  'ignore negative' if clip else "the legacy mean"))
+    else:                      # the counts form (Experiment._cut_counts, cuts.CountSum.result)
+        one = r"R'_{k,ij} = \frac{N_{k,ij}}{n_k} - f\,B_{ij}"
+        one_e = r"\sigma'^2_{k,ij} = \frac{\sigma^2_{k,ij}}{n_k^2} + f^2\,\sigma^2_{B,ij}"
+        many = r"D_{ij} = \frac{\sum_k N_{k,ij}}{\sum_k n_k} - f\,B_{ij}"
+        many_e = (r'\sigma^2_{D,ij} = \frac{\sum_k \sigma^2_{k,ij}}{\big(\sum_k n_k\big)^2} + f^2\,'
+                  r'\frac{\sum_k n_k^2}{\big(\sum_k n_k\big)^2}\,\sigma^2_{B,ij}')
+        if known and summed:
+            value, error = many, many_e
+        elif known:
+            value, error = one, one_e
+        else:
+            value, error = _rows(one, r'\text{or, frames summed: }' + many), _rows(one_e, many_e)
+        value = _rows(bval, value, fv)
+        error = _rows(bvar, error, amp)
+        why = ('factor × B off each frame (its cut off each frame\'s cut, by linearity)' if known and not summed else
+               'factor × B off the frames\' sum (cuts.CountSum.result)' if known else
+               'factor × B off each frame, or off the frames\' sum where they were summed (whether they were is %s;'
+               ' with ignore negative, also not recorded, B comes off each normalised frame and its negative pixels'
+               ' are set to 0 first)' % NOT_RECORDED)
+    return Math(value, error, _B_SYMBOLS + ((r'R_{k,ij}', "frame k's normalised value, N/n, with its σ in the "
+                                                          "error model"),),
+                why='the record\'s background part at f = %g: %s' % (f, why))
+
+
+@_math('Line cuts', 'Sum All')
+def _lc_sum(ctx):
+    known, summed, clip, per_pixel = _cut_paths(ctx)
+    if known and not summed:
+        return Math(r'R_{k,ij}\ \text{cut frame by frame}', '', (), applied=False, why='each frame cut alone '
+                                                                                       '(summed=False)')
+    _, mode = _arg(ctx, 'sum_mode')
+    _, reject = _arg(ctx, 'reject')
+    syms = ((r'K', 'the frames summed'),)
+    if known and mode == 'mean':
+        value = r'\bar R_{ij} = \frac{1}{K}\sum_{k=1}^{K} R_{k,ij}'
+        error = r'\sigma_{\bar R,ij} = \frac{1}{K}\sqrt{\sum_k \sigma^2_{R,k,ij}}'
+        why = "the old GUI's mean of the normalised frames (sum_mode='mean'; cuts.mean_frame)"
+    elif per_pixel:
+        value = r'R_{\Sigma,ij} = \frac{\sum_k n_k\,R_{k,ij}}{\sum_k n_k}'
+        error = r'\sigma_{R_\Sigma,ij} = \frac{\sqrt{\sum_k n_k^2\,\sigma^2_{R,k,ij}}}{\sum_k n_k}'
+        why = ('the normalised frames weighted by their n (cuts.sum_frames), Σ N / Σ n before a background: '
+               + ('the legacy error model' if _legacy(ctx) else 'a background clipped by ignore negative'))
+    else:
+        value = r'R_{\Sigma,ij} = \frac{\sum_k N_{k,ij}}{\sum_k n_k}'
+        error = _rows(r'\sigma_{R_\Sigma,ij} = \frac{\sqrt{\sum_k \sigma^2_{k,ij}}}{\sum_k n_k}',
+                      r'a_{k,ij} = \frac{u_M\,N_{k,ij}}{\sum_{l} n_{l}}')
+        syms += ((r'a_{k,ij}', "frame k's monitor amplitude on pixel (i, j) (budget model)"),)
+        why = "the owner's Sum All (F91): the counts summed and divided once by Σ n (cuts.CountSum)"
+    if reject:
+        value += r',\qquad k \in \mathcal{K}_{ij}'
+        syms += ((r'\mathcal{K}_{ij}', "the frames whose pixel (i, j) Poisson can explain from the others "
+                                       "(stack.find): the sums are over them, pixel by pixel"),)
+        why += '; with reject, the pixels Poisson cannot explain left out first'
+    if not known:
+        why = 'whether the frames were summed is %s; where they were: %s' % (NOT_RECORDED, why)
+    return Math(value, error, syms, why=why)
+
+
+def _axis_tex(direction, axes):
+    """The x of a cut's points (cuts.frame_cut, cuts.axis_values; TwoDDetector.plotHint and plotVint): a row i or
+    column j, or its angle or Q at the frame's geometry."""
+    beta = r'\beta_i = \arctan\frac{(i - i_0)\,p}{D} + \arcsin(2\sin\alpha - \sin\alpha_t)'
+    tth = r'2\theta_j = \Delta + \arctan\frac{(j - j_0)\,p}{D_h}'
+    if direction in ('Pix V', 'Q V'):
+        if axes == 'Pixels' and direction == 'Pix V':
+            return r'x_i = i'
+        if axes in ('Angles', 'beta'):
+            return r'x_i = \beta_i\ (\mathrm{deg}),\quad ' + beta
+        if axes == 'beta-alpha':
+            return r'x_i = \beta_i - \alpha\ (\mathrm{deg}),\quad ' + beta
+        return r'x_i = Q_{z,i} = \frac{2\pi}{\lambda}\big(\sin\beta_i + \sin\alpha_t\big),\quad ' + beta
+    if axes == 'Pixels' and direction == 'Pix H':
+        return r'x_j = j'
+    if axes == 'Angles' and direction == 'Pix H':
+        return r'x_j = 2\theta_j\ (\mathrm{deg}),\quad ' + tth
+    if axes == 'Qxy':
+        return (r'x_j = \mathrm{sgn}(2\theta_j)\,\frac{2\pi}{\lambda}\sqrt{\cos^2\alpha_t + \cos^2\beta - '
+                r'2\cos\alpha_t\cos\beta\cos 2\theta_j},\quad ' + tth + r",\ \beta\ \text{at the band's middle row}")
+    return r'x_j = \frac{4\pi}{\lambda}\sin\frac{2\theta_j}{2},\quad ' + tth
+
+
+_GEOMETRY_SYMBOLS = ((r'i_0, j_0', "the direct beam's row and column"), (r'p', 'the pixel size (mm)'),
+                     (r'D', 'the sample-detector distance S2D_Dist (mm)'),
+                     (r'D_h', 'the distance of the horizontal angle: S2D_Dist, or the S4-detector (pinhole) distance '
+                              'above Det_Th 1° on the angle and Q axes'),
+                     (r'\alpha, \alpha_t', 'the incidence from Qz and the true incidence'),
+                     (r'\Delta', 'Det_Th'), (r'\lambda', 'the wavelength'))
+
+
+@_math('Line cuts', 'Cut')
+def _lc_cut(ctx):
+    known, direction = _arg(ctx, 'direction')
+    _, rng = _arg(ctx, 'range')
+    _, axes = _arg(ctx, 'axes')
+    budget = not _legacy(ctx)
+    mon = r' + \sum_{q}\Big(\sum_{y} a_{q,xy}\Big)^2' if budget else ''
+    syms = ((r'R_{ij}', 'the value the cut is made of: a frame (background subtracted), or the frames summed'),)
+    if budget:
+        syms += ((r'a_{q,xy}', 'the monitor amplitudes of frame (or background frame) q on the band\'s pixels: '
+                               'each frame\'s summed linearly over the band, then in quadrature'),)
+    if not known or direction not in CUT_DIRECTIONS:
+        return Math(r'I_x = \sum_{y\,\in\,[y_1,\,y_2]} R_{xy}', r'\sigma^2_{I_x} = \sum_{y} \sigma^2_{xy}' + mon,
+                    syms + ((r'x, y', 'along the cut and across its band'),),
+                    why='a band of pixels summed across, both ends included; the direction and the range are %s'
+                        % NOT_RECORDED)
+    lo, hi = (float(rng[0]), float(rng[1])) if isinstance(rng, (list, tuple)) and len(rng) == 2 else (None, None)
+    vertical = direction in ('Pix V', 'Q V')
+    sumover = 'j' if vertical else 'i'
+    if direction.startswith('Pix'):
+        ends = (r'%s_1 = %d,\ %s_2 = %d' % (sumover, int(lo), sumover, int(hi))) if lo is not None else ''
+        band = r'\sum_{%s=%s_1}^{%s_2}' % (sumover, sumover, sumover)
+    elif vertical:
+        ends = (r'j(Q) = \operatorname{int}\Big(\big(2\arcsin\frac{Q\lambda}{4\pi} - \Delta\big)\frac{D_h}{p}\Big) + '
+                r'j_0,\ Q \in [%s,\ %s]' % (_num(lo), _num(hi)))
+        band = r'\sum_{j=j(Q_1)}^{j(Q_2)}'
+    else:
+        ends = (r'i(Q) = \operatorname{int}\Big(\tan\big(\arcsin(\tfrac{Q\lambda}{2\pi} - \sin\alpha) - '
+                r'\arcsin(2\sin\alpha - \sin\alpha_t)\big)\frac{D}{p}\Big) + i_0,\ Q_z \in [%s,\ %s]'
+                % (_num(lo), _num(hi)))
+        band = r'\sum_{i=i(Q_1)}^{i(Q_2)}'
+    idx = 'i' if vertical else 'j'
+    value = _rows(r'I_{%s} = %s R_{ij}' % (idx, band), ends, _axis_tex(direction, axes))
+    error = (r'\sigma^2_{I_{%s}} = %s \sigma^2_{ij}' % (idx, band)) + (
+        r' + \sum_{q}\Big(%s a_{q,ij}\Big)^2' % band if budget else '')
+    on = axes if axes in ('beta', 'beta-alpha', 'Qz', 'Qxy') or direction.startswith('Pix') else 'Q'
+    return Math(value, error, syms + _GEOMETRY_SYMBOLS,
+                why="the recipe's %r over %s, both ends included (their int, clipped to the detector), x on %r"
+                    % (direction, _said(rng), on))
+
+
+_SHAPES = {'gaussian': r'P(x;c,w) = \exp\!\Big(-4\ln 2\,\frac{(x-c)^2}{w^2}\Big)',
+           'lorentzian': r'P(x;c,w) = \Big(1 + \frac{4\,(x-c)^2}{w^2}\Big)^{-1}',
+           'pseudo-voigt': (r'P(x;c,w,\eta) = \eta\Big(1 + \frac{4\,(x-c)^2}{w^2}\Big)^{-1} + (1-\eta)\,'
+                            r'\exp\!\Big(-4\ln 2\,\frac{(x-c)^2}{w^2}\Big)')}
+_AREAS = {'gaussian': r'A = h\,w\sqrt{\pi/(4\ln 2)}', 'lorentzian': r'A = \pi h\,w/2',
+          'pseudo-voigt': r'A = \eta\,\pi h\,w/2 + (1-\eta)\,h\,w\sqrt{\pi/(4\ln 2)}'}
+
+
+def _fit_options(text):
+    """(shape, background words) of a recorded ``FitOptions(...)`` text (its repr), read, never executed."""
+    import re
+    shape = re.search(r"shape='([^']*)'", str(text or ''))
+    back = re.search(r"background='([^']*)'", str(text or ''))
+    terms = re.search(r'terms=(\([^)]*\)|\[[^\]]*\])', str(text or ''))
+    return ((shape.group(1) if shape else 'gaussian'),
+            ('terms %s' % terms.group(1) if terms else (back.group(1) if back else 'linear')))
+
+
+def peak_fit_math(shape, background, why, values='I_i'):
+    """The mathematics of ``fitcore.peaks.fit_all`` (a cut's or a GID cut's peaks): weighted least squares, the errors
+    from the fit's covariance, never scaled by √(χ²/ν) (#739, the owner 2026-12-18)."""
+    shape = shape if shape in _SHAPES else 'gaussian'
+    value = _rows(r'\hat\theta = \arg\min_{\theta}\ \chi^2(\theta),\qquad \chi^2(\theta) = \sum_{i\,\in\,w} '
+                  r'\frac{\big(%s - F(x_i;\theta)\big)^2}{s_i^2}' % values,
+                  r'F(x;\theta) = \sum_m h_m\,P(x;c_m,w_m) + \sum_k b_k\,u^k,\quad u = \frac{x - x_0}{x_s}',
+                  _SHAPES[shape])
+    error = _rows(r'\mathrm{Cov}(\hat\theta) = \big(J^{\top} S^{-2} J\big)^{-1},\quad J_{im} = \frac{\partial F(x_i;'
+                  r'\hat\theta)}{\partial\theta_m},\quad S = \mathrm{diag}(s_i),\qquad \sigma_{\theta_m} = '
+                  r'\sqrt{\mathrm{Cov}_{mm}}',
+                  _AREAS[shape] + r',\qquad \sigma_A = |A|\sqrt{(\sigma_h/h)^2 + (\sigma_w/w)^2}')
+    syms = ((r's_i', "point i's σ where it is positive, else the median of the positive ones (peaks.noise_sigma)"),
+            (r'w', "the window: each peak's centre ± 3 FWHM (at least 6 points), or the window given; peaks "
+                   "closer than that share one window and one background"),
+            (r'h_m, c_m, w_m', 'height (at least 0), centre (inside the window) and FWHM (between half the points\' '
+                               'spacing and twice the window) of peak m'),
+            (r'b_k', 'the background\'s coefficients: %s' % background),
+            (r'x_0, x_s', "the window's middle and half width"),
+            (r'\sigma_A', "the area's error from those of h and w, their covariance left out"))
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math('Line cuts', 'Peak fits')
+def _lc_fits(ctx):
+    c = ctx.call
+    if isinstance(c, dict) and not c.get('fitted'):
+        return Math(r'\text{no peak fitted}', '', (), applied=False, why='the recipe fits no peaks')
+    shape, background = _fit_options(c.get('fit') if isinstance(c, dict) else None)
+    how = ("weighted least squares (scipy's curve_fit with the σ absolute, started from an unweighted fit); the "
+           "errors are the covariance's own, not scaled by √(χ²/ν) (#739)")
+    why = ("the recipe's %s: %s" % (c.get('fit') or 'FitOptions()', how) if isinstance(c, dict) else
+           'whether peaks were fitted is %s; where they were (CutResult.fit): %s' % (NOT_RECORDED, how))
+    return peak_fit_math(shape, background, why)
+
+
+# ---- GIXOS and the diffuse track (Experiment.gioxs, gioxs_frame, diffuse_track; lss_core.gioxs)
+GX = 'GIXOS and the diffuse track'
+_GX_PROFILES = ('Experiment.gioxs',)
+
+
+def _gx_not(ctx, value, words):
+    """The Math of a GIXOS step its reduction does not take."""
+    return Math(value, '', (), applied=False, why='%s: %s' % (ctx.reduction or 'this result', words))
+
+
+_QZ_ROW = (r'Q_{z,i} = \frac{2\pi}{\lambda}\Big(\sin\big(\arctan\frac{(i - i_0)\,p}{D} + '
+           r'\arcsin(2\sin\alpha - \sin\alpha_t)\big) + \sin\alpha_t\Big)')
+
+
+@_math(GX, 'Mean frame of each group')
+def _gx_mean(ctx):
+    if ctx.reduction == 'Experiment.diffuse_track':
+        return _gx_not(ctx, r'R_{k,ij}', 'each frame is cut alone (no mean frame)')
+    frame = ctx.reduction == 'Experiment.gioxs_frame'
+    legacy = _legacy(ctx)
+    value = _rows(r'\bar R_{g,ij} = \frac{1}{m_g}\sum_{k\in g} R_{k,ij}',
+                  r'R_{k,ij} = \frac{N_{k,ij}}{n_k}' if not legacy else
+                  r'R_{k,ij} = \frac{N_{k,ij}}{n_k}\ \text{(normalised pixel by pixel)}')
+    error = r'\sigma_{\bar R,g,ij} = \frac{1}{m_g}\sqrt{\sum_{k\in g}\sigma^2_{R,k,ij}}'
+    if not legacy:
+        error = _rows(error + r',\qquad \sigma_{R,k,ij} = \frac{\sigma_{k,ij}}{n_k}',
+                      r'a_{k,ij} = \frac{u_M\,N_{k,ij}}{m_g\,n_k}')
+    syms = ((r'g', 'a group of frames: aveframe frames each, in order, the remainder last (all in one by default)'),
+            (r'm_g', 'the frames in group g'))
+    if not legacy:
+        syms += ((r'a_{k,ij}', "frame k's monitor amplitude in the mean (budget model), kept apart from σ"),)
+    if frame:
+        why = 'the Raw data\'s mean frame: every frame in one group, the whole frame (gioxs.mean_frame)'
+    else:
+        known, avef = _arg(ctx, 'aveframe')
+        why = ('%s; only the band\'s columns are read on (#935)'
+               % (('aveframe = %s' % avef if avef is not None else 'all the frames in one group (aveframe None)')
+                  if known else 'the groups (aveframe) are %s' % NOT_RECORDED))
+    return Math(value, error, syms, why=why + ('; the legacy error model' if legacy else ''))
+
+
+def _gx_band(ctx):
+    """(the band's columns as LaTeX, the words): the recipe's band, or the direct beam's column ± 4 by default."""
+    known, band = _arg(ctx, 'band')
+    if known and isinstance(band, (list, tuple)) and len(band) == 2:
+        return r'j_1 = %d,\ j_2 = %d' % (int(band[0]), int(band[1])), 'the band %s' % _said(band)
+    if known:
+        return r'j_{1,2} = \operatorname{int}(j_0 \mp 4)', "the direct beam's column ± 4 (band None)"
+    return r'j_{1,2}\ \text{the band (by default } \operatorname{int}(j_0 \mp 4))', 'the band is %s' % NOT_RECORDED
+
+
+@_math(GX, 'Qz profile of the band')
+def _gx_profile(ctx):
+    if ctx.reduction not in _GX_PROFILES:
+        return _gx_not(ctx, r'P_{g,i}', 'no profile' + (' (the mean frame alone)' if
+                                                        ctx.reduction == 'Experiment.gioxs_frame' else
+                                                        ' (the track cuts each frame)'))
+    ends, words = _gx_band(ctx)
+    value = _rows(r'P_{g,i} = \sum_{j=j_1}^{j_2} \bar R_{g,ij},\qquad ' + ends, _QZ_ROW)
+    error = r'\sigma^2_{P,g,i} = \sum_{j=j_1}^{j_2} \sigma^2_{\bar R,g,ij}'
+    if not _legacy(ctx):
+        error += r',\qquad A_{k,i} = \sum_{j=j_1}^{j_2} a_{k,ij}'
+    return Math(value, error, ((r'i, j', 'row and column'), (r'A_{k,i}', "frame k's monitor amplitude on row i, kept "
+                                                                          "apart (budget model)")) + _GEOMETRY_SYMBOLS,
+                why='%s, both ends included (their int), summed on every row; every group at the first frame\'s '
+                    'geometry (D the header\'s S2D_Dist)' % words)
+
+
+@_math(GX, 'Background and neighbours')
+def _gx_background(ctx):
+    if ctx.reduction not in _GX_PROFILES:
+        return _gx_not(ctx, r'y_{g,i}', 'no profile' + (' (the track takes the background off in its cut)' if
+                                                        ctx.reduction == 'Experiment.diffuse_track' else ''))
+    known, ave = _arg(ctx, 'avepoint')
+    back = ctx.background_factor is not None
+    budget = not _legacy(ctx)
+    mon = (r' + \sum_{k}\Big(\frac{1}{|G|}\sum_{i\in G} A_{k,i}\Big)^2' if budget else '')
+    if back:
+        bval, bvar, bamp = _background_image(ctx)
+        value = _rows(bval, r'P^{B}_{i} = \sum_{j=j_1}^{j_2} B_{ij},\qquad y_{g,i} = P_{g,i} - P^{B}_{i}',
+                      r'\bar y_{g,G} = \frac{1}{|G|}\sum_{i\in G} y_{g,i},\qquad \bar Q_{z,G} = \frac{1}{|G|}'
+                      r'\sum_{i\in G} Q_{z,i}')
+        error = _rows(bvar + r',\qquad \sigma^2_{P^B,i} = \sum_{j=j_1}^{j_2} \sigma^2_{B,ij}',
+                      r'\sigma^2_{\bar y,G} = \frac{1}{|G|^2}\sum_{i\in G}\big(\sigma^2_{P,g,i} + \sigma^2_{P^B,i}'
+                      r'\big)' + mon + (r' + \sum_{l}\Big(\frac{1}{|G|}\sum_{i\in G} A^{B}_{l,i}\Big)^2' if budget
+                                        else ''),
+                      r'A^{B}_{l,i} = \frac{u_M}{K_B\,n^{B}_{l}}\sum_{j=j_1}^{j_2} N^{B}_{l,ij}' if budget else '')
+        syms = _B_SYMBOLS[:3] + ((r'G', 'a group of avepoint neighbouring rows, in order, the last fewer'),
+                                 (r'A^{B}_{l,i}', "background frame l's monitor amplitude on row i (budget model)"))
+        why = ("the background's profile on the sample's rows and Qz, taken off row by row at factor %g (GIXOS "
+               "takes it at 1), then neighbours averaged, the errors exact (#448)" % ctx.background_factor)
+    else:
+        value = (r'\bar y_{g,G} = \frac{1}{|G|}\sum_{i\in G} P_{g,i},\qquad \bar Q_{z,G} = \frac{1}{|G|}'
+                 r'\sum_{i\in G} Q_{z,i}')
+        error = r'\sigma^2_{\bar y,G} = \frac{1}{|G|^2}\sum_{i\in G}\sigma^2_{P,g,i}' + mon
+        syms = ((r'G', 'a group of avepoint neighbouring rows, in order, the last fewer'),)
+        why = 'no background (the record has no background part): the neighbours averaged only'
+    why += '; avepoint = %s' % ave if known else '; avepoint is %s' % NOT_RECORDED
+    return Math(value, error, syms, why=why)
+
+
+def _track_time(known, time):
+    """A track's times (Experiment._track_times): the clock's, the middle of each exposure since the first began, or
+    the exposure's, the counting time accumulated; both where the axis is not recorded."""
+    clock = r't_k = t^{0}_k + \tfrac{1}{2}\Delta t_k - \min_{k\prime} t^{0}_{k\prime}'
+    exposure = r't_k = \sum_{k\prime < k}\Delta t_{k\prime} + \tfrac{1}{2}\Delta t_k'
+    if known:
+        return exposure if time == 'exposure' else clock
+    return clock + r'\quad\text{or}\quad ' + exposure
+
+
+@_math(GX, 'Diffuse track')
+def _gx_track(ctx):
+    if ctx.reduction != 'Experiment.diffuse_track':
+        return _gx_not(ctx, r'y_k', 'not a track')
+    known, direction = _arg(ctx, 'direction')
+    _, band = _arg(ctx, 'band')
+    _, time = _arg(ctx, 'time')
+    _, clip = _arg(ctx, 'ignore_negative')
+    f = ctx.background_factor
+    budget = not _legacy(ctx)
+    inner = r'\frac{N_{k,xy}}{n_k}' + (r' - f\,B_{xy}' if f is not None else '')
+    value = _rows(r'y_k = \sum_{x}\sum_{y\in\mathrm{band}}\Big(%s\Big)' % inner, _track_time(known, time))
+    if budget:
+        error = _rows(r'\sigma^2_{y_k} = \sum_{x}\Big(\sigma^2_{I_{k,x}} - \sum_{q} a^2_{q,x}\Big) + \sum_{q}\Big('
+                      r'\sum_{x} a_{q,x}\Big)^2',
+                      (r'\sigma^2_{\mathrm{frame},k} = \sigma^2_{y_k} - s^2,\qquad s^2\ \text{the same of } f\,B'
+                       r'\text{\ cut alone}') if f is not None else '')
+    else:
+        error = _rows(r'\sigma^2_{y_k} = \sum_{x} \sigma^2_{I_{k,x}}',
+                      (r'\sigma^2_{\mathrm{frame},k} = \sigma^2_{y_k} - s^2') if f is not None else '')
+    syms = ((r'y_k', "frame k's cut (Line cuts: that frame alone, the background off it) summed over its points"),
+            (r'I_{k,x}', "the cut's point x and its error"),
+            (r'a_{q,x}', "the monitor amplitudes of frame k and of each background frame on point x: each key's "
+                         "summed over the points first, as they move every point together (gioxs.cut_total)"),
+            (r's', "the part every frame shares, from the one background subtracted: given to none of the trend's "
+                   "tests (trends.compare gets sigma_frame)"),
+            (r't^{0}_k, \Delta t_k', "frame k's start (the scan's point times) and counting time (Seconds): on the "
+                                      "clock, the middle of each exposure since the first began; on 'exposure', the "
+                                      "counting time accumulated (Experiment._track_times; the clock falls back to "
+                                      "it where it cannot be read)"))
+    if known:
+        where = "the recipe's %s over %s, time %r" % (direction, _said(band) if band is not None else
+                                                      "the direct beam's column ± 4", time)
+    else:
+        where = 'the direction, band and time are %s' % NOT_RECORDED
+    why = where + ('; background at f = %g' % f if f is not None else '; no background')
+    if clip:
+        why += "; ignore negative: the shared part is that of B before the clamp (approximate)"
+    return Math(value, error, syms + (_B_SYMBOLS[:1] + _B_SYMBOLS[3:4] if f is not None else ()), why=why)
+
+
+# ---- GISAXS (Experiment.gisaxs_frame, gisaxs, gisaxs_cut, gisaxs_track; lss_core.gisaxs)
+GS = 'GISAXS'
+_GS_MAPS = ('Experiment.gisaxs', 'Experiment.gisaxs_track')
+
+
+def _gs_raw(ctx):
+    """Whether the frames were taken as read (the raw-counts preference): every row with no divisor, or the
+    recipe's raw_counts."""
+    known, raw = _arg(ctx, 'raw_counts')
+    return bool(raw) if known else (bool(ctx.rows) and all(r.divisor is None for r in ctx.rows))
+
+
+@_math(GS, 'Frames summed')
+def _gs_frames(ctx):
+    track = ctx.reduction == 'Experiment.gisaxs_track'
+    one = track or len(ctx.rows) == 1
+    f = ctx.background_factor
+    if _gs_raw(ctx):
+        return Math(r'D_{ij} = \frac{1}{K}\sum_{k=1}^{K} N_{k,ij}', r'\sigma_{D,ij} = \frac{1}{K}\sqrt{\sum_k '
+                                                                    r'\sigma^2_{k,ij}}',
+                    ((r'K', 'the frames'),), why='the raw counts (a preference): the frames as read, before the '
+                                                 'divisor, their mean where several (cuts.mean_frame); no background')
+    _, clip = _arg(ctx, 'ignore_negative')
+    clip = bool(clip) and f is not None
+    back = r' - f\,B_{ij}' if f is not None else ''
+    if _legacy(ctx) or clip:        # each frame normalised pixel by pixel (Experiment._frame_normalised)
+        value = _rows(r"R'_{k,ij} = R_{k,ij}" + back + (r",\qquad R'_{k,ij} \leftarrow \max(R'_{k,ij},\,0)"
+                                                        if clip else ''),
+                      '' if one else r"D_{ij} = \frac{\sum_k n_k\,R'_{k,ij}}{\sum_k n_k}")
+        error = _rows(r"\sigma'^2_{k,ij} = \sigma^2_{R,k,ij}" + (r' + f^2\,\sigma^2_{B,ij}' if f is not None else ''),
+                      '' if one else r"\sigma_{D,ij} = \frac{\sqrt{\sum_k n_k^2\,\sigma'^2_{k,ij}}}{\sum_k n_k}")
+        why = ('each frame normalised pixel by pixel (%s)%s' % ('the legacy error model' if _legacy(ctx) else
+                                                               'ignore negative', '' if one else
+                                                               ', then weighted by its n (cuts.sum_frames)'))
+    elif one:
+        value = r'D_{k,ij} = \frac{N_{k,ij}}{n_k}' + back
+        error = r'\sigma^2_{D,k,ij} = \frac{\sigma^2_{k,ij}}{n_k^2}' + (r' + f^2\,\sigma^2_{B,ij}' if f is not None
+                                                                        else '')
+        why = ("each frame alone (a track's map is of one frame)" if track else 'one frame, divided as it is')
+    else:
+        value = r'D_{ij} = \frac{\sum_k N_{k,ij}}{\sum_k n_k}' + back
+        error = (r'\sigma^2_{D,ij} = \frac{\sum_k \sigma^2_{k,ij}}{\big(\sum_k n_k\big)^2}' +
+                 (r' + f^2\,\frac{\sum_k n_k^2}{\big(\sum_k n_k\big)^2}\,\sigma^2_{B,ij}' if f is not None else ''))
+        why = "the window's Sum All: the counts summed and divided once by Σ n (cuts.CountSum, #935)"
+    syms = ((r'D_{ij}', 'the frame the map is made of'),)
+    if f is not None:
+        bval, bvar, _ = _background_image(ctx)
+        value, error = _rows(bval, value), _rows(bvar, error)
+        syms += _B_SYMBOLS[:4]
+        why += '; the background at f = %g' % f
+    return Math(value, error, syms, why=why + '; no monitor term: the map carries the counting part only')
+
+
+_GS_PIXEL = _rows(r'\beta_i = \arctan\frac{(i - i_0)\,p}{D} + \arcsin(2\sin\alpha - \sin\alpha_t),\qquad '
+                  r'2\theta_j = \Delta + \arctan\frac{(j - j_0)\,p}{D_h}',
+                  r'Q_{xy,ij} = \frac{2\pi}{\lambda}\sqrt{\max\big(0,\ \cos^2\alpha_t + \cos^2\beta_i - 2\cos\alpha_t'
+                  r'\cos\beta_i\cos 2\theta_j\big)},\qquad Q_{z,i} = \frac{2\pi}{\lambda}\big(\sin\alpha_t + '
+                  r'\sin\beta_i\big)')
+
+
+@_math(GS, 'q map')
+def _gs_map(ctx):
+    if ctx.reduction not in _GS_MAPS:
+        return Math(r'M_c', '', (), applied=False, why='%s: the frame alone, not regridded' % (ctx.reduction or
+                                                                                              'this result'))
+    value = _rows(_GS_PIXEL,
+                  r"M_c = \sum_{p} W_{cp}\,D_p\ \ (c\ \text{inside the pixels' hull}),\qquad M_c = 10^{-10}\ "
+                  r'\text{outside}',
+                  r'Q_{xy}\ \text{bins: } n_{xy} = \max\Big(2,\ \operatorname{int}\frac{N_{\mathrm{col}}\,'
+                  r'(\max Q_{xy} - \min Q_{xy})}{|Q_{xy,0,N_{\mathrm{col}}-1} - Q_{xy,0,0}|}\Big)\ \text{from } '
+                  r"\min\ \text{to}\ \max,\qquad Q_z\ \text{bins: the rows' } Q_{z,i}")
+    error = r'\sigma_{M,c} = \sum_{p} W_{cp}\,\sigma_p'
+    return Math(value, error,
+                ((r'W_{cp}', "the linear regridding: the barycentric coordinates of cell c in the Delaunay triangle of "
+                             "the pixels' (Qxy, Qz) that holds it, three per cell, summing to 1 (scipy's griddata; "
+                             "GISAXSMap.W)"),
+                 (r'D_p', "pixel p of the frame; the pixels whose value or σ is not finite are left out of the "
+                          "triangulation (#840)"),
+                 (r'\sigma_{M,c}', "the map's own σ: the pixels' σ regridded as the values are (the window's), not "
+                                   "the variance of M_c, which the cuts take exactly")) + _GEOMETRY_SYMBOLS,
+                why=('each frame\'s own map, at its own geometry' if ctx.reduction == 'Experiment.gisaxs_track' else
+                     "the first frame's geometry") + '; D_h the S4-S5 pinhole distance above Det_Th 1° with the '
+                                                    'pinhole box, else D')
+
+
+@_math(GS, 'Cuts')
+def _gs_cuts(ctx):
+    if ctx.reduction not in _GS_MAPS:
+        return Math(r'I_x', '', (), applied=False, why='%s: no map, no cut' % (ctx.reduction or 'this result'))
+    known, method = ctx.call is not None, (ctx.call or {}).get('method')
+    if known and method == 'gisaxs':
+        return Math(r'I_x', '', (), applied=False, why='the map alone (the recipe cuts nothing)')
+    _, direction = _arg(ctx, 'direction')
+    _, rng = _arg(ctx, 'range')
+    if not (isinstance(rng, (list, tuple)) and len(rng) == 2):
+        direction = None
+    if direction == 'H':
+        band = r'c \in \mathrm{band}_x = \{(Q_{z,i}, Q_{xy,x}) : %s \le Q_{z,i} \le %s\}' % (_num(rng[0]),
+                                                                                             _num(rng[1]))
+        words = "a qy cut: along Qxy, the band the Qz rows in %s" % _said(rng)
+    elif direction == 'V':
+        band = r'c \in \mathrm{band}_x = \{(Q_{z,x}, Q_{xy,b}) : %s \le Q_{xy,b} \le %s\}' % (_num(rng[0]),
+                                                                                              _num(rng[1]))
+        words = "a qz cut: along Qz, the band the Qxy bins in %s" % _said(rng)
+    else:
+        band = r'c \in \mathrm{band}_x'
+        words = 'the direction and the band are %s' % NOT_RECORDED
+    value = _rows(r'I_x = \sum_{c\,\in\,\mathrm{band}_x} M_c', band)
+    error = r'\sigma^2_{I_x} = \sum_{p} a_{xp}^2\,\sigma_p^2,\qquad a_{xp} = \sum_{c\,\in\,\mathrm{band}_x} W_{cp}'
+    return Math(value, error, ((r'a_{xp}', "pixel p's weight in point x: the cells of a band share pixels, so the "
+                                          "error is exact through W, not the cells' σ in quadrature"),
+                               (r'M_c', 'the map\'s cells, those outside the data adding 1e-10 each and nothing to '
+                                        'the error')),
+                why=words + ', every bin of it, both ends included')
+
+
+@_math(GS, 'Track')
+def _gs_track(ctx):
+    if ctx.reduction != 'Experiment.gisaxs_track':
+        return Math(r'y_k', '', (), applied=False, why='%s: not a track' % (ctx.reduction or 'this result'))
+    f = ctx.background_factor
+    known, time = _arg(ctx, 'time')
+    value = _rows(r'y_k = \sum_{x} I_{k,x},\qquad \bar x_k = \frac{\sum_x x\,I_{k,x}}{y_k}\ \ (y_k > 0)',
+                  _track_time(known, time))
+    error = _rows(r'\sigma^2_{y_k} = \sum_{p}\Big(\sum_x a_{xp}\Big)^2\sigma_p^2,\qquad \sigma^2_{\bar x_k} = '
+                  r'\sum_{p}\Big(\sum_x a_{xp}\,\frac{x - \bar x_k}{y_k}\Big)^2\sigma_p^2',
+                  (r's_k^2 = \sum_{p}\Big(\sum_x a_{xp}\Big)^2 f^2\sigma^2_{B,p},\qquad \sigma^2_{\mathrm{frame},k} = '
+                   r'\sigma^2_{y_k} - s_k^2') if f is not None else '')
+    return Math(value, error, ((r'\bar x_k', "the band's intensity-weighted centroid along the cut's axis, NaN "
+                                             "where y_k is not above 0; its error by the delta method"),
+                               (r's_k', "the background's part of the error, common to the frames where they share "
+                                        "a geometry (trends.compare gets sigma_frame)"),
+                               (r't^{0}_k, \Delta t_k', "frame k's start and counting time, as the diffuse track's")),
+                why=('time %r' % time if known else 'the time axis is %s' % NOT_RECORDED) +
+                    ('; background at f = %g' % f if f is not None else '; no background'))
+
+
+# ---- Reflectivity (Experiment.reflectivity; lss_core.reflectivity, patching, covariance_export)
+RF = 'Reflectivity'
+ALS_NIELSEN = ('J. Als-Nielsen and D. McMorrow, Elements of Modern X-ray Physics, 2nd ed., Wiley, 2011, ch. 3 '
+               '(the Fresnel reflectivity of a sharp interface)')
+
+
+def _terms_words(ctx):
+    """The budget model's counting scale, excess fraction and low-background count as recorded, or their names."""
+    t = ctx.error_terms if isinstance(ctx.error_terms, dict) else None
+    if t and t.get('mode') == 'budget':
+        return 's = %g, X = %g, b_0 = %g (the recorded error model)' % (
+            t.get('counting_scale', 1.0), t.get('excess_fraction', 0.0), t.get('low_background', 3.5))
+    return ("s, X and b_0 the error model's counting scale, excess fraction and low-background count (not recorded "
+            "here; the default model's are 1.08, 0.00135 and 3.5)")
+
+
+@_math(RF, 'ROI boxes')
+def _rf_boxes(ctx):
+    known, slit = _arg(ctx, 'slit')
+    _, theta = _arg(ctx, 'bg_offset')
+    _, direction = _arg(ctx, 'direction')
+    if not (isinstance(slit, (list, tuple)) and len(slit) == 2):
+        slit = None
+    sizes = (r',\qquad s_x = %d,\ s_y = %d' % (int(slit[0]), int(slit[1]))) if slit else ''
+    if direction == 'V':
+        beside = (r'\square_{1,2}:\ \text{the same box at rows } i_c \pm \Delta,\quad \Delta = \frac{\pi}{180}\,'
+                  r'\theta_{\mathrm{bg}}\,\frac{D}{p}\,\frac{s_y - 2}{s_y}\ \text{(as int)}')
+    else:
+        beside = (r'\square_{1,2}:\ \text{the same box at columns } j_c \mp \Delta,\quad \Delta = \frac{\pi}{180}\,'
+                  r'\theta_{\mathrm{bg}}\,\frac{D}{p}\,\frac{s_x - 2}{s_x}\ \text{(as int)}')
+    value = _rows(r'r_k = \frac{S_k - \tfrac{1}{2}\big(B_{1,k} + B_{2,k}\big)}{M_k},\qquad S_k = f_S\sum_{(i,j)'
+                  r'\in\square_S} N_{k,ij},\quad B_{1,2,k} = f_B\sum_{(i,j)\in\square_{1,2}} N_{k,ij}',
+                  r'\square_S = [i_c - h_y,\ i_c + h_y]\times[j_c - h_x,\ j_c + h_x],\quad h = \Big\lfloor\frac{s - 1}'
+                  r'{2}\Big\rfloor' + sizes, beside)
+    if _legacy(ctx):
+        error = (r'\sigma^2_{r,k} = \sigma^2_S + \tfrac{1}{4}\big(\sigma^2_{B_1} + \sigma^2_{B_2}\big),\qquad '
+                 r'\sigma^2_{\square} = \frac{f^2}{M_k^2}\sum_{\square}\Big(\sigma^2_{k,ij} + '
+                 r'\frac{N^2_{k,ij}}{M_k}\Big)')
+        terms = 'the legacy error model: the monitor\'s Poisson term on each pixel'
+    else:
+        error = _rows(r'\sigma^2_{r,k} = s^2\Big(c_S^2 + \tfrac{1}{4}\big(c_{B_1}^2 + c_{B_2}^2\big)\Big) + '
+                      r'\big(u_M\,r_k\big)^2 + \big(X\,r_k\big)^2',
+                      r'c^2_{\square} = \frac{f^2}{M_k^2}\sum_{\square}\sigma^2_{k,ij}\ \ \big(+\,(\kappa f)^2\ '
+                      r'\text{each where the background boxes hold fewer than } b_0 \text{ counts each on average}'
+                      r'\big)')
+        terms = _terms_words(ctx)
+    syms = ((r'(i_c, j_c)', "the spot: the intensity-weighted centre of the 5 × 5 box about the brightest pixel "
+                            "within ± 3 of the beam pixel (the header's, x mirrored), rounded (TwoDDetector."
+                            "peakLocate); on the 1M the spot is followed frame by frame (reflectivity.SpotTrack)"),
+            (r's_x, s_y', 'the slit across and along the reflection (pixels); the first frame of each scan (or every '
+                          'one with low_qz_slit) at 0.02 < Qz < 0.03 takes a height of 5'),
+            (r'f_S, f_B', 'n / m, a box\'s pixels over those summed: camserver\'s −2 and the module edge never summed, '
+                          'the edge ramp kept out of the background boxes (#391); 1 where none is left out'),
+            (r'\theta_{\mathrm{bg}}', 'the background offset (degrees), at the sample-detector distance D'),
+            (r'\kappa', "one count in the frame's units (TwoDDetector.countScale)"))
+    words = ("the recipe's slit %s, background %s° %s" % (_said(slit), _said(theta), 'beside the spot'
+                                                          if direction != 'V' else 'above and below')
+             if known else 'the slit, the offset and the direction are %s (defaults: (21, 11), 0.5°, beside)'
+             % NOT_RECORDED)
+    used = len(ctx.rows) - len(ctx.left_out)
+    left = ('; %d of %d frames used (the others left out: %s)' % (used, len(ctx.rows), ', '.join(sorted(
+        {str(w).split(' (')[0] for _s, _p, w in ctx.left_out}))) if ctx.left_out else '')
+    return Math(value, error, syms, why='%s; %s%s' % (words, terms, left))
+
+
+@_math(RF, 'Absorbers out')
+def _rf_absorbers(ctx):
+    if not ctx.pre.absorbers:
+        return Math(r'r_k \leftarrow r_k', '', (), applied=False,
+                    why='the absorbers kept in (the absorbers badge): R and R/R_F are the same either way (I57)')
+    value = _rows(r'r_k \leftarrow A(n_s)\,r_k,\qquad \sigma_{r,k} \leftarrow A(n_s)\,\sigma_{r,k},\qquad A(n_s) = '
+                  r'\frac{1}{T(n_s, E)}',
+                  r'\rho_j \leftarrow \rho_j\,\frac{A(n_a)}{A(n_b)}\ \ \text{(the step of the foils at join } j'
+                  r'\text{, in the new units of the rows: 1 for the calibrated foils)}')
+    foils = ('the calibrated foils where they are known at the energy, else 50 µm Al per unit'
+             if ctx.pre.calibrated_foils else '50 µm Al per unit')
+    return Math(value, '', ((r'n_s', "the scan's absorber setting (#A; 0 where missing)"),
+                            (r'T(n, E)', "the absorbers' transmission at the scan's energy (#W): %s" % foils),
+                            (r'\rho_j', "the foils' step between the two scans of join j (the prior of the patch)")),
+                why="each scan's own model (absfac is not read here); a factor not known at the energy: kept in, "
+                    "and the notes say so")
+
+
+def _patch_options(ctx):
+    """The patch's options as the recipe records them (the method, the output, the step errors, the foil prior, the
+    between-scan term, typed factors), each at the method's default where not given."""
+    known = ctx.call is not None
+    get = {k: _arg(ctx, k)[1] for k in ('method', 'output', 'step_error', 'foil_prior', 'between_scans', 'factors',
+                                        'drops')}
+    method = get['method'] or 'joint'
+    output = 'averaged' if method == 'legacy' or get['factors'] else (get['output'] or 'stitched')
+    return known, method, output, get
+
+
+@_math(RF, 'Patch')
+def _rf_patch(ctx):
+    known, method, output, opt = _patch_options(ctx)
+    if known and method == 'legacy':
+        return Math(_rows(r'\hat f_j = \text{the ratio of scan } b \text{ (interpolated at the overlap points of the '
+                          r'curve) to the curve so far}',
+                          r'\text{scan } b \times \hat f_j \text{ merged into the curve, the overlap averaged,}'
+                          r'\text{ the error of the factor folded into its points}'), '',
+                    ((r'b', 'the scan being joined'),),
+                    why="the legacy patch (method='legacy', the window's files before 2026-11-22: "
+                        "stitching.fitted_factor and stitching.join); no closed form is written here")
+    fit = _rows(r'\hat\theta_j = \arg\max_{\theta}\ \ell_j(\theta),\qquad \ell_j = \sum_{i\in w_j}\frac{y_i\ln\mu_i - '
+                r'\mu_i}{\kappa_i},\qquad \kappa_i = \frac{\sigma_i^2}{\max(|y_i|,\,\sigma_i)}',
+                r'\mu_i = R_F(q_i)\,\exp\Big(\sum_{k=0}^{m} c_k u_i^k - \delta_j\,[i \in b]\Big),\qquad u = \frac{q - '
+                r'\bar q}{\Delta q},\qquad \theta = (c_0,\dots,c_m,\delta_j)')
+    prior = opt['foil_prior'] if known else True
+    chain = _rows(r'\delta^{\mathrm{post}} = \big(C^{-1} + P^{-1}\big)^{-1}\big(C^{-1}\hat\delta + P^{-1}\delta_0\big)'
+                  r'\ \ \text{(the joins where the prior is used)},\qquad \phi_m = \sum_{j<m}\delta^{\mathrm{post}}_j'
+                  if prior else r'\phi_m = \sum_{j<m}\hat\delta_j')
+    if output == 'averaged':
+        out = (r'\text{scan } b \times e^{\hat\delta_j} \text{ merged into the curve so far, the overlap averaged, the '
+               r'error of the factor folded into its points}')
+    elif output == 'points':
+        out = r'y_i = r_i\,e^{\phi_{m(i)}}\ \ \text{(every point kept)}'
+    else:
+        out = (r'y_i = r_i\,e^{\phi_{m(i)}},\qquad \bar y = \frac{\sum w\,y}{\sum w},\ w = \sigma_{\mathrm{meas}}^{-2}'
+               r'\ \text{at coincident } Q_z')
+    value = _rows(fit, chain, out)
+    boot = (opt['step_error'] or 'bootstrap') == 'bootstrap' if known else None
+    inflate = r'\max\Big(1,\ \sqrt{\chi^2_j/\nu_j}\Big)'
+    by_boot = (r'\sigma_{\delta_j} = \mathrm{SD}\big(\hat\delta^{*}_j\big)\,' + inflate +
+               r'\ \ \text{(the guard over parametric draws)}')
+    by_fit = r'\sigma_{\delta_j} = \sqrt{\big[(J^{\top} V^{-1} J)^{-1}\big]_{\delta\delta}}\,' + inflate
+    err = by_boot if boot else by_fit if known else by_boot + r'\quad\text{or}\quad ' + by_fit
+    error = _rows(r'\chi^2_j = \sum_{i\in w_j}\frac{(y_i - \mu_i)^2}{\kappa_i\,\mu_i},\qquad V = \mathrm{diag}(\kappa_i'
+                  r'\mu_i),\qquad ' + err,
+                  r'C_{jj} = \sigma^2_{\delta_j} + X_j^2,\qquad \Sigma_\phi = L\,C^{\mathrm{post}}L^{\top}',
+                  '' if output == 'averaged' else
+                  r'\sigma_i^2 = \sigma^2_{\mathrm{meas},i} + y_i^2\,\big(W\Sigma_\phi W^{\top}\big)_{ii},\qquad '
+                  r'\sigma_{\mathrm{meas},i} = \sigma_i\,e^{\phi_{m(i)}}')
+    syms = ((r'w_j', "join j's window: the overlap [min q_b, max q_a] and n_ext points either side; the guard tries "
+                     "2, 1 and 0 points either side, the order m rising from 4 (from 2 on the overlap alone), and "
+                     "keeps the first fit with p(χ²) ≥ 0.7, else the best"),
+            (r'y_i, \sigma_i', 'the rows (r, σ) of the two scans in the window, scan b the one being joined'),
+            (r'R_F', "the Fresnel curve at patching's Qc (0.0217) and no Qoff, whatever the reduction's"),
+            (r'\ell_j', "the quasi-Poisson log-likelihood: its score Σ J (y − μ)/(κμ) = 0 is solved by Gauss-Newton "
+                        "from the weighted least squares in ln y"),
+            (r'\hat\delta^{*}_j', 'the guard refitted on draws from its own curve with the variance law κμ '
+                                  '(patching.bootstrap_step_error)'),
+            (r'\delta_0, P', "the foils' steps and their covariance (shared foils correlate them), used at a join "
+                             "where Monc/Monp moves less than 3 % and |z| ≤ 3, marginalised elsewhere"),
+            (r'X_j', 'the between-scan step term (patching.between_scan_term; 0 where off)'),
+            (r'L, W', "L: ones on and below the diagonal; W: each point's weight on the scans' log scales (one-hot, "
+                      "split where coincident points are averaged)"))
+    why = ("the joint fit (method 'joint'), output %r, step errors %s, foil prior %s, between-scan term %s; the "
+           "fit's error is inflated by √(χ²/ν) where that is above 1 (patching's inflate-only rule)"
+           % (output, boot and "'bootstrap'" or "'sandwich'", 'on' if prior else 'off',
+              'on' if opt['between_scans'] is None or opt['between_scans'] else 'off')
+           if known else "the default joint fit, stitched, with the foil prior and the between-scan term; the "
+                         "options are %s" % NOT_RECORDED)
+    if known and opt['factors']:
+        why += '; typed join factors used as given (the averaged chain)'
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(RF, 'R and R/R_F')
+def _rf_finish(ctx):
+    known, qc = _arg(ctx, 'qc')
+    _, qoff = _arg(ctx, 'qoff')
+    _, nf = _arg(ctx, 'norm_factor')
+    _, rrf = _arg(ctx, 'rrf')
+    _, smear = _arg(ctx, 'rf_smear')
+    nfac = r'\,N_f' if (not known or nf is not None) else ''
+    norm = (r'R_i = \frac{y_i}{\nu%s},\qquad \nu = \max_{Q_{z,i} < Q_c} y_i\ \ (\text{where the first point of the '
+            r'curve lies below } Q_c,\ \text{else } 1)' % nfac)
+    fres = (r'\Big(\frac{R}{R_F}\Big)_i = \frac{R_i}{R_F(Q_{z,i} + Q_{\mathrm{off}})},\qquad R_F(q) = \Big(\frac{q - '
+            r'\sqrt{q^2 - Q_c^2}}{q + \sqrt{q^2 - Q_c^2}}\Big)^2\ (q \ge Q_c),\quad 1\ (q < Q_c)')
+    if known:
+        fres += r',\qquad Q_c = %s,\ Q_{\mathrm{off}} = %s' % (_num(qc), _num(qoff))
+    made = rrf or not known
+    value = _rows(norm, fres if made else '')
+    error = _rows(r'\sigma_{R,i} = \frac{\sigma_i}{\nu%s}' % nfac,
+                  r'\sigma_{R/R_F,i} = \frac{\sigma_{R,i}}{R_F(Q_{z,i} + Q_{\mathrm{off}})}' if made else '')
+    why = ("R sorted by Qz, on its raw Qz; R/R_F in the patch's order at Qz + Qoff (I55); ν's own error is not "
+           "carried (a free overall scale: its relative error is in the covariance sidecar)")
+    if known and nf is not None:
+        why += '; the typed norm factor N_f = %g' % nf
+    if known and not rrf:
+        why += '; no R/R_F (rrf=False)'
+    if smear:
+        why += '; R_F smeared by the Qz resolution, with absorption (fresnel.rf_of): the formula above is the sharp one'
+    if not known:
+        why += '; Qc, Qoff and the norm factor are %s' % NOT_RECORDED
+    return Math(value, error, ((r'y_i, \sigma_i', 'the patched curve and its error column'),
+                               (r'N_f', 'a typed norm factor (1 where none)')),
+                why=why, refs=(ALS_NIELSEN,) if made else ())
+
+
 # ---------------------------------------------------------------- the records
 @dataclass(frozen=True)
 class Operation:
@@ -421,6 +1299,7 @@ class Operation:
     def from_dict(cls, d):
         m = dict(d['math'])
         m['symbols'] = tuple(tuple(s) for s in m.get('symbols', ()))
+        m['refs'] = tuple(m.get('refs', ()))                 # a derivation of version 1 has none
         return cls(d['kind'], d['step'], d['function'], d['gives'], Math(**m),
                    tuple(tuple(s) for s in d.get('settings', ())), tuple(tuple(v) for v in d.get('values', ())))
 
@@ -473,6 +1352,8 @@ class Derivation:
                 lines.append('   %s' % o.math.value)
             for name, text in o.values:
                 lines.append('   %s: %s' % (name, text))
+            for ref in o.math.refs:
+                lines.append('   source: %s' % ref)
         lines += ['Note: %s' % n for n in self.notes]
         return '\n'.join(lines)
 
@@ -536,6 +1417,8 @@ def _latex_item(o):
         out.append(r'\\ where ' + '; '.join(r'$%s$ %s' % (s, tex(m)) for s, m in o.math.symbols) + '.')
     if o.values:
         out.append(r'\\ Values used: ' + '; '.join(r'%s: %s' % (tex(n), tex(v)) for n, v in o.values) + '.')
+    if o.math.refs:
+        out.append(r'\\ Source: ' + '; '.join(tex(r) for r in o.math.refs) + '.')
     return out
 
 
@@ -695,35 +1578,72 @@ def _chain_steps(kind, experiment):
     return steps[:names.index(red.after) + 1]
 
 
-def derive(prov, experiment=None):
+def derive(prov, experiment=None, own=True):
     """The ``Derivation`` of a result from its ``Provenance``: each step of its chain with its mathematics under the
-    resolved settings and the values its rows used, then the experiment's own steps (``EXPERIMENT_OF``; their
-    formulas to come). A record of parts gives one Derivation per part."""
+    resolved settings and the values its rows used, then the experiment's own steps (``EXPERIMENT_OF``; ``_own``:
+    their formulas where written, #960 item 5, else "formula to come"). A record of parts gives one Derivation per
+    part, each its chain only, and the experiment's own steps once, after them, where they act on what the parts'
+    chains gave (the frames' and the background's, #961 row 4). ``own``: False leaves the own steps out."""
     experiment = experiment or EXPERIMENT_OF.get(prov.reduction, '')
     if prov.parts:
-        parts = tuple(derive(p, experiment) for p in prov.parts)
-        return Derivation(prov.reduction, '', prov.describe(), _own(experiment, prov), parts, tuple(prov.notes),
-                          sum(p.rows for p in parts))
+        parts = tuple(derive(p, experiment, own=False) for p in prov.parts)
+        return Derivation(prov.reduction, '', prov.describe(), _own(experiment, prov) if own else (), parts,
+                          tuple(prov.notes), sum(p.rows for p in parts))
     ctx = Context(prov.pre, prov.kind, tuple(prov.rows), getattr(prov, 'flat_field_reading', '') or '',
                   getattr(prov, 'errors', '') or '', prov.divided_by, prov.gain_applied)
     ops = []
     # a background part (#961 row 4): B is made by the whole chain (Experiment._background_image), and no more
-    background = prov.reduction == 'background'
+    background = prov.reduction == prereduce.BACKGROUND
     for step in chains.CHAINS[prov.kind] if background else _chain_steps(prov.kind, experiment):
         m = MATH[(prov.kind, step.name)](ctx)
         ops.append(Operation(prov.kind, step.name, step.function, step.gives, m, _settings(step, prov.pre),
                              _values(prov.kind, step.name, prov.rows)))
-    if not background:
+    if not background and own:
         ops += _own(experiment, prov)
     return Derivation(prov.reduction, prov.kind, prov.describe(), tuple(ops), (), tuple(prov.notes), len(prov.rows))
 
 
+def own_context(prov):
+    """The ``Context`` of an experiment's own steps for the record ``prov``: the settings, rows, reading and error
+    model of its frames (its first part that is not a background, or itself), the factor and rows of its background
+    part, and the recipe's call that made it (``call_of``), the error model's terms and the rows left out."""
+    parts = prov.parts or (prov,)
+    back = next((p for p in parts if p.reduction == prereduce.BACKGROUND), None)
+    main = next((p for p in parts if p.reduction != prereduce.BACKGROUND), prov)
+    em = prov.error_model if isinstance(prov.error_model, dict) else main.error_model
+    return Context(main.pre, main.kind, tuple(main.rows), getattr(main, 'flat_field_reading', '') or '',
+                   getattr(main, 'errors', '') or '', main.divided_by, main.gain_applied, prov.reduction,
+                   call_of(prov), None if back is None else back.background_factor,
+                   () if back is None else tuple(back.rows),
+                   (em or {}).get('terms') if isinstance(em, dict) else None,
+                   tuple(x for p in parts for x in p.left_out))
+
+
+def _written(fn, ctx):
+    """``fn(ctx)``; where the recipe's values cannot be read into the formula (a recipe is a file a user can edit),
+    the general formula, as without a recipe, its ``why`` saying so: a derivation never stops a save or an export."""
+    try:
+        return fn(ctx)
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:
+        m = fn(dataclasses.replace(ctx, call=None))
+        return dataclasses.replace(m, why="%s (the recipe's values could not be read: %s)" % (m.why, e))
+
+
 def _own(experiment, prov):
+    """The experiment's own steps (``chains.EXPERIMENTS``) for the record ``prov``: each with its mathematics where
+    ``MATH`` holds it, keyed (experiment, step), and the values it used (``_own_values``); "formula to come" for the
+    experiments not written yet (#960 item 5)."""
     red = chains.EXPERIMENTS.get(experiment)
     if red is None:
         return ()
-    return tuple(Operation(experiment, s.name, s.function, s.gives, Math(why=TO_COME), _settings(s, prov.pre))
-                 for s in red.steps)
+    ctx = own_context(prov)
+    out = []
+    for s in red.steps:
+        fn = MATH.get((experiment, s.name))
+        m = Math(why=TO_COME) if fn is None else _written(fn, ctx)
+        vals = _own_values(experiment, s.name, ctx) if fn is not None and m.applied else ()
+        out.append(Operation(experiment, s.name, s.function, s.gives, m, _settings(s, prov.pre), vals))
+    return tuple(out)
 
 
 # ---------------------------------------------------------------- the command line

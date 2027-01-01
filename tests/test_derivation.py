@@ -5,6 +5,7 @@ derivation, built from its provenance and the chains (lss_core.derivation).
 The check that the mathematics written down is the code's: on real frames (the public NX file), the value a reduction
 gave times the normalisation number the derivation writes, n = M / (A(n) g), is the frame's counts as read from its
 file, under every divisor and with the absorbers or the gain off (the invariant table of docs/physics_notes.md)."""
+import dataclasses
 import json
 import os
 import shutil
@@ -31,9 +32,27 @@ def _op(d, step):
 
 
 # ---------------------------------------------------------------- every step says its mathematics
-def test_every_step_of_every_chain_has_its_mathematics_and_nothing_else_does():
+def test_every_step_of_every_chain_and_of_the_experiments_done_has_its_mathematics_and_nothing_else_does():
+    """#960 item 5: the experiments' own steps get theirs one experiment at a time (``DONE``); the others' are to
+    come (until 2027-01-01 only the chains' steps had any)."""
     want = {(k, s.name) for k, steps in chains.CHAINS.items() for s in steps}
+    want |= {(e, s.name) for e in D.DONE for s in chains.EXPERIMENTS[e].steps}
     assert set(D.MATH) == want
+    assert set(D.DONE) <= set(chains.EXPERIMENTS)
+
+
+def test_the_recipe_s_defaults_are_the_methods():
+    """The positional arguments and keyword defaults the formulas read when a recorded call leaves them out are
+    Experiment's own (a default changed in the code must be changed here too)."""
+    import inspect
+    from lss_core.experiment import Experiment
+    for method, names in D.POSITIONAL.items():
+        sig = inspect.signature(getattr(Experiment, method)).parameters
+        assert tuple(list(sig)[1:len(names) + 1]) == names, method
+        own = getattr(Experiment, {'gisaxs_cut': 'gisaxs', 'gisaxs_track': 'gisaxs'}.get(method, method))
+        params = dict(inspect.signature(own).parameters, **sig)
+        for key, value in D.DEFAULTS.get(method, {}).items():
+            assert params[key].default == value, (method, key)
 
 
 def test_every_reduction_named_goes_to_an_experiment_of_the_chains():
@@ -62,7 +81,9 @@ def test_a_chain_stops_where_its_experiment_leaves_it_and_the_experiments_steps_
     g = D.derive(_prov('pilatus', reduction='Experiment.gid'))
     assert [o.step for o in g.operations if o.kind == 'pilatus'][-1] == 'Gain'
     own = [o for o in d.operations if o.kind == 'Reflectivity']
-    assert all(not o.math.value and o.math.why == D.TO_COME for o in own)        # their formulas are to come
+    assert all(o.math.value and o.math.why for o in own)                # written since #960 item 5
+    gid = [o for o in g.operations if o.kind == 'GID']
+    assert gid and all(not o.math.value and o.math.why == D.TO_COME for o in gid)   # GID's formulas are to come
 
 
 # ---------------------------------------------------------------- the settings choose the mathematics
@@ -129,13 +150,17 @@ def test_a_record_of_parts_gives_a_derivation_of_parts():
 
 def test_a_background_part_goes_through_the_whole_chain_and_no_further():
     """#961 row 4: B is made by the whole chain (Experiment._background_image) whatever the experiment, so a GID map's
-    background part has every Pilatus step and none of GID's own; the frames' part leaves at GID's Gain as before."""
-    frames, back = D.derive(prereduce.with_background(
+    background part has every Pilatus step and none of GID's own; the frames' part leaves at GID's Gain as before.
+    GID's own steps act on both parts' results: since #960 item 5 they are written once, after the parts (before,
+    the frames' part and the whole each had them)."""
+    whole = D.derive(prereduce.with_background(
         _prov('pilatus', reduction='Experiment.gid'),
-        _prov('pilatus', reduction='background', background_factor=1.0))).parts
+        _prov('pilatus', reduction='background', background_factor=1.0)))
+    frames, back = whole.parts
     assert [o.step for o in back.operations] == [s.name for s in chains.CHAINS['pilatus']]
     assert 'Normalise the frame' not in [o.step for o in frames.operations if o.kind == 'pilatus']
-    assert any(o.kind == 'GID' for o in frames.operations) and not any(o.kind == 'GID' for o in back.operations)
+    assert not any(o.kind == 'GID' for o in frames.operations) and not any(o.kind == 'GID' for o in back.operations)
+    assert [o.step for o in whole.operations] == [s.name for s in chains.EXPERIMENTS['GID'].steps]
 
 
 # ---------------------------------------------------------------- the mathematics is the code's
@@ -203,6 +228,13 @@ def _full():
 def test_json_round_trips():
     d = _full()
     assert D.Derivation.from_dict(json.loads(json.dumps(d.to_dict()))) == d
+    for record in _own_records():                     # the experiments' formulas, their values and sources too
+        d = D.derive(record)
+        assert D.Derivation.from_dict(json.loads(json.dumps(d.to_dict()))) == d
+    old = _full().to_dict()                           # a derivation of version 1: no step has 'refs'
+    for o in old['operations']:
+        o['math'].pop('refs')
+    assert all(o.math.refs == () for o in D.Derivation.from_dict(old).operations)
 
 
 def test_latex_is_balanced_and_escapes_its_text():
@@ -228,20 +260,46 @@ def test_the_flow_charts_have_a_node_per_step_and_dash_the_steps_that_did_not_ap
     assert g.count('style=dashed, fontcolor') == sum(not o.math.applied for o in d.operations)
 
 
+def _compiles(tmp_path, d, name='derivation'):
+    src = tmp_path / ('%s.tex' % name)
+    src.write_text(d.to_latex(standalone=True), encoding='utf-8')
+    r = subprocess.run(['pdflatex', '-interaction=nonstopmode', '-halt-on-error', src.name], cwd=str(tmp_path),
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout[-2000:]
+    assert (tmp_path / ('%s.pdf' % name)).stat().st_size > 1000
+
+
 @pytest.mark.skipif(shutil.which('pdflatex') is None, reason='no pdflatex here')
 def test_the_latex_compiles(tmp_path):
-    """Every chain's words and formulas, in a record of parts of all three kinds of data."""
+    """Every chain's words and formulas, in a record of parts of all three kinds of data; and each experiment's own
+    formulas written so far (#960 item 5), under the settings that choose each of their forms."""
     rows = (Factors.of(4, 0, 1.0e5, 1.0, absorber=0, absorber_factor=1.0, real_live=1.1),)
     whole = Provenance.combined([_prov('pilatus', P(bad_pixel_iterations=1), errors='budget',
                                        flat_field_reading='exact'),
                                  _prov('vortex', rows=rows), _prov('columns', P(by='time'), rows=rows)],
                                 'Experiment.dynamics')
-    src = tmp_path / 'derivation.tex'
-    src.write_text(D.derive(whole).to_latex(standalone=True), encoding='utf-8')
-    r = subprocess.run(['pdflatex', '-interaction=nonstopmode', '-halt-on-error', src.name], cwd=str(tmp_path),
-                       capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0, r.stdout[-2000:]
-    assert (tmp_path / 'derivation.pdf').stat().st_size > 1000
+    _compiles(tmp_path, D.derive(whole))
+    for k, record in enumerate(_own_records()):
+        _compiles(tmp_path, D.derive(record), 'own%d' % k)
+
+
+def _own_records():
+    """Records of each experiment written (#960 item 5) under the settings that choose each form of its formulas."""
+    fits = "\nfits = cut.fit(FitOptions(shape='pseudo-voigt'))"
+    return [_rf_record(), _rf_record(foil_prior=False, step_error='sandwich', output='points', errors='legacy'),
+            _rf_record(text="ref = exp.reflectivity([6, 7], method='legacy', norm_factor=2.0)"),
+            _rf_record(pre=P(absorbers=False), rrf=False), _rf_record(recipe=False),
+            _gs_record('Experiment.gisaxs_frame'), _gs_record(call='gisaxs_cut'), _gs_record(call=None),
+            _gs_record('Experiment.gisaxs_track', call='gisaxs_track', errors='legacy', ignore_negative=True),
+            _gx_record(), _gx_record(background=False, band=None, errors='legacy'),
+            _gx_record('Experiment.gioxs_frame', background=False),
+            _gx_record('Experiment.diffuse_track', factor=0.7, ignore_negative=True), _gx_record(recipe=False),
+            _cut_record(summed=True, fit=fits), _cut_record(summed=False, ignore_negative=True),
+            _cut_record(summed=True, errors='legacy'), _cut_record(recipe=False),
+            _cut_record(background=False, direction='Q V', rng=(-0.01, 0.01), axes='beta-alpha'),
+            _cut_record(background=False, direction='Pix H', rng=(50, 56), axes='Qxy'),
+            _cut_record(background=False, direction='Q H', rng=(0.02, 0.03), axes='Qxy'),
+            _cut_record(background=False, direction='Q H', rng=(0.02, 0.03))]
 
 
 def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_path, capsys):
@@ -255,3 +313,693 @@ def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_
     assert open(tex).read().startswith('\\documentclass') and open(mmd).read().startswith('flowchart TD')
     assert open(dot).read().startswith('digraph')
     assert D.main([path]) == 0 and 'How Experiment.cut was made' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- the experiments' own formulas (#960 item 5)
+def _with_recipe(prov, *recipes):
+    """``prov`` with the recipe File › Export… records (``expgui.madewith.recipe_record``)."""
+    import dataclasses
+    from expgui import madewith
+    return dataclasses.replace(prov, recipe=madewith.recipe_record(list(recipes), SPEC))
+
+
+def _cut_record(summed=True, background=True, factor=0.7, recipe=True, direction='Pix V', rng=(40, 52), **kw):
+    from lss_core import cuts
+    fit = kw.pop('fit', '')
+    prov = _prov('pilatus', reduction='Experiment.cut', errors=kw.pop('errors', 'budget'), flat_field_reading='exact')
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=factor))
+    if not recipe:
+        return prov
+    text = cuts.script(SPEC, [6], direction, rng, summed=summed, background={6: [1, 2]} if background else None,
+                       background_factor=factor, **kw)
+    return _with_recipe(prov, text + fit)
+
+
+def _own_ops(d, experiment):
+    return {o.step: o for o in d.operations if o.kind == experiment}
+
+
+def test_a_line_cut_s_formulas_follow_its_record():
+    """What the recipe and the background part record chooses each step's formula: the factor, summed or not, ignore
+    negative, the direction and range, a peak fit; without a recipe the formulas stay general and say so."""
+    fits = "\nfits = cut.fit(FitOptions(shape='lorentzian', background='quadratic'))"
+    summed = _own_ops(D.derive(_cut_record(summed=True, fit=fits)), 'Line cuts')
+    b, s, c, p = (summed[k] for k in ('Background subtracted', 'Sum All', 'Cut', 'Peak fits'))
+    assert b.math.applied and 'f = 0.7' in b.math.value and '\\sum_k n_k^2' in b.math.error
+    assert dict(b.values)['f'] == '0.7' and dict(b.values)['K_B'] == '2'
+    assert s.math.applied and s.math.value == 'R_{\\Sigma,ij} = \\frac{\\sum_k N_{k,ij}}{\\sum_k n_k}'
+    assert 'j_1 = 40,\\ j_2 = 52' in c.math.value and 'x_i = i' in c.math.value and 'a_{q,ij}' in c.math.error
+    assert p.math.applied and '4\\,(x-c)^2' in p.math.value and 'quadratic' in dict(p.math.symbols)['b_k']
+    assert 'not scaled' in p.math.why and p.math.refs == (D.BEVINGTON,)
+    one = _own_ops(D.derive(_cut_record(summed=False)), 'Line cuts')
+    assert not one['Sum All'].math.applied and not one['Peak fits'].math.applied
+    assert one['Background subtracted'].math.value.count("R'_{k,ij} = \\frac{N_{k,ij}}{n_k} - f\\,B_{ij}") == 1
+    clipped = _own_ops(D.derive(_cut_record(summed=True, ignore_negative=True)), 'Line cuts')
+    assert '\\max(R' in clipped['Background subtracted'].math.value
+    assert 'weighted by their n' in clipped['Sum All'].math.why
+    legacy = _own_ops(D.derive(_cut_record(summed=False, errors='legacy')), 'Line cuts')
+    assert 'M_l^3' in legacy['Background subtracted'].math.error and 'a_{q' not in legacy['Cut'].math.error
+    none = _own_ops(D.derive(_cut_record(background=False)), 'Line cuts')
+    nothing = none['Background subtracted'].math
+    assert not nothing.applied and 'no background part' in nothing.why
+    bare = _own_ops(D.derive(_cut_record(recipe=False)), 'Line cuts')
+    assert all(o.math.applied and o.math.value for o in bare.values())
+    assert all(D.NOT_RECORDED in bare[k].math.why for k in ('Sum All', 'Cut', 'Peak fits'))
+    assert 'or, frames summed' in bare['Background subtracted'].math.value
+
+
+def _frame_counts(exp, scan):
+    """{point: (counts, σ)} of the frames of ``scan`` as the reductions read them (the flat field as the record
+    resolved it, no bad-pixel pass): the formulas' N and σ."""
+    from TwoDDetector import TwoDDetector
+    reading = prereduce.flat_field_reading(P())
+    out = {}
+    for f in exp.frames([scan]):
+        det = TwoDDetector('Pilatus')
+        det.exact_flat_field = reading == 'exact'
+        det.openFile(f.path, bad_pix=0, bad_fac=1)
+        out[f.index] = (np.array(det.imageData, float), np.array(det.errorData, float))
+    return out
+
+
+def _u_m(monitor):
+    """u_M, the monitor's relative error in the default error model (the chain's Monitor error model)."""
+    from lss_core import errors
+    return float(errors.DEFAULT.monitor.relative(monitor))
+
+
+def _same(got, want, scale, rtol=1e-12):
+    """|got − want| ≤ rtol × scale wherever both are finite (the scale: the sum of the magnitudes that go into want,
+    so that a difference of two large terms is judged by them); at least 100 points compared."""
+    got, want, scale = (np.asarray(a, float) for a in (got, want, scale))
+    ok = np.isfinite(got) & np.isfinite(want)
+    assert ok.sum() >= 100
+    assert np.all(np.abs(got[ok] - want[ok]) <= rtol * scale[ok]), np.max(np.abs(got[ok] - want[ok]) / scale[ok])
+
+
+@needs_nx
+@pytest.mark.parametrize('summed', [False, True], ids=['per frame', 'summed'])
+def test_a_line_cut_s_numbers_are_its_formulas(summed):
+    """A line cut of NX scan 6 ('Pix V', columns 40 to 52, where the specular spot is) with two of its frames taken
+    off as the background at f = 0.7: each point times n is the counts in its band less f n times B's, B the
+    background frames' counts over their n, averaged (per frame: I_k n_k = Σ N_k − f n_k Σ B; summed:
+    I Σn = Σ_k Σ N_k − f Σn Σ B), and its σ is the Background subtracted, Sum All and Cut steps' error formulas
+    (counting parts, each frame's monitor amplitude summed over the band, B's at f). To 1e-12 of the terms' size."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    lo, hi, fac = 40, 52, 0.7
+    res = exp.cut([6], 'Pix V', (lo, hi), points={6: [0, 3, 5]}, summed=summed, background={6: [1, 2]},
+                  background_factor=fac, pre=P())
+    frames, back = res.provenance.parts
+    assert back.reduction == 'background' and back.background_factor == fac
+    counts = _frame_counts(exp, 6)
+    band = np.s_[:, lo:hi + 1]
+    K = len(back.rows)
+    B = sum(counts[r.point][0] / r.n for r in back.rows) / K
+    var_B = sum(counts[r.point][1] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    amp_B = sum((fac * _u_m(r.divisor) * counts[r.point][0][band].sum(axis=1) / (K * r.n)) ** 2 for r in back.rows)
+    sB, aB = B[band].sum(axis=1), np.abs(B[band]).sum(axis=1)
+    if summed:
+        n = np.array([r.n for r in frames.rows])
+        N = [counts[r.point][0][band] for r in frames.rows]
+        I, sigma = res.cuts[0][:, 1], res.cuts[0][:, 2]
+        _same(I * n.sum(), sum(x.sum(axis=1) for x in N) - fac * n.sum() * sB,
+              sum(np.abs(x).sum(axis=1) for x in N) + fac * n.sum() * aB)
+        var = (sum((counts[r.point][1][band] ** 2).sum(axis=1) for r in frames.rows) / n.sum() ** 2
+               + fac ** 2 * (n ** 2).sum() / n.sum() ** 2 * var_B[band].sum(axis=1)
+               + sum((_u_m(r.divisor) * x.sum(axis=1) / n.sum()) ** 2 for r, x in zip(frames.rows, N)) + amp_B)
+        _same(sigma, np.sqrt(var), np.sqrt(var))
+        return
+    for cut, r in zip(res.cuts, frames.rows):
+        N, s = counts[r.point][0][band], counts[r.point][1][band]
+        _same(cut[:, 1] * r.n, N.sum(axis=1) - fac * r.n * sB, np.abs(N).sum(axis=1) + fac * r.n * aB)
+        var = ((s ** 2).sum(axis=1) / r.n ** 2 + (_u_m(r.divisor) * N.sum(axis=1) / r.n) ** 2
+               + fac ** 2 * var_B[band].sum(axis=1) + amp_B)
+        _same(cut[:, 2], np.sqrt(var), np.sqrt(var))
+
+
+@needs_nx
+def test_a_peak_fit_s_errors_are_its_covariance_not_scaled():
+    """The Peak fits step: a Gaussian on a linear background fitted to NX scan 6's specular spot (a cut through one
+    frame, whose spot is sharper than a Gaussian: χ²/ν in the thousands). At the fitted θ the reported χ²/ν is
+    Σ ((I − F)/s)² / ν, and each error is √ of the diagonal of (Jᵀ S⁻² J)⁻¹ from the model's own derivatives, to
+    1e-12: the covariance's own, not scaled by √(χ²/ν) (which would make them about 57 times larger here)."""
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    exp = Experiment(SPEC)
+    res = exp.cut([6], 'Pix V', (41, 51), points={6: [0]}, pre=P())
+    fit = res.fit(peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1, max_peaks=1))[0][0]
+    x, y, s = res.cuts[0].T
+    s = peaks.noise_sigma(y, s)                              # the fit's s_i
+    use = (x >= fit.window[0]) & (x <= fit.window[1]) & np.isfinite(y) & np.isfinite(s)
+    x, y, s = x[use], y[use], s[use]
+    assert len(x) == fit.points
+    pk = fit.peaks[0]
+    h, c, w = pk.height, pk.centre, pk.fwhm
+    u = (x - fit.x0) / fit.xs
+    prof = np.exp(-4 * np.log(2) * (x - c) ** 2 / w ** 2)
+    F = h * prof + fit.background[0] + fit.background[1] * u
+    nu = len(x) - 5
+    assert np.sum(((y - F) / s) ** 2) / nu == pytest.approx(fit.chi2_dof, rel=1e-12) and fit.chi2_dof > 1000
+    J = np.column_stack([prof, h * prof * 8 * np.log(2) * (x - c) / w ** 2,
+                         h * prof * 8 * np.log(2) * (x - c) ** 2 / w ** 3, np.ones_like(x), u])
+    err = np.sqrt(np.diag(np.linalg.inv((J / s[:, None] ** 2).T @ J)))
+    assert np.allclose(err[:3], [pk.height_err, pk.centre_err, pk.fwhm_err], rtol=1e-12, atol=0)
+    area = h * w * np.sqrt(np.pi / (4 * np.log(2)))
+    assert pk.area == pytest.approx(area, rel=1e-12)
+    assert pk.area_err == pytest.approx(area * np.hypot(err[0] / h, err[2] / w), rel=1e-12)
+
+
+def _gx_record(reduction='Experiment.gioxs', background=True, factor=1.0, recipe=True, **kw):
+    """A GIXOS record (its frames, and its background's part) with the recipe of ``reduction``'s page."""
+    from lss_core import gioxs
+    prov = _prov('pilatus', reduction=reduction, errors=kw.pop('errors', 'budget'), flat_field_reading='exact')
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=factor))
+    if not recipe:
+        return prov
+    bg = {6: [1, 2]} if background else None
+    if reduction == 'Experiment.diffuse_track':
+        text = gioxs.track_script([6], kw.pop('band', (40, 52)), bg, kw.pop('direction', 'Pix V'),
+                                  kw.pop('time', 'clock'), None, factor, **kw)
+    else:
+        text = gioxs.script(SPEC, [6], bg, kw.pop('band', (40, 52)), kw.pop('aveframe', 3), kw.pop('avepoint', 2),
+                            None, **kw)
+    return _with_recipe(prov, text)
+
+
+GX = 'GIXOS and the diffuse track'
+
+
+def test_gixos_formulas_follow_its_record():
+    """Each of GIXOS's reductions takes its own steps: the profiles the mean frame of each group, the band's profile
+    and the background with neighbours averaged; the Raw data's frame the mean alone; the track each frame's cut
+    summed. The recipe's band, groups and neighbours, and the background's factor, are in the formulas."""
+    prof = _own_ops(D.derive(_gx_record()), GX)
+    assert [o.math.applied for o in prof.values()] == [True, True, True, False]
+    assert 'aveframe = 3' in prof['Mean frame of each group'].math.why
+    assert dict(prof['Mean frame of each group'].values)['aveframe'] == '3'
+    assert 'j_1 = 40,\\ j_2 = 52' in prof['Qz profile of the band'].math.value
+    qz = prof['Qz profile of the band'].math
+    assert 'Q_{z,i}' in qz.value and 'A_{k,i}' in qz.error
+    bn = prof['Background and neighbours'].math
+    assert 'y_{g,i} = P_{g,i} - P^{B}_{i}' in bn.value and 'avepoint = 2' in bn.why and 'A^{B}_{l,i}' in bn.error
+    plain = _own_ops(D.derive(_gx_record(background=False, band=None)), GX)
+    assert 'no background' in plain['Background and neighbours'].math.why
+    assert '\\operatorname{int}(j_0 \\mp 4)' in plain['Qz profile of the band'].math.value
+    frame = _own_ops(D.derive(_gx_record('Experiment.gioxs_frame', background=False)), GX)
+    assert [o.math.applied for o in frame.values()] == [True, False, False, False]
+    assert 'whole frame' in frame['Mean frame of each group'].math.why
+    track = _own_ops(D.derive(_gx_record('Experiment.diffuse_track', factor=0.7, ignore_negative=True)), GX)
+    assert [o.math.applied for o in track.values()] == [False, False, False, True]
+    t = track['Diffuse track'].math
+    assert 'f\\,B_{xy}' in t.value and 'sigma^2_{\\mathrm{frame},k}' in t.error and 'f = 0.7' in t.why
+    assert 'approximate' in t.why and dict(track['Diffuse track'].values)['f'] == '0.7'
+    bare = _own_ops(D.derive(_gx_record(recipe=False)), GX)
+    assert D.NOT_RECORDED in bare['Qz profile of the band'].math.why and bare['Qz profile of the band'].math.applied
+
+
+@needs_nx
+@pytest.mark.parametrize('avepoint', [1, 3])
+def test_a_gixos_profile_s_numbers_are_its_formulas(avepoint):
+    """GIXOS of NX scan 6 (frames 0, 3, 5, 7 and 8 in groups of 3, band columns 40 to 52, frames 1 and 2 the
+    background): each point is the mean over its group of the band's counts over n, less the background frames'
+    counts over their n averaged, then averaged over avepoint rows, y = ⟨(1/m) Σ_k Σ_j N_k/n_k − Σ_j B⟩_G; its Qz the
+    rows' mean Qz from the first frame's geometry; its σ² the counting parts over |G|² plus each frame's and each
+    background frame's monitor amplitude averaged over G, squared. To 1e-12 of the size of the terms (measured
+    2.5e-15 with avepoint 1): the background's profile passes through a cubic interpolation at its own rows
+    (gioxs.subtract), which spreads rounding between rows, so a value's size includes the background profile's
+    largest (an empty row then reads 1e-20, not 0)."""
+    from lss_core import gioxs
+    from lss_core.experiment import Experiment
+    from lss_core.images import PIXEL_MM
+    exp = Experiment(SPEC)
+    band = (40.0, 52.0)
+    res = exp.gioxs([6], points={6: [0, 3, 5, 7, 8]}, background={6: [1, 2]}, band=band, aveframe=3,
+                    avepoint=avepoint, pre=P())
+    frames, back = res.provenance.parts
+    assert back.background_factor == 1.0
+    counts = _frame_counts(exp, 6)
+    cols = np.s_[:, int(band[0]):int(band[1]) + 1]
+    K = len(back.rows)
+    B = sum(counts[r.point][0][cols] / r.n for r in back.rows) / K
+    var_B = sum(counts[r.point][1][cols] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    amp_B = [_u_m(r.divisor) * counts[r.point][0][cols].sum(axis=1) / (K * r.n) for r in back.rows]
+    first = next(f for f in exp.frames([6]) if f.index == frames.rows[0].point)
+    g = exp._gioxs_geometry(first, 195)
+    i = np.arange(B.shape[0])
+    qz = (np.sin(np.arctan((i - g.cen[1]) * PIXEL_MM / g.distance) + np.arcsin(2 * np.sin(g.alpha) -
+                                                                              np.sin(g.truealpha)))
+          + np.sin(g.truealpha)) * 2 * np.pi / g.wavelength
+    starts = np.arange(0, len(i), avepoint)
+    sizes = np.minimum(starts + avepoint, len(i)) - starts
+
+    def mean(a):
+        return np.add.reduceat(a, starts) / sizes
+    groups = gioxs.groups(len(frames.rows), 3)
+    assert len(res.profiles) == len(groups) == 2
+    for (_label, got), sl in zip(res.profiles, groups):
+        rows = frames.rows[sl]
+        m = len(rows)
+        y = sum(counts[r.point][0][cols].sum(axis=1) / r.n for r in rows) / m - B.sum(axis=1)
+        size = sum(np.abs(counts[r.point][0][cols]).sum(axis=1) / r.n for r in rows) / m + np.abs(B).sum(axis=1)
+        var = (np.add.reduceat(sum((counts[r.point][1][cols] ** 2).sum(axis=1) / r.n ** 2 for r in rows) / m ** 2
+                               + var_B.sum(axis=1), starts) / sizes ** 2
+               + sum(mean(_u_m(r.divisor) * counts[r.point][0][cols].sum(axis=1) / (r.n * m)) ** 2 for r in rows)
+               + sum(mean(a) ** 2 for a in amp_B))
+        _same(got[:, 1], mean(y), mean(size) + np.abs(B.sum(axis=1)).max())
+        _same(got[:, 0], mean(qz), np.abs(mean(qz)))
+        _same(got[:, 2], np.sqrt(var), np.sqrt(var))
+
+
+@needs_nx
+def test_the_gixos_raw_data_frame_is_the_mean_of_the_counts_over_n():
+    """The Raw data's frame (Experiment.gioxs_frame, the mean frame of one group): (1/m) Σ_k N_k / n_k pixel by
+    pixel, to 1e-12 (measured: equal)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fr = exp.gioxs_frame([6], points={6: [0, 3, 5]}, pre=P())
+    counts = _frame_counts(exp, 6)
+    rows = fr.provenance.rows
+    want = sum(counts[r.point][0] / r.n for r in rows) / len(rows)
+    _same(fr.image, want, sum(np.abs(counts[r.point][0]) / r.n for r in rows) / len(rows))
+
+
+@needs_nx
+def test_a_diffuse_track_s_numbers_are_its_formulas():
+    """The diffuse track of NX scan 6 (frames 0, 3 and 5, columns 40 to 52, frames 1 and 2 the background at
+    f = 0.7): each frame's y times n is the counts in its band less f n times B's, y_k n_k = Σ N_k − f n_k Σ B; its
+    independent error σ_frame² = Σ σ_k² / n_k² + (u_M Σ N_k / n_k)² (the frame's monitor amplitudes added linearly
+    over the cut's points), the shared s² = f² Σ σ_B² + Σ_l (f u_M Σ N^B_l / (K n^B_l))², and σ² = σ_frame² + s².
+    To 1e-12 (measured 3e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.7
+    tr = exp.diffuse_track([6], (40, 52), background={6: [1, 2]}, points={6: [0, 3, 5]}, background_factor=fac,
+                           time='exposure', pre=P())
+    frames, back = tr.provenance.parts
+    counts = _frame_counts(exp, 6)
+    cols = np.s_[:, 40:53]
+    K = len(back.rows)
+    B = sum(counts[r.point][0][cols] / r.n for r in back.rows) / K
+    shared2 = (fac ** 2 * (sum(counts[r.point][1][cols] ** 2 / r.n ** 2 for r in back.rows) / K ** 2).sum()
+               + sum((fac * _u_m(r.divisor) * counts[r.point][0][cols].sum() / (K * r.n)) ** 2 for r in back.rows))
+    assert tr.shared == pytest.approx(np.sqrt(shared2), rel=1e-12)
+    for k, r in enumerate(frames.rows):
+        N, s = counts[r.point][0][cols], counts[r.point][1][cols]
+        assert abs(tr.y[k] * r.n - (N.sum() - fac * r.n * B.sum())) <= 1e-12 * (np.abs(N).sum() +
+                                                                                fac * r.n * np.abs(B).sum())
+        frame2 = (s ** 2).sum() / r.n ** 2 + (_u_m(r.divisor) * N.sum() / r.n) ** 2
+        assert tr.sigma_frame[k] == pytest.approx(np.sqrt(frame2), rel=1e-12)
+        assert tr.sigma[k] == pytest.approx(np.sqrt(frame2 + shared2), rel=1e-12)
+
+
+def _gs_record(reduction='Experiment.gisaxs', call='gisaxs', background=True, rows=None, **kw):
+    """A GISAXS record with the recipe of ``call`` ('gisaxs', 'gisaxs_cut', 'gisaxs_track'; None: no recipe)."""
+    from lss_core import gisaxs
+    prov = _prov('pilatus', reduction=reduction, rows=rows, errors=kw.pop('errors', 'budget'),
+                 flat_field_reading='exact')
+    bg = {6: [1, 2]} if background else None
+    if background:
+        prov = prereduce.with_background(prov, _prov('pilatus', reduction='background', background_factor=0.7))
+    if call is None:
+        return prov
+    if call == 'gisaxs':
+        text = gisaxs.script(SPEC, [6], background=bg, background_factor=0.7, **kw)
+    elif call == 'gisaxs_cut':
+        text = gisaxs.cut_script(SPEC, [6], 'H', (0.02, 0.03), background=bg, background_factor=0.7, **kw)
+    else:
+        text = gisaxs.track_script(SPEC, [6], 'V', (-0.01, 0.01), time='exposure', background=bg,
+                                   background_factor=0.7, **kw)
+    return _with_recipe(prov, text)
+
+
+GS = 'GISAXS'
+
+
+def test_gisaxs_formulas_follow_its_record():
+    """Each GISAXS result takes its own steps: the frame (gisaxs_frame) the frames summed alone; the map (gisaxs) the
+    q map, and a cut where its recipe is a cut's; the track each frame alone, its map, its band and the track. The
+    raw counts are the frames' mean as read."""
+    frame = _own_ops(D.derive(_gs_record('Experiment.gisaxs_frame')), GS)
+    assert [o.math.applied for o in frame.values()] == [True, False, False, False]
+    fs = frame['Frames summed'].math
+    assert 'D_{ij} = \\frac{\\sum_k N_{k,ij}}{\\sum_k n_k} - f\\,B_{ij}' in fs.value and 'no monitor term' in fs.why
+    assert '\\sum_k n_k^2' in fs.error
+    plain = _own_ops(D.derive(_gs_record(call='gisaxs')), GS)
+    assert [o.math.applied for o in plain.values()] == [True, True, False, False]
+    q = plain['q map'].math
+    assert 'W_{cp}' in q.value and 'Q_{xy,ij}' in q.value and q.error == '\\sigma_{M,c} = \\sum_{p} W_{cp}\\,\\sigma_p'
+    cut = _own_ops(D.derive(_gs_record(call='gisaxs_cut')), GS)
+    assert cut['Cuts'].math.applied and '0.02 \\le Q_{z,i} \\le 0.03' in cut['Cuts'].math.value
+    assert dict(cut['Cuts'].values)['direction'] == 'H' and 'a_{xp}' in cut['Cuts'].math.error
+    track = _own_ops(D.derive(_gs_record('Experiment.gisaxs_track', call='gisaxs_track')), GS)
+    assert [o.math.applied for o in track.values()] == [True, True, True, True]
+    assert 'each frame alone' in track['Frames summed'].math.why
+    assert "time 'exposure'" in track['Track'].math.why and 's_k^2' in track['Track'].math.error
+    raw = _own_ops(D.derive(_gs_record('Experiment.gisaxs_frame', call=None, background=False,
+                                       rows=(Factors.of(6, 0, None), Factors.of(6, 1, None)))), GS)
+    assert raw['Frames summed'].math.value == 'D_{ij} = \\frac{1}{K}\\sum_{k=1}^{K} N_{k,ij}'
+    bare = _own_ops(D.derive(_gs_record(call=None)), GS)
+    assert bare['Cuts'].math.applied and D.NOT_RECORDED in bare['Cuts'].math.why
+
+
+def _gs_counts_and_b(exp, back):
+    counts = _frame_counts(exp, 6)
+    K = len(back.rows)
+    B = sum(counts[r.point][0] / r.n for r in back.rows) / K
+    var_B = sum(counts[r.point][1] ** 2 / r.n ** 2 for r in back.rows) / K ** 2
+    return counts, B, var_B
+
+
+@needs_nx
+def test_a_gisaxs_frame_s_numbers_are_its_formulas():
+    """The frame a GISAXS map is made of (NX scan 6, frames 0, 3 and 5 summed, frames 1 and 2 the background at
+    f = 0.7): D Σn = Σ N − f Σn B, and σ² = Σ σ² / (Σn)² + f² Σn² / (Σn)² σ_B², pixel by pixel, to 1e-12 of the size
+    of the terms (measured 4e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.7
+    fr = exp.gisaxs_frame([6], points={6: [0, 3, 5]}, background={6: [1, 2]}, background_factor=fac, pre=P())
+    frames, back = fr.provenance.parts
+    counts, B, var_B = _gs_counts_and_b(exp, back)
+    n = np.array([r.n for r in frames.rows])
+    N = sum(counts[r.point][0] for r in frames.rows)
+    _same(fr.data * n.sum(), N - fac * n.sum() * B,
+          sum(np.abs(counts[r.point][0]) for r in frames.rows) + fac * n.sum() * np.abs(B))
+    var = (sum(counts[r.point][1] ** 2 for r in frames.rows) / n.sum() ** 2
+           + fac ** 2 * (n ** 2).sum() / n.sum() ** 2 * var_B)
+    _same(fr.error, np.sqrt(var), np.sqrt(var))
+
+
+def _gs_pixels(g):
+    """(Qxy, Qz) of every pixel of a frame of geometry ``g``: the q map step's formulas."""
+    i, j = np.arange(g.nrows), np.arange(g.ncols)
+    beta = np.arctan((i - g.ycenter) * g.pix_size / g.distance) + np.arcsin(2 * np.sin(g.alpha) - np.sin(g.truealpha))
+    tth = g.dth + np.arctan((j - g.xcenter) * g.pix_size / g.h_distance)
+    tth, beta = np.meshgrid(tth, beta)
+    arg = np.cos(g.truealpha) ** 2 + np.cos(beta) ** 2 - 2 * np.cos(g.truealpha) * np.cos(beta) * np.cos(tth)
+    k = 2 * np.pi / g.wavelength
+    return k * np.sqrt(np.maximum(arg, 0.0)), k * (np.sin(g.truealpha) + np.sin(beta))
+
+
+def _corner_scale(m, values):
+    """Each cell's size for a regridded value: the largest |value| among the pixels about the corners of its triangle
+    (their 3 × 3 neighbourhoods): the rounding of a linear interpolation is of the corners' size, and scipy's griddata
+    and W may take the neighbouring triangle on an edge."""
+    from scipy.ndimage import maximum_filter
+    g = m.geometry
+    near = maximum_filter(np.abs(np.where(m.good, values, 0.0)).reshape(g.nrows, g.ncols), size=3).ravel()
+    W = m.W.tocsr().copy()
+    W.data = near[W.indices].astype(float)
+    return np.asarray(W.max(axis=1).todense()).ravel()
+
+
+@needs_nx
+def test_a_gisaxs_map_is_its_frame_regridded_at_the_pixels_q():
+    """The q map step (NX scan 6, frames 0, 3 and 5 with the background): the grid's Qz rows are the rows' Qz and its
+    Qxy bins n_xy evenly from the pixels' least to largest Qxy, from the step's pixel formulas at the first frame's
+    geometry; every cell inside the data is Σ_p W_cp D_p with W the barycentric coordinates (each row summing to 1,
+    none below −1e-12, reproducing the cell's own Qxy and Qz from the pixels' to 1e-12 of the largest |Q|), its σ
+    Σ_p W_cp σ_p, and every cell outside 1e-10. To 1e-12 of the corners' size (measured 2e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    m = exp.gisaxs([6], points={6: [0, 3, 5]}, background={6: [1, 2]}, background_factor=0.7, pre=P())
+    qxy, qz = _gs_pixels(m.geometry)
+    assert np.allclose(m.qz[:, 0], qz[:, 0], rtol=1e-12, atol=0)
+    n_xy = max(2, int(m.geometry.ncols * (qxy.max() - qxy.min()) / abs(qxy[0, -1] - qxy[0, 0])))
+    assert m.qxy.shape[1] == n_xy
+    assert np.allclose(m.qxy[0], np.linspace(qxy.min(), qxy.max(), n_xy), rtol=1e-12, atol=0)
+    W, inside = m.W, m.inside.ravel()
+    assert inside.sum() > 100000 and np.all(m.data.ravel()[~inside] == 1e-10)
+    rows = np.asarray(W.sum(axis=1)).ravel()
+    assert np.allclose(rows[inside], 1.0, rtol=0, atol=1e-12) and W.min() >= -1e-12 and W.nnz == 3 * inside.sum()
+    for pix, cell in ((qxy, m.qxy), (qz, m.qz)):
+        got = W @ np.where(m.good, pix.ravel(), 0.0)
+        assert np.all(np.abs(got[inside] - cell.ravel()[inside]) <= 1e-12 * np.abs(pix).max())
+    for values, cells in ((m.pixel_data, m.data), (m.pixel_error, m.error)):
+        want = W @ np.where(m.good, values, 0.0)
+        scale = _corner_scale(m, values)
+        assert np.all(np.abs(cells.ravel()[inside] - want[inside]) <= 1e-12 * scale[inside])
+
+
+@needs_nx
+def test_a_gisaxs_cut_and_track_are_their_formulas():
+    """The Cuts and Track steps (NX scan 6 with frames 1 and 2 as the background at f = 0.7): a cut's point is its
+    band's cells summed (both ends included) and its σ² = Σ_p a_xp² σ_p², a_xp = Σ_band W_cp, for a qy cut ('H') and a
+    qz cut ('V'); a track's frame (frames 0 and 3, each its own map) is its cut summed, y = Σ_x I_x, with
+    σ_y² = Σ_p (Σ_x a_xp)² σ_p², its centroid Σ x I / y with σ² = Σ_p (Σ_x a_xp (x − x̄)/y)² σ_p², the shared
+    s² = Σ_p (Σ_x a_xp)² f² σ_B,p², and σ_frame² = σ_y² − s². To 1e-12 (measured 2e-16)."""
+    from scipy import sparse
+    from lss_core import gisaxs
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    fac = 0.7
+
+    def band_weights(m, cells):
+        n, k = cells.shape
+        pick = sparse.csr_matrix((np.ones(cells.size), (np.repeat(np.arange(n), k), cells.ravel())),
+                                 shape=(n, m.qxy.size))
+        return (pick @ m.W).toarray()
+
+    def band(m, direction, rng):
+        ncell = np.arange(m.qxy.size).reshape(m.qxy.shape)
+        if direction == 'H':
+            at = np.nonzero((m.qz[:, 0] >= rng[0]) & (m.qz[:, 0] <= rng[1]))[0]
+            return m.qxy[0], ncell[at, :].T
+        at = np.nonzero((m.qxy[0] >= rng[0]) & (m.qxy[0] <= rng[1]))[0]
+        return m.qz[:, 0], ncell[:, at]
+    m = exp.gisaxs([6], points={6: [0, 3, 5]}, background={6: [1, 2]}, background_factor=fac, pre=P())
+    var_pix = np.where(m.good, m.pixel_error ** 2, 0.0)
+    qz_band = tuple(sorted((float(m.qz[45, 0]), float(m.qz[60, 0]))))
+    qxy_band = (float(m.qxy[0, 10]), float(m.qxy[0, 20]))
+    for direction, rng in (('H', qz_band), ('V', qxy_band)):
+        got = gisaxs.cut(m, direction, rng)
+        axis, cells = band(m, direction, rng)
+        assert cells.shape[1] > 3
+        a = band_weights(m, cells)
+        assert np.array_equal(got[:, 0], axis)
+        _same(got[:, 1], m.data.ravel()[cells].sum(axis=1), np.abs(m.data.ravel()[cells]).sum(axis=1))
+        var = (a ** 2) @ var_pix
+        _same(got[:, 2], np.sqrt(var), np.sqrt(var))
+    tr = exp.gisaxs_track([6], 'H', qz_band, points={6: [0, 3]}, background={6: [1, 2]}, background_factor=fac,
+                          time='exposure', pre=P())
+    _frames, back = tr.provenance.parts
+    counts, B, var_B = _gs_counts_and_b(exp, back)
+    for k, point in enumerate((0, 3)):
+        mk = exp.gisaxs([6], points={6: [point]}, background={6: [1, 2]}, background_factor=fac, pre=P())
+        axis, cells = band(mk, 'H', qz_band)
+        intensity = mk.data.ravel()[cells].sum(axis=1)
+        a = band_weights(mk, cells)
+        u = a.sum(axis=0)
+        vk = np.where(mk.good, mk.pixel_error ** 2, 0.0)
+        y = intensity.sum()
+        assert tr.y[k] == pytest.approx(y, rel=1e-12) and y > 0
+        assert tr.sigma[k] == pytest.approx(np.sqrt(np.sum(u ** 2 * vk)), rel=1e-12)
+        x_bar = np.sum(axis * intensity) / y
+        assert tr.position[k] == pytest.approx(x_bar, rel=1e-12)
+        g = (a.T @ ((axis - x_bar) / y))
+        assert tr.position_sigma[k] == pytest.approx(np.sqrt(np.sum(g ** 2 * vk)), rel=1e-12)
+        s2 = np.sum(u ** 2 * np.where(mk.good, fac ** 2 * var_B.ravel(), 0.0))
+        assert tr.shared[k] == pytest.approx(np.sqrt(s2), rel=1e-12)
+        assert tr.sigma_frame[k] == pytest.approx(np.sqrt(np.sum(u ** 2 * vk) - s2), rel=1e-12)
+
+
+RF = 'Reflectivity'
+REF_RECIPE = ("ref = exp.reflectivity([6, 7, 8, 9], slit=(21, 11), bg_offset=0.5, direction='H', qc=0.0217, "
+              "qoff=0.0003, method='joint', foil_prior=%r, output=%r, step_error=%r, saturated='exclude', "
+              "rrf=%r, errors=None)")
+
+
+def _rf_record(recipe=True, foil_prior=True, output='stitched', step_error='bootstrap', rrf=True, pre=P(), **kw):
+    prov = _prov('pilatus', pre, reduction='Experiment.reflectivity', errors=kw.pop('errors', 'budget'),
+                 flat_field_reading='exact', gain_applied=False)
+    if not recipe:
+        return prov
+    text = kw.pop('text', None) or REF_RECIPE % (foil_prior, output, step_error, rrf)
+    return _with_recipe(prov, text)
+
+
+def test_reflectivity_formulas_follow_its_record():
+    """Reflectivity's steps under its recipe: the boxes' slit and offset, the absorbers out or kept in, the joint
+    patch (its quasi-likelihood, its inflated error, the bootstrap or the sandwich, the foil prior) or the legacy
+    one in words, and R and R/R_F at the recorded Qc and Qoff with the Fresnel curve's source."""
+    ops = _own_ops(D.derive(_rf_record()), RF)
+    assert all(o.math.applied for o in ops.values())
+    boxes = ops['ROI boxes'].math
+    assert 's_x = 21,\\ s_y = 11' in boxes.value and 'j_c \\mp \\Delta' in boxes.value and 'X\\,r_k' in boxes.error
+    assert "(21, 11)" in boxes.why and 'not recorded here' in boxes.why
+    assert dict(ops['ROI boxes'].values)['bg_offset'] == '0.5'
+    assert 'A(n_s)' in ops['Absorbers out'].math.value and dict(ops['Absorbers out'].values)['A(n)'] == 'scan 6: 3.5'
+    patch = ops['Patch'].math
+    assert '\\ell_j' in patch.value and 'delta^{\\mathrm{post}}' in patch.value and 'SD' in patch.error
+    assert r'\max\Big(1,\ \sqrt{\chi^2_j/\nu_j}\Big)' in patch.error and 'inflated' in patch.why
+    fin = ops['R and R/R_F'].math
+    assert 'Q_c = 0.0217,\\ Q_{\\mathrm{off}} = 0.0003' in fin.value and fin.refs == (D.ALS_NIELSEN,)
+    sandwich = _own_ops(D.derive(_rf_record(foil_prior=False, step_error='sandwich', output='points')), RF)['Patch']
+    assert 'J^{\\top} V^{-1} J' in sandwich.math.error and 'delta^{\\mathrm{post}}' not in sandwich.math.value
+    assert 'every point kept' in sandwich.math.value
+    legacy = _own_ops(D.derive(_rf_record(text="ref = exp.reflectivity([6, 7], method='legacy')")), RF)
+    assert 'no closed form' in legacy['Patch'].math.why and not legacy['Patch'].math.refs
+    kept = _own_ops(D.derive(_rf_record(pre=P(absorbers=False), rrf=False)), RF)
+    assert not kept['Absorbers out'].math.applied and 'I57' in kept['Absorbers out'].math.why
+    assert 'R_F(q)' not in kept['R and R/R_F'].math.value and not kept['R and R/R_F'].math.refs
+    left = D.derive(dataclasses.replace(_rf_record(), left_out=((6, 0, 'masked'), (7, 3, 'saturated'))))
+    assert '0 of 2 frames used' in _own_ops(left, RF)['ROI boxes'].math.why
+    odd = _own_ops(D.derive(_rf_record(text="ref = exp.reflectivity([6, 7], slit=5, qc='water')")), RF)
+    assert "could not be read" in odd['R and R/R_F'].math.why and 'R_F(q)' in odd['R and R/R_F'].math.value
+    assert odd['ROI boxes'].math.applied and 's_x =' not in odd['ROI boxes'].math.value      # a slit not a pair
+    bare = _own_ops(D.derive(_rf_record(recipe=False)), RF)
+    assert all(D.NOT_RECORDED in bare[k].math.why for k in ('ROI boxes', 'Patch', 'R and R/R_F'))
+    assert 'SD' in bare['Patch'].math.error and 'J^{\\top} V^{-1} J' in bare['Patch'].math.error
+
+
+@needs_nx
+def test_a_reflectivity_point_is_its_boxes_over_the_monitor():
+    """The ROI boxes and Absorbers out steps on NX scans 6-9 (96 frames, the absorbers out): each row's value times
+    M / A(n_s) is S − (B1 + B2)/2, the boxes' counts summed from the frame as read, the signal box
+    (2h_y + 1) × (2h_x + 1) about the spot found and the background boxes beside it at the offset's Δ (the
+    formula's box geometry, not the code's), each box's kept pixels times n / m; its σ² / A(n_s)² is
+    s² (c_S² + (c_B1² + c_B2²)/4) + (u_M r)² + (X r)² with the default model's s, X. To 1e-12 of S + (B1 + B2)/2
+    (measured 4e-16). The background boxes hold 4 counts or more on average in every frame, so the low-background
+    term (one count more per box below 3.5) does not arise here."""
+    from lss_core import errors, pilatus3, reflectivity as refl
+    from lss_core.experiment import Experiment
+    from lss_core.images import PIXEL_MM
+    from TwoDDetector import TwoDDetector
+    exp = Experiment(SPEC)
+    res = exp.reflectivity([6, 7, 8, 9], pre=P())
+    model = errors.DEFAULT
+    af = {r.scan: r.absorber_factor for r in res.provenance.rows}
+    assert min(af.values()) > 900 and not res.provenance.left_out
+    frames = {(f.scan, f.index): f for f in exp.frames([6, 7, 8, 9])}
+    reading = prereduce.flat_field_reading(P())
+    checked = 0
+    for scan in res.order:
+        for k, point in enumerate(res.points[scan]):
+            f = frames[(scan, point)]
+            det = TwoDDetector('Pilatus')
+            det.exact_flat_field = reading == 'exact'
+            det.openFile(f.path, bad_pix=0, bad_fac=1)
+            N, var = np.array(det.imageData, float), np.array(det.errorData, float) ** 2
+            beam = refl.beam_pixel(N, f.beam_xy)
+            off = res.roi_offsets[(scan, point)]
+            jc, ic = int(beam[0] + off[0]), int(beam[1] + off[1])
+            sx, sy = 21, 11
+            if k == 0 and 0.02 < f.qz < 0.03:
+                sy = 5
+            hx, hy = (sx - 1) // 2, (sy - 1) // 2
+            delta = 0.5 * np.pi / 180 * f.distance / PIXEL_MM * (sx - 2) / sx
+
+            def box(j, role):
+                b = np.s_[ic - hy:ic + hy + 1, j - hx:j + hx + 1]
+                keep = np.ones(N[b].shape, bool)
+                if det.pixelTiers is not None:
+                    keep = ~pilatus3.excluded(det.pixelTiers[b], role)
+                scale = keep.size / keep.sum()
+                return N[b][keep].sum() * scale, var[b][keep].sum() * scale ** 2
+            (S, vS), (B1, v1), (B2, v2) = box(jc, 'signal'), box(int(jc - delta), 'background'), \
+                box(int(jc + delta), 'background')
+            assert (B1 + B2) / 2 >= 3.5
+            M = f.monitor
+            net = (S - (B1 + B2) / 2) / M
+            row = res.per_scan[scan][k]
+            assert abs(row[1] / af[scan] - net) <= 1e-12 * (S + (B1 + B2) / 2) / M
+            want = (model.counting_scale ** 2 * (vS + (v1 + v2) / 4) / M ** 2 + (_u_m(M) * net) ** 2
+                    + (model.excess_fraction * net) ** 2)
+            assert row[2] / af[scan] == pytest.approx(np.sqrt(want), rel=1e-12)
+            checked += 1
+    assert checked == 96
+
+
+@needs_nx
+def test_a_reflectivity_join_is_its_quasi_likelihood_fit():
+    """The Patch step's joint fit on NX scans 6-9 (their rows with the absorbers out): at each join's fitted θ
+    (patching.rung_fit at the rung the guard chose), the quasi-Poisson score Σ J (y − μ)/(κμ) is zero (the Gauss-
+    Newton step left is below 1e-9 of each parameter's error; measured 1.5e-12), the counting error of δ is
+    √[(Jᵀ V⁻¹ J)⁻¹]_δδ and χ² is Pearson's Σ (y − μ)²/(κμ) (1e-12, measured equal), and the error the patch uses is
+    that times max(1, √(χ²/ν)): the second join's χ²/ν is 1.17, so its error is inflated, as the code's
+    inflate-only rule says (not the peak fits' rule of #739). With the foil prior and the between-scan term off,
+    φ_m = Σ_{j<m} δ_j."""
+    from lss_core import patching
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    for prior in (True, False):
+        res = exp.reflectivity([6, 7, 8, 9], pre=P(), step_error='sandwich', foil_prior=prior,
+                               between_scans=None if prior else False)
+        prov = res.output_covdata.provenance
+        scans = [patching.Scan(*res.per_scan[k][:, :3].T, label='S%s' % k) for k in res.order]
+        assert all(np.all(s.sigma > 0) for s in scans)
+        inflated = 0
+        for j, rec in enumerate(prov['joins']):
+            a, b = scans[j], scans[j + 1]
+            rung = patching.rung_fit(a, b, rec['order'], rec['n_ext'], space=rec['space'],
+                                     likelihood=rec['likelihood'])
+            assert rung.delta == pytest.approx(rec['delta'], rel=1e-12)
+            q = np.concatenate([a.q[rung.ia], b.q[rung.ib]])
+            y = np.concatenate([a.y[rung.ia], b.y[rung.ib]])
+            s = np.concatenate([a.sigma[rung.ia], b.sigma[rung.ib]])
+            in_b = np.concatenate([np.zeros(len(rung.ia)), np.ones(len(rung.ib))])
+            u = (q - rung.centre) / rung.half_width
+            X = np.column_stack([u ** p for p in range(rung.order + 1)] + [-in_b])
+            mu = patching.fresnel(q, patching.QC) * np.exp(X @ np.append(rung.coef, rung.delta))
+            kappa = s ** 2 / np.maximum(np.abs(y), s)
+            J = X * mu[:, None]
+            cov = np.linalg.inv(J.T @ (J / (kappa * mu)[:, None]))
+            step = cov @ (J.T @ ((y - mu) / (kappa * mu)))
+            assert np.all(np.abs(step) <= 1e-9 * np.sqrt(np.diag(cov)))
+            chi2 = np.sum((y - mu) ** 2 / (kappa * mu))
+            assert chi2 == pytest.approx(rec['chi2_dof'] * rec['dof'], rel=1e-12)
+            assert np.sqrt(cov[-1, -1]) == pytest.approx(rec['err_counting'], rel=1e-12)
+            assert rec['err'] == pytest.approx(rec['err_counting'] * max(1.0, np.sqrt(chi2 / rec['dof'])), rel=1e-12)
+            inflated += rec['err'] > rec['err_counting'] * (1 + 1e-9)
+        assert inflated >= 1
+        if not prior:
+            assert np.allclose(prov['phi'][1:], np.cumsum([rec['delta'] for rec in prov['joins']]), rtol=1e-12,
+                               atol=0)
+
+
+@needs_nx
+def test_r_and_r_over_rf_are_the_stitched_curve_normalised():
+    """The Patch's stitched output and the R and R/R_F step on NX scans 6-9 (the defaults, with Qoff 0.0003): every
+    row times its scan's factor e^φ, the points at one Qz averaged with weights 1/σ_meas², is the patched curve y;
+    R = y / ν sorted by Qz, ν the largest y below Qc; σ_R = √(σ_meas² + y² (W Σ_φ Wᵀ)_ii) / ν; R/R_F = R / R_F(Qz +
+    Qoff) with R_F(q) = ((q − √(q² − Qc²))/(q + √(q² − Qc²)))², on Qz + Qoff, and its σ likewise. To 1e-12
+    (measured 3e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    qc, qoff = 0.0217, 0.0003
+    res = exp.reflectivity([6, 7, 8, 9], pre=P(), qoff=qoff, step_error='sandwich')
+    cd = res.output_covdata
+    fac = np.asarray(cd.provenance['fac'])
+    q = np.concatenate([res.per_scan[k][:, 0] for k in res.order])
+    y = np.concatenate([res.per_scan[k][:, 1] * fac[m] for m, k in enumerate(res.order)])
+    s = np.concatenate([res.per_scan[k][:, 2] * fac[m] for m, k in enumerate(res.order)])
+    o = np.argsort(q, kind='stable')
+    q, y, s = q[o], y[o], s[o]
+    qq, yy = [], []
+    i = 0
+    while i < len(q):
+        j = i + 1
+        while j < len(q) and q[j] - q[i] < 1e-6:
+            j += 1
+        w = 1 / s[i:j] ** 2
+        qq.append(q[i:j].mean())
+        yy.append(np.sum(w * y[i:j]) / np.sum(w))
+        i = j
+    qq, yy = np.array(qq), np.array(yy)
+    assert len(qq) < len(q)                                       # some points coincide, and were averaged
+    assert np.allclose(cd.x, qq, rtol=1e-12, atol=0) and np.allclose(cd.y, yy, rtol=1e-12, atol=0)
+    nu = yy[qq < qc].max()
+    sigma = np.sqrt(cd.sigma_meas ** 2 + cd.y ** 2 * np.einsum('ik,kl,il->i', cd.W, cd.Sigma, cd.W))
+    by_q = np.argsort(qq)
+    assert np.allclose(res.ref[:, 0], qq[by_q], rtol=1e-12, atol=0)
+    assert np.allclose(res.ref[:, 1], yy[by_q] / nu, rtol=1e-12, atol=0)
+    assert np.allclose(res.ref[:, 2], sigma[by_q] / nu, rtol=1e-12, atol=0)
+    x = qq + qoff
+    rf = np.where(x < qc, 1.0, ((x - np.sqrt(np.maximum(x ** 2 - qc ** 2, 0))) /
+                                (x + np.sqrt(np.maximum(x ** 2 - qc ** 2, 0)))) ** 2)
+    assert np.allclose(res.rrf[:, 0], x, rtol=1e-12, atol=0)
+    assert np.allclose(res.rrf[:, 1], yy / nu / rf, rtol=1e-12, atol=0)
+    assert np.allclose(res.rrf[:, 2], sigma / nu / rf, rtol=1e-12, atol=0)

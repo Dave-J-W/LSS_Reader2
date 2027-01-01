@@ -4075,3 +4075,34 @@ exported run's files could not say about how it was made. No number in any data 
   without a header (by the old window before 2026-12-01, by the layout before today) is refused in words that say
   so and that reducing it again and saving, in either window, gives it one. How: `expgui.refl.orso_header` in
   `ReflModel.save`; `lss_core.export` unchanged but for its message.
+
+## The derivation writes four experiments' formulas (2027-01-01, #960)
+
+A result's derivation (`result.provenance.derivation()`, and the `derivation` a `.provenance.json` sidecar holds)
+now gives the mathematics of the experiments' own steps, after the pre-reduction's: what each computes and how σ goes
+through it, under the settings the recipe recorded. Where the record holds no recipe (a script's own result), the
+formulas stay general and say so. An experiment not written yet says "formula to come". No number in any data file
+moves: these are records.
+
+- **Line cuts.** The background (B, the Background frames each over its n, averaged) taken off at its factor; Sum
+  All as Σ N / Σ n (or the old mean, or the frames weighted by their n where a background is clipped or the model is
+  the legacy one); the cut's band summed, both ends included, and its x axis; the peak fits' weighted least squares,
+  their errors from the fit's covariance, never scaled by √(χ²/dof). Checked on NX: a cut's points are the formulas
+  of the frames' counts, to 1e-12.
+- **GIXOS and the diffuse track.** Each group's mean frame (the frames over their n, averaged), the band's profile
+  against Qz (the formula of the rows' Qz), the background's profile taken off and avepoint rows averaged, with the
+  exact errors; the track's frame as its cut summed, the part the one background gives every frame (s) kept apart,
+  and the clock's or the exposure's times. The Raw data's frame takes the mean alone. Checked on NX, to 1e-12.
+- **GISAXS.** The frames summed (Σ N / Σ n, the background off at its factor; one frame as it is; the raw counts'
+  mean), each pixel's Qxy and Qz and the map's cells as the barycentric regridding of the frame, the cuts' band sums
+  with their exact errors through the regridding, and the track's sum, centroid and the background's shared part.
+  Checked on NX, to 1e-12.
+- **Reflectivity.** Each point as its signal box less the mean of its background boxes, over the frame's monitor
+  (the boxes' size and offset written out), the absorbers taken out per scan, the joint patch (the likelihood each
+  join's factor maximises, its error from the fit's covariance or the bootstrap, inflated where χ²/dof is above 1,
+  the foils' prior, the stitched curve and its error column; the legacy patch in words), and R over its highest
+  point below Qc with R/R_F over the Fresnel curve at Qz + Qoff. Checked on NX, to 1e-12.
+- **Where the steps are written.** For a result with a background, the experiment's steps now come once, after the
+  frames' and the background's chains (before, they were written twice).
+- **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is
+  version 2.
