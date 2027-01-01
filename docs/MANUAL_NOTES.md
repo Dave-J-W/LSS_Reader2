@@ -4017,3 +4017,14 @@ whose `.provenance.json` left out part of how they were made. No number in any d
     once. Reflectivity's and Fluorescence's burn tests had theirs in memory already, unwritten.
   Reflectivity › Dynamics & burn has a status line under the verdict that says what was written. A GISAXS cut's
   provenance stays its map's.
+- **A saved result keeps its provenance, and File › Export… writes it.** The workbook kept no provenance, so the same
+  result had a `.provenance.json` beside its files when exported on show and none when exported saved (File › Export…
+  of ticked saved results). Now every save keeps it with each result that File › Export… can write (those with data
+  columns; a GISAXS map saved as its recipe, or a GID map's grid, has none to write): Reduce & fit's of every
+  experiment (what its page's export writes beside the result on show), Reflectivity's R, and each Dynamics run and
+  burn test, each its own. The saved export writes it beside the result's files: `<base>.provenance.json` for a
+  reflectivity, and for any other kind named as its text file (`<base>_<kind>_<label>.provenance.json`), so two
+  results of the same scans never share one. It is the file written on show, but for the files it names. A result
+  saved before 2027-01-01 has none: nothing is written beside it, and its Messages line says "No provenance: saved
+  before results kept their provenance …". Pressing Save with it on show keeps one. The old GUI's Export all… writes
+  no provenance, as before.

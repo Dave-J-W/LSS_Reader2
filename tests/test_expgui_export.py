@@ -278,7 +278,8 @@ def test_export_run_says_replaced_files_and_failures_but_stops_for_none(qapp, re
         said = len(w.panes.messages)
         paths = w.export_run(dict(results=[m.last_saved], formats=('ref', 'rrf'), folder=folder2))
         names = sorted(os.path.basename(p) for p in paths)
-        assert len(names) == 2 and all(n.endswith(('_ref.txt', '_rrf.txt')) for n in names)
+        assert len(names) == 3 and sum(n.endswith(('_ref.txt', '_rrf.txt')) for n in names) == 2
+        assert sum(n.endswith('.provenance.json') for n in names) == 1         # #961 row 6: its provenance beside
         assert sorted(os.listdir(folder2)) == names
         new = [(x, warn) for _t, x, warn in w.panes.messages[said:]]
         assert any(all(n in x for n in names) and not warn for x, warn in new)

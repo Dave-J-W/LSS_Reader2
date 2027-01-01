@@ -327,6 +327,32 @@ def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
     assert Provenance.combined([None]) is None and Provenance.combined([a, a]).rows == rows[:2] * 2
 
 
+def test_a_saved_result_keeps_its_provenance_in_the_workbook(tmp_path, monkeypatch):
+    """#961 row 6: the workbook kept no provenance. ``add_result(provenance=)`` and ``add_provenance`` keep it on the
+    Maps sheet in pieces (here 40 characters, to make many), none starting with '=' (a cell would be a formula), and
+    ``provenance`` reads it back after a save; a result saved without one, and an id not saved, read None."""
+    from lss_core import workbook
+    monkeypatch.setattr(workbook, 'PROVENANCE_CHUNK', 40)
+    prov = Provenance(P(), 'pilatus', tuple(Factors.of(6, k, 2.2e5 + k, 2.5, 41, 6.3e6) for k in range(30)),
+                      'Experiment.cut', 'Monc', ('a == b, c = d',))
+    d = dict(prov.to_dict(), derivation=prov.derivation().to_dict())
+    path = str(tmp_path / 'wb.xlsx')
+    wb = workbook.Workbook(path)
+    item = dict(data=np.ones((3, 3)), columns=['x', 'I', 'dI'], label='Pix V')
+    a = wb.add_result('line cut', [6], provenance=d, **item)
+    b = wb.add_result('line cut', [6], **item)
+    c = wb.add_result('gid cut', [6], **item)
+    wb.add_provenance(c, d)
+    with pytest.raises(KeyError):
+        wb.add_provenance('R9999', d)
+    wb.save()
+    wb = workbook.Workbook(path)
+    assert wb.provenance(a) == wb.provenance(c) == json.loads(json.dumps(d)) and wb.provenance(b) is None
+    pieces = [r[8] for r in wb.wb['Maps'].iter_rows(min_row=2, values_only=True) if r[6] == 'provenance']
+    assert len(pieces) > 100 and not any(str(t).startswith('=') for t in pieces)
+    assert wb.data(a).shape == (3, 3) and wb.provenance('R9999') is None
+
+
 def test_a_foils_model_is_written_as_its_script():
     from lss_core import absorbers
     d = Provenance(P(absfac=absorbers.calibrated(10.0)), 'pilatus').to_dict()
@@ -347,6 +373,46 @@ def nx_copy(tmp_path_factory):
     folder = tmp_path_factory.mktemp('nx') / 'data'
     shutil.copytree(os.path.dirname(NX), str(folder))
     return str(folder / os.path.basename(NX))
+
+
+@needs_nx
+def test_a_saved_result_exported_gets_the_provenance_it_had_on_show(qapp, recorder, tmp_path, prefs, nx_copy):
+    """#961 row 6: a result exported on show got a .provenance.json, the same result exported saved (File › Export…
+    of ticked saved results) none: the workbook kept no provenance. Now the save keeps it, and the saved export writes
+    <base>.provenance.json from it, the same as the one written on show but for the files it names. A result saved
+    before then has none, and Messages says so."""
+    from lss_core import export, workbook
+    from test_expgui_export import _reduced
+    w, m = _reduced(qapp, tmp_path, nx_copy)
+    try:
+        rid = m.last_saved
+        shown = w.export_run(dict(on_show=[('reflectivity', 'reduce')], folder=str(tmp_path / 'shown')))
+        saved = w.export_run(dict(results=[rid], formats=('ref', 'rrf'), folder=str(tmp_path / 'saved')))
+        a = [p for p in shown if p.endswith(prereduce.PROVENANCE_ENDING)]
+        b = [p for p in saved if p.endswith(prereduce.PROVENANCE_ENDING)]
+        assert len(a) == 1 and len(b) == 1
+        rec = export.Record.from_workbook(workbook.Workbook(m.workbook_path()), rid)
+        base = os.path.join(str(tmp_path / 'saved'), export.base_for(nx_copy, rec))
+        assert b[0] == base + prereduce.PROVENANCE_ENDING
+        with open(a[0], encoding='utf-8') as f:
+            on_show = json.load(f)
+        with open(b[0], encoding='utf-8') as f:
+            got = json.load(f)
+        assert got['files'] == [os.path.basename(p) for p in saved if p != b[0]] and got['rows'] and got['derivation']
+        assert {k: v for k, v in got.items() if k != 'files'} == {k: v for k, v in on_show.items() if k != 'files'}
+        # a result saved before results kept their provenance: no sidecar, and Messages says so
+        wb = workbook.Workbook(m.workbook_path())
+        old = wb.add_result('reflectivity', m.scans, data=wb.data(rid), columns=['Qz', 'R', 'dR'], label='R')
+        wb.save()
+        said = len(w.panes.messages)
+        paths = w.export_run(dict(results=[old], formats=('ref',), folder=str(tmp_path / 'old')))
+        assert paths and not any(p.endswith(prereduce.PROVENANCE_ENDING) for p in paths)
+        text = [x for _t, x, _w in w.panes.messages[said:]]
+        assert any(x.startswith('Export: %s: exported' % old) and 'No provenance: saved before results kept' in x
+                   for x in text), text
+    finally:
+        w.close()
+    assert recorder.exceptions == []
 
 
 @needs_nx
@@ -404,6 +470,20 @@ def test_each_page_names_the_result_it_writes(qapp):
     assert gisaxs.DynamicsPage.export_provenance(page(ns(track=ns(provenance='u')))) == 'u'
     assert fluo.DynamicsPage.export_provenance(page(ns(provenance='b'))) == 'b'
     assert refl.DynamicsPage.export_provenance(ns(model=ns(burn=ns(provenance='c')))) == 'c'
+    # #961 row 6: each model keeps with a save what its page writes beside the result on show
+    one = Provenance(P(), 'columns', (Factors.of(1, 0, 10.0),), 'Experiment.curve', 'Monc')
+    curves = ns(curves={1: ns(provenance=one)})
+    for model, reduce_page, result, scans in [
+            (fluo.FluoModel, fluo.ReducePage, ns(mode='xfntr', flu=ns(provenance='x'), exafs=None), ()),
+            (fluo.FluoModel, fluo.ReducePage, ns(mode='exafs', flu=None, exafs=ns(provenance='e')), ()),
+            (fluo.FluoModel, fluo.ReducePage, None, ()),
+            (gidpage.GIDModel, gidpage.ReducePage, ns(gid=ns(provenance='g')), ()),
+            (gixos.GIXOSModel, gixos.ReducePage, ns(gioxs=ns(provenance='p')), ()),
+            (gisaxs.GISAXSModel, gisaxs.ReducePage, ns(map=ns(provenance='q')), ()),
+            (align.AlignModel, align.ReducePage, curves, [1]),
+            (refl.ReflModel, refl.ReducePage, ns(provenance='r'), ())]:
+        kept = model.result_provenance(ns(result=result, scans=list(scans)))
+        assert kept == reduce_page.export_provenance(page(result, scans)), model.__name__
     one = Provenance(P(), 'columns', (Factors.of(1, 0, 10.0),), 'Experiment.curve', 'Monc')
     two = Provenance(P(), 'columns', (Factors.of(2, 0, 20.0),), 'Experiment.curve', 'Monc')
     joined = align.ReducePage.export_provenance(page(ns(curves={1: ns(provenance=one), 2: ns(provenance=two)}),

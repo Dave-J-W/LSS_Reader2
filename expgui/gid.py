@@ -291,6 +291,11 @@ class GIDModel(ExperimentModel):
         return gid_job(exp, scans, settings, progress, keep=keep)
 
     # ---- saving
+    def result_provenance(self):
+        """The map's provenance (#961 row 6, as ``ReducePage.export_provenance``): its cuts and peaks are made from
+        it."""
+        return getattr(getattr(self.result, 'gid', None), 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show: the map ('gid map', as the window's Save
         GID: lss_core.live.item_for), the Qxy cut with its fits and the rod ('gid cut', lss_core.gid.cut_item);
@@ -1338,16 +1343,16 @@ class DynamicsPage(base.ExportsOnShow, base.DynamicsBase):
 
         def items():
             todo = []
-            if out.run is not None:
+            if out.run is not None:               # #961 row 6: each with its own provenance, the run's or the burn's
                 kind, its = live.item_for(live.parse(rrec), out.run, out.scans)
-                todo += [(kind, it, rrec) for it in its]
+                todo += base.with_provenance([(kind, it, rrec) for it in its], out.run.provenance)
             if out.burn is not None:
                 # the errors keyword always written: live.remake reads a burn recipe without one as errors='legacy'
                 # (live.ERRORS_METHODS), and the page's burn ran with errors.DEFAULT (the pre-flight scan, P10)
                 brec = burn.script(out.scans[0], out.burn_kw or out.kw['burn'], choices=out.burn.choices(),
                                    extra=errmod.script_kw(errmod.DEFAULT))
                 kind, its = live.item_for(live.parse(brec), out.burn, [out.scans[0]])
-                todo += [(kind, it, brec) for it in its]
+                todo += base.with_provenance([(kind, it, brec) for it in its], out.burn.provenance)
             return todo
         # the burn's keywords too (the estimator, the beam size): a burn made otherwise is another item
         return self.save_once((tuple(out.scans), rrec, repr(out.burn_kw)), out.scans, items)

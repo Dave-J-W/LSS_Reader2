@@ -1022,6 +1022,40 @@ def test_file_export_writes_the_track_on_show_with_its_provenance(qapp, recorder
     assert recorder.exceptions == []
 
 
+def test_saved_results_keep_the_provenance_the_export_writes_beside_them(qapp, recorder, tmp_path):
+    """#961 row 6: the profiles and the cut Reduce & fit saves keep the provenance its File › Export… writes beside
+    the result on show (the model's ``result_provenance`` is the page's ``export_provenance``), and the Dynamics track
+    keeps its own; the saved-results export writes each beside its text file, named as that file, the same as on
+    show but for the files it names."""
+    import json
+    from lss_core import export, prereduce
+    spec = _set(tmp_path)
+    m = _model(qapp, spec, str(tmp_path / 'out'), background=tuple(BACKGROUND))
+    page, dyn = _reduce_page(qapp, m), _dyn_page(qapp, m)
+    _run(qapp, dyn)
+    shown = {}
+    for name, prov in (('reduce', page.export_provenance()), ('track', dyn.export_provenance())):
+        assert prov is not None
+        with open(prov.save(str(tmp_path / name), files=['x']), encoding='utf-8') as f:
+            shown[name] = {k: v for k, v in json.load(f).items() if k != 'files'}
+    assert page.export_provenance() is m.result_provenance()
+    wb = workbook.Workbook(m.workbook_path())
+    rows = {r['id']: r['kind'] for r in wb.results() if r['kind'] in ('gioxs', 'line cut', gioxsmod.TRACK_KIND)}
+    assert sorted(set(rows.values())) == sorted({'gioxs', 'line cut', gioxsmod.TRACK_KIND})
+    _f, _made, dones = export.export_all(wb, list(rows), ('txt',), str(tmp_path / 'saved'), spec, record=False,
+                                         provenance=True)
+    for d in dones:
+        txt, side = d.files
+        assert side == txt[:-len('.txt')] + prereduce.PROVENANCE_ENDING and not d.missing, d.text()
+        with open(side, encoding='utf-8') as f:
+            got = json.load(f)
+        assert got.pop('files') == [os.path.basename(txt)]
+        assert got == shown['track' if rows[d.rid] == gioxsmod.TRACK_KIND else 'reduce'], rows[d.rid]
+    page.close()
+    dyn.close()
+    assert recorder.exceptions == []
+
+
 def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
     """#961 batch B: the track takes the page's error model (the Errors pane: here the shared monitor's), as the
     profiles do, and its recipe names it; a change of it drops the track drawn. Until then the track took the default

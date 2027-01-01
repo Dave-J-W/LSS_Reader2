@@ -200,6 +200,11 @@ class GIXOSModel(ExperimentModel):
         return gixos_job(exp, scans, settings, progress, spec=spec)
 
     # ---- saving
+    def result_provenance(self):
+        """The profiles' provenance (#961 row 6, as ``ReducePage.export_provenance``): the cut is of the same frames
+        with the same settings."""
+        return getattr(getattr(self.result, 'gioxs', None), 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show (ruling 5): each group's GIOXS profile
         (kind 'gioxs', lss_core.gioxs.items, with the recipe lss_core.gioxs.script wrote) and the diffuse cut as the
@@ -1046,7 +1051,8 @@ class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
         Returns its id."""
         from lss_core import gioxs as gioxsmod
         tr = out.track
-        return self.save_once((tuple(scans), tr.recipe), scans, lambda: gioxsmod.track_items(tr))
+        return self.save_once((tuple(scans), tr.recipe), scans,      # #961 row 6: its provenance kept with it
+                              lambda: base.with_provenance(gioxsmod.track_items(tr), tr.provenance))
 
     # ---- File › Export… (base.DynamicsExports; #961 row 8)
     def export_provenance(self):

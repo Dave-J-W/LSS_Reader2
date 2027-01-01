@@ -824,7 +824,7 @@ class ExperimentWindow(QMainWindow):
                 options = dict(owner_name=prefs.get('orso_owner_name', ''),        # MainWindow.exportOptions
                                owner_affiliation=prefs.get('orso_owner_affiliation', ''))
                 _f, _made, dones = export.export_all(wb, rids, formats, folder, self.spec_path, options,
-                                                     record=True, save=False)
+                                                     record=True, save=False, provenance=True)   # #961 row 6
             except Exception as e:                 # noqa: BLE001 (said)
                 lines.append(('Export: the saved results were not written: %s' % e, True))
                 dones = []

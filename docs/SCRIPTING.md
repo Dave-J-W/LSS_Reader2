@@ -552,6 +552,16 @@ files from the same workbook row (`lss_core.export`):
   'txt'), spec_file=spec)` writes into the `extracted_data` folder beside the SPEC file (made when missing; pass
   `folder=` for another). Names follow F105 (`export.base_for`), and each export is recorded. It returns
   `(folder, made, [Exported])`.
+- **Provenance** (2027-01-01, #961 row 6): a saved result keeps what it was made with.
+  - `wb.add_result(..., provenance=d)` stores it, and `wb.add_provenance(rid, d)` for a result saved first. `d` is
+    `result.provenance.to_dict()` with `'derivation'` its derivation's dict, as `expgui.base.provenance_dict` makes
+    it; the layout's saves store one with each result that has data.
+  - `wb.provenance(rid)` reads it back; None for a result saved before then.
+  - `export.export_all(..., provenance=True)`, as File › Export… calls it, writes `<base>.provenance.json` beside a
+    reflectivity's files. For any other kind it is named as its text file (`<base>_<kind>[_<label>].provenance.json`,
+    `export.provenance_stem`), so two results of the same scans never share one. It is the file the result's export
+    on show writes, but for the files it names (`export.write_provenance`).
+  - A result saved without one gets none; its `missing` says so.
 - **Precision:** the workbook keeps about 16 significant digits, so a value read back can differ from the
   reduction's by one unit in the last place. The `%.4e` files are the same bytes.
 

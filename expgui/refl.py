@@ -448,6 +448,9 @@ class ReflModel(ExperimentModel):
         ref = np.asarray(r.ref, float)
         rid = wb.add_result('reflectivity', self.scans, data=ref, columns=['Qz', 'R', 'dR', 'dQz'][:ref.shape[1]],
                             label='R', note=note, settings=sett, recipe=recipe, origin='auto' if auto else 'user')
+        kept = base.provenance_dict(getattr(r, 'provenance', None))   # #961 row 6: what R was made with, for its
+        if kept is not None:                                          # export (the R/RF beside it is written with R)
+            wb.add_provenance(rid, kept)
         if r.rrf is not None and len(r.rrf):
             d = np.asarray(r.rrf, float)
             wb.add_result('reflectivity', self.scans, data=d, columns=['Qz', 'R/RF', 'd(R/RF)', 'dQz'][:d.shape[1]],

@@ -459,12 +459,69 @@ def base_for(spec_file, rec):
     return naming.export_base(spec_file, rec.scans, ((rec.settings or {}).get('orso') or {}).get('sample', ''))
 
 
-def export_all(wb, rids, formats=None, folder=None, spec_file=None, options=None, record=True, save=True):
+# ---- #961 row 6 (the black-box audit): a saved result's provenance, kept in the workbook since 2027-01-01, written
+# beside its files as the result on show's is (lss_core.prereduce.Provenance.save)
+
+NO_PROVENANCE = ('saved before results kept their provenance (2027-01-01, #961), so no .provenance.json is written '
+                 'beside it; press Save with it on show to keep one')
+
+
+def provenance_stem(rec, base):
+    """Where ``rec``'s ``.provenance.json`` goes, without its ending: ``base`` for a reflectivity (its files are
+    ``base`` and an ending), else its text file's name without '.txt' (``<base>_<kind>[_<label>]``), so that two
+    results of the same scans never write one sidecar."""
+    if rec.kind == 'reflectivity':
+        return str(base)
+    return file_names(rec, str(base), 'txt')[0][:-len('.txt')]
+
+
+def write_provenance(d, stem, files=()):
+    """Write a saved result's provenance ``d`` (``Workbook.provenance``: ``Provenance.to_dict()`` and its derivation,
+    kept at save) as ``<stem>.provenance.json``, as ``Provenance.save`` writes the result on show's: its format and
+    version first, the reader that writes it and the names of the data ``files``, then the rest. Returns the path."""
+    from . import buildinfo
+    from .prereduce import PROVENANCE_ENDING
+    d = dict(d)
+    out = {k: d.pop(k) for k in ('format', 'version') if k in d}
+    out['producer'] = {'name': 'LSS_Reader', 'version': buildinfo.describe() or 'unknown'}
+    if files:
+        out['files'] = [os.path.basename(str(p)) for p in files]
+    out.update(d)
+    path = str(stem) + PROVENANCE_ENDING
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(out, f, indent=1, ensure_ascii=False, allow_nan=False)
+        f.write('\n')
+    return path
+
+
+def _provenance_beside(wb, rec, done):
+    """The saved result ``rec``'s provenance beside the files ``done`` wrote (``write_provenance``), added to its
+    files; where the workbook holds none, ``done.missing`` says so (``NO_PROVENANCE``). Nothing where no file was
+    written."""
+    if not done.files:
+        return
+    d = wb.provenance(rec.rid) if hasattr(wb, 'provenance') else None
+    if not d:
+        done.missing.append(('provenance', NO_PROVENANCE))
+        return
+    stem = provenance_stem(rec, done.base)
+    from .prereduce import PROVENANCE_ENDING
+    existed = os.path.exists(stem + PROVENANCE_ENDING)
+    path = write_provenance(d, stem, done.files)
+    done.files.append(path)
+    if existed:
+        done.replaced.append(path)
+
+
+def export_all(wb, rids, formats=None, folder=None, spec_file=None, options=None, record=True, save=True,
+               provenance=False):
     """Export each saved result ``rids`` of ``wb`` into ``folder`` (default: ``extracted_folder(spec_file)``,
     made when missing), named by ``base_for``. ``formats``: the formats to write where a result's kind has them
     (default: each kind's ``default_formats``); a result none of whose formats is asked for is said so in its
-    ``missing``. Each export is recorded (``record``) and the workbook saved once (``save``). Returns (folder,
-    whether it was made, [Exported] in the order of ``rids``)."""
+    ``missing``. Each export is recorded (``record``) and the workbook saved once (``save``). ``provenance`` (#961
+    row 6; the Experiment layout's File › Export… asks for it): each result's ``.provenance.json`` beside its files,
+    from the workbook (``provenance_stem``, ``write_provenance``); a result saved before results kept theirs has none,
+    and its ``missing`` says so. Returns (folder, whether it was made, [Exported] in the order of ``rids``)."""
     if folder is None:
         if not spec_file:
             raise ValueError('give the folder, or the SPEC file whose extracted_data folder it is')
@@ -485,6 +542,8 @@ def export_all(wb, rids, formats=None, folder=None, spec_file=None, options=None
             done = Exported(rec.rid, base, ())
             done.missing.append(('-', 'none of the formats ticked applies to a %s result (it has %s)'
                                  % (rec.kind, ', '.join(formats_for(rec.kind)))))
+        if provenance:
+            _provenance_beside(wb, rec, done)
         if record and done.files:
             record_step(wb, rec, done, options)
         out.append(done)

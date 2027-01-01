@@ -201,6 +201,10 @@ class GISAXSModel(ExperimentModel):
         return gisaxs_job(exp, scans, settings, progress)
 
     # ---- saving
+    def result_provenance(self):
+        """The map's provenance (#961 row 6, as ``ReducePage.export_provenance``): its cuts are made from it."""
+        return getattr(getattr(self.result, 'map', None), 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show (ruling 6): the map as kind 'gisaxs map'
         (lss_core.gisaxs.items, with the recipe the core wrote: its summary, no grid, which Export writes and the
@@ -1314,7 +1318,8 @@ class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
         Returns its id."""
         from lss_core import gisaxs as gisaxsmod
         tr = out.track
-        return self.save_once((tuple(scans), tr.recipe), scans, lambda: gisaxsmod.track_items(tr))
+        return self.save_once((tuple(scans), tr.recipe), scans,      # #961 row 6: its provenance kept with it
+                              lambda: base.with_provenance(gisaxsmod.track_items(tr), tr.provenance))
 
     # ---- File › Export… (base.DynamicsExports; #961 row 8)
     def export_provenance(self):

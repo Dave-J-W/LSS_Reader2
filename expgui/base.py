@@ -8,6 +8,7 @@ settings are (``DEFAULTS``), how settings are checked (``check``), and which ``l
 draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its model is ``ReflModel``.
 """
 import dataclasses
+import logging
 import os
 import re
 
@@ -18,6 +19,8 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QFrame, QGroupBo
                              QVBoxLayout, QWidget)
 
 from views import addendumtip
+
+log = logging.getLogger(__name__)
 
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
@@ -620,6 +623,7 @@ class ExperimentModel(QObject):
             it = dict(it)
             recipe = it.pop('recipe')
             todo.append((kind, it, recipe))
+        todo = with_provenance(todo, self.result_provenance())      # #961 row 6: kept with each item
         first = write_items(self.workbook_path(), todo, auto=auto, note=note)
         if self.records_key():
             self.saved_keys[key] = first
@@ -631,6 +635,13 @@ class ExperimentModel(QObject):
         """[(workbook kind, item with its 'recipe')] of the result on show, made with the settings ``st``
         (``save_settings``); none by default."""
         return []
+
+    def result_provenance(self):
+        """The lss_core.prereduce.Provenance of the result on show, which ``save`` keeps with each item it stores
+        (#961 row 6), so that File › Export… of the saved result writes what the Reduce & fit page's export wrote
+        beside the result on show (``ExportsOnShow.export_provenance``); by default the result's ``provenance``. A
+        model whose result holds its core result inside says which, as its page does."""
+        return getattr(self.result, 'provenance', None)
 
     def script_text(self):
         """The ``lss_core`` Python that remakes the result on show (its items' recipes, each once), for the Script
@@ -656,6 +667,32 @@ class ExperimentModel(QObject):
         """Whether a save of the result on show is recorded under its key (so not auto-saved again); True by
         default."""
         return True
+
+
+def provenance_dict(prov):
+    """What a saved result keeps of its provenance (#961 row 6; before, the workbook kept none, so File › Export… of a
+    saved result wrote no .provenance.json): ``prov.to_dict()`` (a lss_core.prereduce.Provenance) with its
+    derivation, as the sidecar of the result on show holds them. None for None, and where the record cannot be made
+    (logged; the result is saved without it, and its export says so)."""
+    if prov is None:
+        return None
+    try:
+        return dict(prov.to_dict(), derivation=prov.derivation().to_dict())
+    except Exception:                          # noqa: BLE001 (the result is saved all the same)
+        log.exception('the provenance of a saved result could not be recorded')
+        return None
+
+
+def with_provenance(todo, prov):
+    """``todo`` ([(workbook kind, item, recipe)]) with ``prov``'s record (``provenance_dict``) in each item that has
+    data and no record yet (#961 row 6): what the saved result was made with, which File › Export… writes beside its
+    files. An item without data (a GISAXS map's recipe, a GID map's grid) has no file File › Export… writes, so none
+    is kept with it."""
+    d = provenance_dict(prov)
+    if d is None:
+        return list(todo)
+    return [(kind, it if it.get('provenance') or it.get('data') is None else dict(it, provenance=d), recipe)
+            for kind, it, recipe in todo]
 
 
 def write_items(path, todo, auto=True, note=''):

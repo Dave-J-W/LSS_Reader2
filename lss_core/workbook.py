@@ -67,6 +67,12 @@ JSON text in pieces like the provenance, #375: the between-scan step error, its 
 used it). ``Workbook.covariance`` reads it back; ``lss_core.export`` writes the
 sidecars from it without the SPEC file.
 
+Any saved result's **provenance** (#961 row 6, 2027-01-01: the black-box audit found that a saved result lost it) is
+kept on the Maps sheet too, under the result's id: part 'provenance', its record as JSON text
+(``lss_core.prereduce.Provenance.to_dict()`` with its derivation) in pieces of at most ``PROVENANCE_CHUNK``
+characters, y the piece's index. ``Workbook.provenance`` reads it back (None for a result saved before then);
+``lss_core.export`` writes it as the result's ``.provenance.json`` when File › Export… writes the result.
+
 Exports (the legacy text files) are unchanged; the workbook is in
 addition. Reading back: ``Workbook.results``, ``Workbook.data``,
 ``Workbook.fits``.
@@ -318,7 +324,7 @@ class Workbook:
 
     def add_result(self, kind, scans, data=None, columns=(), label='', note='', settings=None, fits=(),
                    map_xyz=None, program=None, trends=(), time_axis='', series=None, recipe='', origin='user',
-                   covariance=None, fit_distance=None):
+                   covariance=None, fit_distance=None, provenance=None):
         """Store one result and return its id. ``kind``: one of ``KINDS``
         (or another short text); ``scans``: the scan numbers it comes from;
         ``data``: (N, k ≤ 6) array, named by ``columns``; ``fits``: (curve
@@ -331,7 +337,8 @@ class Workbook:
         id, kind, scans, status); ``recipe``: the lss_core call that remakes
         the result; ``covariance``: a reflectivity's covariance, a dict with
         sigma_meas (N), W (N × K), Sigma (K × K), labels (K) and provenance
-        (module docstring: kept on the Maps sheet);
+        (module docstring: kept on the Maps sheet); ``provenance``: what it was made with, a dict
+        (``Provenance.to_dict()`` and its derivation; #961 row 6, kept on the Maps sheet too);
         ``settings``: what produced it (stored as JSON in Saved)."""
         scans = [int(s) for s in scans]
         first = min(scans) if scans else None
@@ -367,7 +374,38 @@ class Workbook:
             self._add_map(rid, [rid, kind, first, st, label, version], *map_xyz)
         if covariance is not None:
             self._add_covariance([rid, kind, first, st, label, version], covariance, npts)
+        if provenance:
+            self._add_provenance([rid, kind, first, st, label, version], provenance)
         return rid
+
+    def add_provenance(self, rid, provenance):
+        """Store ``provenance`` (a dict, as ``add_result`` takes it) with the saved result ``rid``, for a caller that
+        stored the result first (#961 row 6). KeyError for an id not saved."""
+        row = next((r for r in self._rows('Saved') if r['id'] == rid), None)
+        if row is None:
+            raise KeyError('no saved result %s' % rid)
+        self._add_provenance([rid, row['kind'], row['first_scan'], row['scans'], row['label'], row['version']],
+                             provenance)
+
+    def _add_provenance(self, ident, provenance):
+        ws = self.wb['Maps']
+        text = json.dumps(provenance, default=_json_default, ensure_ascii=False)
+        i = k = 0
+        while i < len(text):
+            j = min(i + PROVENANCE_CHUNK, len(text))
+            while i + 1 < j < len(text) and text[j] == '=':     # no piece starts with '=': a cell would be a formula
+                j -= 1
+            ws.append(ident + ['provenance', k, text[i:j]])
+            i, k = j, k + 1
+
+    def provenance(self, rid):
+        """The provenance stored with the saved result ``rid`` (a dict: ``Provenance.to_dict()`` and its derivation),
+        or None when it has none: saved before 2027-01-01 (#961 row 6), or by a caller that gave none."""
+        pieces = [(r[7], r[8]) for r in self.wb['Maps'].iter_rows(min_row=2, values_only=True)
+                  if r[0] == rid and r[6] == 'provenance']
+        if not pieces:
+            return None
+        return json.loads(''.join(str(t or '') for _i, t in sorted(pieces, key=lambda p: p[0])))
 
     def _add_covariance(self, ident, cov, npts):
         sm = np.asarray(cov['sigma_meas'], float).ravel()

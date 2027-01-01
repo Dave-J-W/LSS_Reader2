@@ -483,6 +483,13 @@ class FluoModel(ExperimentModel):
         return True
 
     # ---- saving
+    def result_provenance(self):
+        """The EXAFS curve's provenance, else XFNTR's (#961 row 6, as ``ReducePage.export_provenance``)."""
+        r = self.result
+        if r is None:
+            return None
+        return getattr(r.exafs if r.mode == 'exafs' else r.flu, 'provenance', None)
+
     def items(self, st=None):
         """(workbook kind, item with its 'recipe') of the result on show: 'fluorescence' (as the window's Save makes
         it, live.item_for) and 'fluorescence elements' (fitlines.elements_item), or 'exafs'."""
@@ -1847,7 +1854,7 @@ class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
 
         def items():
             kind, its = live.item_for(live.parse(recipe), result, scans)
-            return [(kind, its[0], recipe)]
+            return base.with_provenance([(kind, its[0], recipe)], result.provenance)     # #961 row 6
         return self.save_once((tuple(scans), recipe), scans, items)
 
     # ---- File › Export… (base.DynamicsExports; #961 row 8)
