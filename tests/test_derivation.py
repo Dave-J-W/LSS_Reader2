@@ -172,11 +172,12 @@ def test_a_default_flat_field_s_reading_is_recorded_as_it_resolved(monkeypatch):
 
 @needs_nx
 def test_the_pilatus_reductions_record_their_reading_and_their_error_model():
-    """The cut, GIXOS's frame and profiles, and GISAXS's frame name both (Reflectivity's names no model yet)."""
+    """The cut, GIXOS's frame and profiles, GISAXS's frame and Reflectivity (since #961) name both."""
     from lss_core.experiment import Experiment
     exp = Experiment(SPEC)
     for prov in (exp.cut([6], 'Pix V', (90, 100)).provenance, exp.gioxs_frame([6]).provenance,
-                 exp.gioxs([6]).provenance, exp.gisaxs_frame([6], points={6: [0]}).provenance):
+                 exp.gioxs([6]).provenance, exp.gisaxs_frame([6], points={6: [0]}).provenance,
+                 exp.reflectivity([6, 7]).provenance):
         assert prov.flat_field_reading in ('exact', 'stored') and prov.errors in ('budget', 'legacy'), prov.reduction
     legacy = exp.gioxs_frame([6], errors='legacy').provenance
     assert legacy.errors == 'legacy'

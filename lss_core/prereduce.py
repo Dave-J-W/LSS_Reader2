@@ -330,7 +330,10 @@ KIND_WORDS = {'pilatus': ('Pilatus frame', 'Pilatus frames'), 'vortex': ('Vortex
 DIVIDED_BY = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Seconds', 'none': 'nothing'}
 PROVENANCE_FORMAT = 'lss_reader-provenance'
 PROVENANCE_VERSION = 3       # 2 (2027-01-01, #960): the flat-field reading, the error model and the derivation;
-#                              3 (2027-01-01, #961 row 2): the recipe, the error model's terms and the monitor rule
+#                              3 (2027-01-01, #961 rows 2 and 9): the recipe, the error model's terms, the monitor rule
+#                              and the rows left out
+# #961 row 9: a reason a row was left out (its ``why`` before ' (' or ' at'), as ``describe`` counts it
+LEFT_OUT_WORDS = {'monitor rule': 'by the monitor rule'}
 PROVENANCE_ENDING = '.provenance.json'
 
 
@@ -476,6 +479,9 @@ class Provenance:
       ``flat_field`` of None follows ``images.FLAT_FIELD_EXACT``, the old GUI's preference, which ``pre`` alone does
       not say; the black-box audit, #961), '' where not recorded; ``errors``: the error model's name, 'budget' or
       'legacy', '' where not recorded (#960);
+    - ``left_out``: ((scan, point, why), ...) of the rows read that the result does not use, each with its reason
+      ('masked', 'saturated', 'monitor rule (step)', 'dropped at join 2'; #961 row 9: Reflectivity's rows are every
+      frame read, before its mask, its saturated exclusion, the monitor rule and the drops), () where all are used;
     - how it was made (#961 row 2; the owner: "We must make the reduction less black-boxed in all cases"), each a
       dict as JSON keeps it (``as_json``), None where not recorded: ``error_model``, the model that made the error
       column, by name and terms (``error_record``; {'name': 'none', 'why': ...} where the reduction takes none);
@@ -502,6 +508,7 @@ class Provenance:
     error_model: object = field(default=None, hash=False)      # #961 row 2: dicts as JSON keeps them (as_json)
     monitor_rule: object = field(default=None, hash=False)
     recipe: object = field(default=None, hash=False)
+    left_out: tuple = ()
 
     def __repr__(self):
         return '<Provenance: %s>' % self.describe()
@@ -520,7 +527,15 @@ class Provenance:
         n = len(self.rows)
         if not n:
             return 'no %s' % many
-        return '%d %s of %s' % (n, one if n == 1 else many, _scans_text(sorted({r.scan for r in self.rows})))
+        text = '%d %s of %s' % (n, one if n == 1 else many, _scans_text(sorted({r.scan for r in self.rows})))
+        if self.left_out:                          # #961 row 9: '96 Pilatus frames of scans 6–9 (94 used; 2 masked)'
+            counts = {}
+            for _s, _p, why in self.left_out:
+                word = str(why).split(' (')[0].split(' at ')[0]
+                counts[word] = counts.get(word, 0) + 1
+            text += ' (%d used; %s)' % (n - len(self.left_out), ', '.join(
+                '%d %s' % (c, LEFT_OUT_WORDS.get(w, w)) for w, c in counts.items()))
+        return text
 
     def describe(self):
         """One sentence: what made it, how many frames, spectra or points of which scans, and what they were divided
@@ -574,7 +589,7 @@ class Provenance:
         """The record as JSON takes it (numbers, names and lists; NaN as null): its format and version, what made
         it, the sentence, the settings (the script a recipe writes, the sentence, every field), what was divided by,
         the error model (its name, then its terms), the monitor rule, the recipe, the notes, the rows (each with its
-        ``n``) and the parts."""
+        ``n``), the rows left out (each with why) and the parts."""
         d = {'format': PROVENANCE_FORMAT, 'version': PROVENANCE_VERSION, 'reduction': self.reduction,
              'kind': self.kind, 'describe': self.describe(),
              'pre': {'script': self.pre.script(), 'describe': self.pre.describe(),
@@ -582,7 +597,8 @@ class Provenance:
              'divided_by': self.divided_by, 'gain_applied': self.gain_applied,
              'flat_field_reading': self.flat_field_reading, 'errors': self.errors,
              'error_model': self.error_model, 'monitor_rule': self.monitor_rule, 'recipe': self.recipe,
-             'notes': list(self.notes), 'rows': [r.to_dict() for r in self.rows]}
+             'notes': list(self.notes), 'rows': [r.to_dict() for r in self.rows],
+             'left_out': [{'scan': _num(sc), 'point': _num(pt), 'why': why} for sc, pt, why in self.left_out]}
         if self.parts:
             d['parts'] = [p.to_dict() for p in self.parts]
         return d
@@ -602,7 +618,7 @@ class Provenance:
                    d.get('reduction', ''), d.get('divided_by', ''), tuple(d.get('notes') or ()),
                    tuple(cls.from_dict(p) for p in d.get('parts') or ()), bool(d.get('gain_applied', True)),
                    d.get('flat_field_reading', ''), d.get('errors', ''), d.get('error_model'), d.get('monitor_rule'),
-                   d.get('recipe'))
+                   d.get('recipe'), tuple((x['scan'], x['point'], x['why']) for x in d.get('left_out') or ()))
 
     def save(self, name, files=()):
         """Write ``<name>.provenance.json``: ``to_dict()``, with the reader that made it and the names of the data
@@ -624,10 +640,13 @@ class Provenance:
 
     def select(self, idx):
         """The record of the rows ``idx`` (indices, in that order): a result that keeps only some of its spectra."""
-        return dataclasses.replace(self, rows=tuple(self.rows[int(k)] for k in idx))
+        return self.with_rows(self.rows[int(k)] for k in idx)
 
     def with_rows(self, rows):
-        return dataclasses.replace(self, rows=tuple(rows))
+        """The record of ``rows``, with those of its rows left out that are among them."""
+        rows = tuple(rows)
+        at = {(r.scan, r.point) for r in rows}
+        return dataclasses.replace(self, rows=rows, left_out=tuple(x for x in self.left_out if x[:2] in at))
 
     @classmethod
     def combined(cls, records, reduction=''):
@@ -650,7 +669,8 @@ class Provenance:
         if len(groups) == 1:
             notes = tuple(dict.fromkeys(n for p in flat for n in p.notes))
             return dataclasses.replace(first, rows=tuple(row for p in flat for row in p.rows),
-                                       reduction=reduction or first.reduction, notes=notes)
+                                       reduction=reduction or first.reduction, notes=notes,
+                                       left_out=tuple(x for p in flat for x in p.left_out))
         parts = tuple(cls.combined(members) for _key, members in groups)
         return cls(first.pre, '', (), reduction or first.reduction, '', (), parts,
                    all(p.gain_applied for p in parts))

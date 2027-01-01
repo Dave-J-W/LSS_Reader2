@@ -386,6 +386,14 @@ recorded; a script's own `Provenance` has none of them):
 `prereduce.error_record(errors)` gives the error model's record. `Provenance.from_dict(d)` reads back what
 `to_dict()` gives or `save` wrote (the settings from their script, read as a recipe's, never executed).
 
+`p.left_out` (#961 row 9; the sidecar's `left_out`, each `scan`, `point`, `why`) names the rows read that the result
+does not use, with why. Reflectivity's rows are every frame read; its `left_out` holds those masked (`'masked'`),
+excluded for full counters (`'saturated'`), left out by the monitor rule (`'monitor rule (spike)'`, the test) or
+dropped at a join (`'dropped at join 2'`, numbered from 1), so `len(p.rows) - len(p.left_out)` frames make the curve;
+`describe()` says "96 Pilatus frames of scans 6–9 (94 used; 2 masked)". Its `errors` names its model, and its notes
+are the result's (`'join 1 (S# 6 → S# 7): ...'`) and where each scan's join factor and the normalisation are: the
+`_ref.cov.json`'s `terms[stitch].provenance.fac` and `normalisation.norm`.
+
 ## How a result was made: `result.provenance.derivation()` (2027-01-01, #960)
 
 A result's derivation is the mathematical operations performed on its data, in order, built from its provenance (the

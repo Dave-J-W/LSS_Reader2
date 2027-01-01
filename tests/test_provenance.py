@@ -81,6 +81,35 @@ def test_a_cuts_rows_give_back_its_counts(nx_gain, summed):
 
 
 @needs_nx
+def test_a_reflectivity_names_its_error_model_and_the_frames_it_left_out(nx):
+    """#961 rows 2 and 9: Reflectivity's provenance names its error model; its rows are every frame read, and
+    ``left_out`` names those its curve does not use, with why: masked, left out by the monitor rule (its test),
+    dropped at a join (numbered from 1). Its notes are the result's, with a pointer to the join factors and the
+    normalisation in the covariance sidecar."""
+    from lss_core.experiment import REFL_NO_GAIN, REFL_STITCH_NOTE
+    r = nx.reflectivity([6, 7, 8, 9], mask=[(7, 2), (8, 5)])
+    prov = r.provenance
+    assert len(prov.rows) == 96 == len(nx.frames([6, 7, 8, 9]))
+    assert prov.left_out == ((7, 2, 'masked'), (8, 5, 'masked')) and sum(len(v) for v in r.points.values()) == 94
+    assert prov.describe().startswith('Experiment.reflectivity: 96 Pilatus frames of scans 6–9 (94 used; 2 masked); ')
+    assert prov.errors == 'budget' and nx.reflectivity([6, 7], errors='legacy').provenance.errors == 'legacy'
+    joins = [n for n in prov.notes if n.startswith('join ')]
+    assert prov.notes[0] == REFL_NO_GAIN and prov.notes[-1] == REFL_STITCH_NOTE and len(joins) == len(r.notes)
+    assert joins[0].startswith('join 1 (S# 6 → S# 7): ') and joins[0].endswith(r.notes[0][1])
+    assert prov.to_dict()['left_out'] == [{'scan': 7, 'point': 2, 'why': 'masked'},
+                                          {'scan': 8, 'point': 5, 'why': 'masked'}]
+    assert Provenance.from_dict(json.loads(json.dumps(prov.to_dict()))) == prov
+    more = nx.reflectivity([6, 7, 8, 9], mask=[(7, 2), (8, 5)], monitor_doubt={'level': 3}, drops={1: [1]})
+    out = more.provenance.left_out
+    assert out[:2] == prov.left_out and (6, 16, 'monitor rule (spike)') in out
+    assert out[-1] == (8, 1, 'dropped at join 2')
+    used = {(s, p) for s, pts in more.points.items() for p in pts}     # the rows the patch took, drops still in
+    rows = {(x.scan, x.point) for x in more.provenance.rows}
+    assert rows - {(s, p) for s, p, why in out if not why.startswith('dropped')} == used and (8, 1) in used
+    assert '(92 used; 2 masked, 1 by the monitor rule, 1 dropped)' in more.provenance.describe()
+
+
+@needs_nx
 def test_a_reflectivitys_rows_give_back_its_counts(nx_gain):
     """Each frame's net signal (its row's R before the patch) times its n is the box's net counts. Reflectivity
     applies no gain whatever the settings (the patch takes each scan's level out): its rows say 1, and it says so."""

@@ -4004,3 +4004,11 @@ exported run's files could not say about how it was made. No number in any data 
   reduction took it, with each point it left out and the test that did, or why it took none (GIXOS, GISAXS,
   Alignment, GID Dynamics and the legacy patch do not take it). An exported run can now be remade from its own files.
   How: `expgui.madewith`, through each page's `export_made`; `Provenance.from_dict` reads a sidecar back.
+- **Reflectivity's frames left out, and its error model** (rows 2 and 9). A Reflectivity sidecar's rows are every
+  frame read, as before; `left_out` now names each frame the curve does not use, with why: masked, saturated (full
+  counters, excluded), left out by the monitor rule (and by which test) or dropped at a join. The sentence says so:
+  "96 Pilatus frames of scans 6–9 (94 used; 2 masked)". It names its error model, as the cut, GIXOS and GISAXS did,
+  and carries the reduction's notes (each join's fit, numbered from 1 with its scans), with where the rest of R is:
+  each scan's join factor and the normalisation to 1 below Qc are in the exported `_ref.cov.json`
+  (`terms[stitch].provenance.fac`, `normalisation.norm`). Why a list and not a flag on every row: the rows stay what
+  they were (each frame's own factors), and the list is short where little is left out.
