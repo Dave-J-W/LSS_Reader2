@@ -452,9 +452,13 @@ settings as resolved, a `Factors` row per frame, spectrum or point) and the chai
   to come". A GID map's steps read its recipe's `params` (a GIDParams' text, read with `lss_core.live.value`, never
   executed), and its Cuts and rods every cut the recipe records (`derivation.calls_of(prov)`: the map's call, then
   its cut's and its rod's, each with its `gid_cut`). A step reads
+  `lss_core.derivation.DONE` lists those written: Line cuts, GIXOS and the diffuse track, GISAXS, Reflectivity,
+  EXAFS, whose `exafs.fitted` results too, and Fluorescence (XFNTR), whose Fit lines and merges the recipe's
+  `flu.fit_lines(...)` and `flu.merge(...)` record). The others say "formula to come". A step reads
   the recipe's call where the record keeps one (`Provenance.recipe`, which File › Export… and the saves record; a
-  script's own `result.provenance` has none, so its formulas stay general and say so) and the factor of the
-  record's background part: `derivation.own_context(prov)` gives what the steps read. To see a recipe's effect from a
+  script's own `result.provenance` has none, so its formulas stay general and say so), the factor of the
+  record's background part and, for a Monitor rule step, the rule as the reduction took it (`Provenance.monitor_rule`,
+  File › Export…'s record): `derivation.own_context(prov)` gives what the steps read. To see a recipe's effect from a
   script, give the record one: `dataclasses.replace(prov, recipe=expgui.madewith.recipe_record([text], spec))`.
 - A record of parts (a result with its background) has the experiment's steps once, after the parts' chains;
   `derive(prov, own=False)` leaves them out. A step whose formula is a textbook's names it in `Math.refs`.
