@@ -433,7 +433,8 @@ class Track:
     frame, and ``shared`` (a number) the part every frame has from the one background subtracted (σ² = σ_frame² +
     shared²); ``band`` (low, high) the cut's range in ``direction``; the ``background`` ({scan: [points]}, None:
     none) and its factor; ``compare`` lss_core.trends.compare(t, y, sigma_frame) with its defaults; ``recipe`` the
-    call that lss_core.live remakes; ``notes`` how the times were read and anything left out."""
+    call that lss_core.live remakes; ``notes`` how the times were read and anything left out; ``provenance`` (#961
+    row 8) the lss_core.prereduce.Provenance of the frames it cut, the background's part beside them (the cut's)."""
     scans: list
     t: np.ndarray
     y: np.ndarray
@@ -450,6 +451,7 @@ class Track:
     compare: object
     recipe: str = ''
     notes: list = field(default_factory=list)
+    provenance: object = field(default=None, repr=False, compare=False)     # lss_core.prereduce.Provenance (#961)
 
 
 def cut_total(cut, monitor):
@@ -466,6 +468,25 @@ def cut_total(cut, monitor):
         s2 = s2 - a ** 2
         linear += float(np.sum(a)) ** 2
     return float(np.sum(c[:, 1])), float(np.sum(s2)) + linear
+
+
+def save_track(track, name, source=''):
+    """Write the diffuse track ``track`` as a burn test's pair (lss_core.trends.save_pair; File › Export… of GIXOS &
+    diffuse › Dynamics, #961 row 8): ``<name>_track.txt``, each frame's t, I, dI and dI_frame (``TRACK_COLUMNS``,
+    the columns its workbook item holds) under a line naming ``source`` (the SPEC file's name), the track, its
+    scans, its background and its notes, and ``<name>_track_trends.txt``, the trend models of its intensity. Returns
+    the two paths."""
+    from . import trends
+    bg = ('background S# %s at factor %g' % (','.join(str(s) for s in sorted(track.background)),
+                                             track.background_factor)
+          if track.background else 'no background')
+    label = track_label(track)
+    head = '%s %s, scans %s, %s; %s' % (source, label, ','.join(str(s) for s in track.scans), bg,
+                                        '; '.join(track.notes) or 'no notes')
+    data = np.column_stack([track.t, track.y, track.sigma, track.sigma_frame])
+    rows = trends.trend_rows([('intensity', track.compare)])
+    return trends.save_pair(name, '_track', head, TRACK_COLUMNS, data, rows,
+                            '%s %s: the trend fits of its intensity (one row per model)' % (source, label))
 
 
 def track_label(track):

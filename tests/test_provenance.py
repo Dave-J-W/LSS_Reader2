@@ -266,6 +266,24 @@ def test_the_background_parts_rows_give_back_its_image_and_its_counts(nx_gain):
         _close(nx_gain._background_image({f.scan: [f.index]}, None, pre)[0] * r.n, c)
 
 
+@needs_nx
+def test_the_diffuse_track_carries_its_cuts_record_and_its_background(nx_gain):
+    """#961 row 8: a diffuse track had no provenance. Now it has its cut's: the frames it cut, each frame's sum times
+    its row's n its counts (the same track divided by nothing with the absorbers in; 1e-12), and the background's part
+    beside them, at the factor given. GISAXS's track: tests/test_expgui_gisaxs.py, on the track its page runs."""
+    pre = P()
+    tr = nx_gain.diffuse_track([6], pre=pre)
+    prov = tr.provenance
+    assert prov.reduction == 'Experiment.diffuse_track' and prov.kind == 'pilatus' and not prov.parts
+    assert [(r.scan, r.point) for r in prov.rows] == tr.frames and {r.gain for r in prov.rows} == {2.5}
+    _close(tr.y * [r.n for r in prov.rows], nx_gain.diffuse_track([6], pre=COUNTS).y)
+    sub = nx_gain.diffuse_track([6], background=[7], background_factor=0.5, pre=pre).provenance
+    own, bg = sub.parts
+    assert sub.reduction == 'Experiment.diffuse_track' and own.rows == prov.rows
+    assert (bg.reduction, bg.background_factor) == ('background', 0.5)
+    assert [(r.scan, r.point) for r in bg.rows] == [(f.scan, f.index) for f in nx_gain.frames([7])]
+
+
 def test_background_parts_stay_apart_and_each_frame_once_when_records_are_combined():
     """A track's frames each had the one background taken off (#961 row 4): combined, the frames' rows follow one
     another and the background's frames are there once, a part of its own per factor; ``with_background`` of None is
@@ -366,8 +384,8 @@ def test_file_export_writes_the_provenance_beside_the_files_as_they_were(qapp, r
 def test_each_page_names_the_result_it_writes(qapp):
     """The layout's pages whose result holds its core result inside say which one's provenance goes beside the
     files: the EXAFS curve's or XFNTR's, the GID map's, the Dynamics run's, the GIOXS profiles', the GISAXS map's,
-    the curves' joined."""
-    from expgui import align, base, fluo, gisaxs, gixos
+    the curves' joined; and the other Dynamics pages (#961 row 8) their track's or their burn test's."""
+    from expgui import align, base, fluo, gisaxs, gixos, refl
     from expgui import gid as gidpage
     ns = types.SimpleNamespace
 
@@ -381,6 +399,11 @@ def test_each_page_names_the_result_it_writes(qapp):
     assert gixos.ReducePage.export_provenance(page(ns(gioxs=ns(provenance='p')))) == 'p'
     assert gisaxs.ReducePage.export_provenance(page(ns(map=ns(provenance='q')))) == 'q'
     assert base.ExportsOnShow.export_provenance(page(ns(provenance='r'))) == 'r'
+    # #961 row 8: the Dynamics pages' runs, a track's or a burn test's
+    assert gixos.DynamicsPage.export_provenance(page(ns(track=ns(provenance='t')))) == 't'
+    assert gisaxs.DynamicsPage.export_provenance(page(ns(track=ns(provenance='u')))) == 'u'
+    assert fluo.DynamicsPage.export_provenance(page(ns(provenance='b'))) == 'b'
+    assert refl.DynamicsPage.export_provenance(ns(model=ns(burn=ns(provenance='c')))) == 'c'
     one = Provenance(P(), 'columns', (Factors.of(1, 0, 10.0),), 'Experiment.curve', 'Monc')
     two = Provenance(P(), 'columns', (Factors.of(2, 0, 20.0),), 'Experiment.curve', 'Monc')
     joined = align.ReducePage.export_provenance(page(ns(curves={1: ns(provenance=one), 2: ns(provenance=two)}),

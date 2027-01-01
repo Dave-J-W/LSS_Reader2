@@ -4004,3 +4004,16 @@ whose `.provenance.json` left out part of how they were made. No number in any d
   takes it off at 1), and a note. Its sentence says so: "… and the background (27 Pilatus frames of scan 7) × 1
   subtracted". The derivation gives the background part every step of the Pilatus chain, the steps that make the
   background image, and none of the experiment's own.
+- **The Dynamics pages write their run on show, with its provenance.** File › Export… offered only GID › Dynamics's
+  run; the other four Dynamics pages had no way to write theirs. Now each is offered once a run is on show, "(reducing)"
+  while one runs and "(settings changed since)" when the run on show is of older settings, and writes:
+  - GIXOS & diffuse › Dynamics and GISAXS › Dynamics: the track as `<stem>_track.txt` (t, I, dI, dI_frame, and for
+    GISAXS the position and its error, the columns its saved item holds) and `<stem>_track_trends.txt` (the trend
+    models of its intensity);
+  - Reflectivity › Dynamics & burn and Fluorescence › Dynamics: the burn test as the old GUI's burn test Export
+    wrote it, `<stem>_burn.txt` and `<stem>_burn_trends.txt`;
+  - beside them, `<stem>.provenance.json`. A track had none: it now records the frames it read (the diffuse track,
+    its cut's; the GISAXS track, each frame as its map took it) and the background's part, each background frame
+    once. Reflectivity's and Fluorescence's burn tests had theirs in memory already, unwritten.
+  Reflectivity › Dynamics & burn has a status line under the verdict that says what was written. A GISAXS cut's
+  provenance stays its map's.

@@ -241,9 +241,10 @@ ROWS = {
     'burnAnalysePushButton': ('hosted', ['reflBurnPushButton', 'fluoDynamicsRunPushButton'],
         'Burn test and Run buttons of the Dynamics pages'),
     'burnSavePushButton': ('gap', ['burn'], 'Reflectivity > Dynamics does not save the burn test'),
-    'burnExportPushButton': ('export', [],
-                             'File › Export… writes a saved burn test\'s columns (.txt, under Other), not the '
-                             '_burn.txt and _burn_trends.txt pair, and no burn test on show'),
+    'burnExportPushButton': ('hosted', ['expExportAction'],
+                             'File › Export… writes the burn test on show of Reflectivity › Dynamics & burn and '
+                             'Fluorescence › Dynamics as the _burn.txt and _burn_trends.txt pair, with its provenance '
+                             '(#961 row 8); a saved one as its columns (.txt, under Other)'),
     'burnTrendPlotWidget': ('hosted', ['reflectivity/dynamics:can', 'fluorescence/dynamics:can'],
         'trend plot of the Dynamics pages'),
     'burnResultLabel': ('hosted', ['reflBurnVerdictLabel'], 'verdict card of Reflectivity > Dynamics & burn'),

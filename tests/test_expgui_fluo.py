@@ -669,6 +669,36 @@ def test_dynamics_runs_the_burn_test_equal_to_the_core_and_saves_it_once(qapp, r
     assert recorder.exceptions == []
 
 
+def test_dynamics_exports_the_burn_test_on_show_with_its_provenance(qapp, recorder, tmp_path):
+    """#961 row 8: the burn test on show is written as the old GUI's burn test Export wrote it (_burn.txt, the line
+    against time with its errors; _burn_trends.txt, the trend models), and its provenance, the spectra's, is what
+    File › Export… writes beside it. Before, the page wrote nothing. A burn of older settings says so."""
+    spec = _burn(tmp_path, npts=6)
+    m = F.FluoModel()
+    m.open(spec, str(tmp_path / 'out'), [('S# 1', [1], 'burn-fluo')])
+    page = F.DynamicsPage(m)
+    assert not page.has_export()
+    page.windowEdit.setText('6.0:6.8')
+    page.run()
+    assert page.export_state() == 'reducing'
+    _settle(qapp)
+    r = page.result
+    assert page.has_export() and page.export_state() == '' and page.export_series() == 'S# 1'
+    assert page.export_provenance() is r.provenance and r.provenance.scans() == [1]
+    paths = page.export_to(str(tmp_path / 'exported' / 'b'))
+    assert [os.path.basename(p) for p in paths] == ['b_burn.txt', 'b_burn_trends.txt']
+    cols, arr = r.data()
+    with open(paths[0], encoding='utf-8') as f:
+        head = [next(f), next(f)]
+    assert head == ['# %s S# 1, fluorescence burn; %s\n' % (os.path.basename(spec), '; '.join(r.notes) or 'no notes'),
+                    '# %s\n' % '\t'.join(cols)]
+    np.testing.assert_allclose(np.loadtxt(paths[0]), arr, rtol=1e-5)
+    page.windowEdit.setText('6.1:6.8')                  # another line range: the burn on show is of older settings
+    assert page.export_state() == 'settings changed since'
+    page.close()
+    assert recorder.exceptions == []
+
+
 def test_the_tree_puts_a_fluorescence_burn_on_dynamics(qapp, recorder, tmp_path):
     from PyQt5.QtWidgets import QTreeWidgetItem
     from expgui import window as W

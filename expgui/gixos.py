@@ -931,14 +931,16 @@ def track_job(exp, scans, kw):
                                                              **errors_kw(kw), **nkw))
 
 
-class DynamicsPage(base.DynamicsBase):
+class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
     """GIXOS & diffuse › Dynamics: the band's background-subtracted intensity frame by frame against time
     (Experiment.diffuse_track: each frame's cut with the background, summed over its points; ruling 4), with the
     trend models of lss_core.trends.compare at its own defaults (no verdict of the page's own). The series, band,
     direction and background are those on show (the model's); the time axis is the page's. Run runs it in the page's
     own worker; it is saved once per series and recipe (kind 'other', with its trends, lss_core.gioxs.track_items).
-    The run, its queue and the save once are base.DynamicsBase's."""
+    The run, its queue and the save once are base.DynamicsBase's. File › Export… writes the track on show
+    (``export_to``: ``<stem>_track.txt`` and ``_track_trends.txt``) with its provenance (#961 row 8)."""
 
+    EXPORT_WHAT = 'the diffuse track (_track.txt, _track_trends.txt)'
     WHAT = 'The track'
     CHOOSE = 'Choose scans: select them in the Data dock'
     BUSY = 'Summing the band of %s frame by frame…'
@@ -1045,6 +1047,19 @@ class DynamicsPage(base.DynamicsBase):
         from lss_core import gioxs as gioxsmod
         tr = out.track
         return self.save_once((tuple(scans), tr.recipe), scans, lambda: gioxsmod.track_items(tr))
+
+    # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_provenance(self):
+        """The track's provenance: the frames it cut, and the background taken off them."""
+        return getattr(getattr(self.result, 'track', None), 'provenance', None)
+
+    def export_files(self, stem):
+        """The track as a burn test's pair (lss_core.gioxs.save_track: ``<stem>_track.txt``, its columns, and
+        ``<stem>_track_trends.txt``, the trend models of its intensity)."""
+        from lss_core import gioxs as gioxsmod
+        if self.result is None:
+            raise ValueError('run first: there is nothing to export')
+        return gioxsmod.save_track(self.result.track, stem, self.source_name())
 
     def draw_result(self, r):
         from lss_core import burn

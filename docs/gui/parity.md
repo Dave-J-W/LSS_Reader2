@@ -13,9 +13,9 @@ Made by `tests/tools/parity_table.py` from `expgui/parity.py` and `docs/gui/inve
 
 | status | controls |
 |---|---|
-| hosted | 308 |
+| hosted | 309 |
 | gap | 305 |
-| to File › Export… | 9 |
+| to File › Export… | 8 |
 | old GUI only | 6 |
 | all | 628 |
 
@@ -175,7 +175,7 @@ No write-out button is left on a layout page: File › Export… writes them all
 | `burnRowsLineEdit` |  | Burn test dock > Trends | gap | burn — no burn test dock options in the layout |
 | `burnAnalysePushButton` | Analyse | Burn test dock > Trends | hosted | `reflBurnPushButton`, `fluoDynamicsRunPushButton` — Burn test and Run buttons of the Dynamics pages |
 | `burnSavePushButton` | Save | Burn test dock > Trends | gap | burn — Reflectivity > Dynamics does not save the burn test |
-| `burnExportPushButton` | Export | Burn test dock > Trends, left of Save | to File › Export… | File › Export… writes a saved burn test's columns (.txt, under Other), not the _burn.txt and _burn_trends.txt pair, and no burn test on show |
+| `burnExportPushButton` | Export | Burn test dock > Trends, left of Save | hosted | `expExportAction` — File › Export… writes the burn test on show of Reflectivity › Dynamics & burn and Fluorescence › Dynamics as the _burn.txt and _burn_trends.txt pair, with its provenance (#961 row 8); a saved one as its columns (.txt, under Other) |
 | `burnTrendPlotWidget` |  | Burn test dock > Trends | hosted | `reflectivity/dynamics:can`, `fluorescence/dynamics:can` — trend plot of the Dynamics pages |
 | `burnResultLabel` |  | Burn test dock > Trends | hosted | `reflBurnVerdictLabel` — verdict card of Reflectivity > Dynamics & burn |
 | `pdburn.plotWidget` |  | Burn test dock > Legacy | gap | burn — no Legacy burn plot |

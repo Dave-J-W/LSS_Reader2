@@ -204,6 +204,29 @@ class ExportsOnShow:
         return paths
 
 
+class DynamicsExports(ExportsOnShow):
+    """File › Export… of the run on show of a Dynamics page that runs through ``DynamicsBase`` (#961 row 8: before,
+    only GID's Dynamics wrote its run, and none of the others had a way to write theirs or its provenance). The run on
+    show is the one ``DynamicsBase`` drew, of the scans and keywords in ``result_of``: 'reducing' while a run is in
+    flight, 'settings changed since' when it is not of the series and settings on show (``on_show``). A page gives
+    ``EXPORT_WHAT``, ``export_files(stem)`` and ``export_provenance()``."""
+
+    def has_export(self):
+        return self.result is not None and self.result_of is not None
+
+    def export_series(self):
+        return series_label(self.result_of[0]) if self.result_of else ''
+
+    def export_state(self):
+        if self.running:
+            return 'reducing'
+        return '' if self.result_of is None or self.on_show(*self.result_of) else 'settings changed since'
+
+    def source_name(self):
+        """The SPEC file's name, for the first line of the files written."""
+        return os.path.basename(str(getattr(self.model, 'spec', '') or ''))
+
+
 # ---------------------------------------------------------------- the model
 
 class ExperimentModel(QObject):
@@ -891,6 +914,7 @@ class DynamicsBase(QWidget):
         self.notice = ''                  # a result landed that is not of what is on show: saved, not drawn
         self.saved_keys = {}
         self.last_saved = None
+        self.result_of = None             # (scans, keywords) of the result on show (File › Export…, #961 row 8)
 
     def scans(self):
         d = self.combo.currentData()
@@ -954,6 +978,7 @@ class DynamicsBase(QWidget):
                 err = e
         if shown:
             self.result, self.error, self.last_saved = (None if failed else out), err, rid
+            self.result_of = None if failed else (list(w.scans), w.kw)
         elif not failed and err is None:
             self.notice = ('%s of %s landed after another series or settings were put on show: saved %s, not drawn'
                            % (self.WHAT, series_label(w.scans), rid))

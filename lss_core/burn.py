@@ -199,16 +199,19 @@ class BurnResult:
         return (self.reference or {}).get('estimator', '') if isinstance(self.reference, dict) else ''
 
     def table(self):
-        """Rows for the workbook's Fits sheet: one per quantity and model."""
-        rows = []
-        for q, c in self.trends.items():
-            for r in c.table():
-                r = dict(r, quantity=q, best=(r['model'] == c.best), stable=c.stable)
-                if c.change is not None and r['model'] == c.change.model:
-                    r.update(change_threshold=c.change.threshold, change_time=c.change.best,
-                             change_time_confident=c.change.confident, confidence=c.change.confidence)
-                rows.append(r)
-        return rows
+        """Rows for the workbook's Fits sheet: one per quantity and model (``trends.trend_rows``)."""
+        return trends.trend_rows(self.trends.items())
+
+    def save(self, name, source=''):
+        """Write the burn test as the old GUI's burn test Export writes it (burntabs.exportBurn, F95 B9; File ›
+        Export… of a Dynamics page's burn test on show, #961 row 8): ``<name>_burn.txt``, the values over time (and
+        dose) with their errors (``data``) under a line naming ``source`` (the SPEC file's name), the scan, the kind
+        and the notes, and ``<name>_burn_trends.txt``, every model's fit and the change time (``table``). Returns
+        the two paths."""
+        cols, arr = self.data()
+        head = '%s S# %d, %s burn; %s' % (source, self.scan, self.kind, '; '.join(self.notes) or 'no notes')
+        return trends.save_pair(name, '_burn', head, cols, arr, self.table(),
+                                '%s S# %d: the trend fits (one row per quantity and model)' % (source, self.scan))
 
     def data(self, quantities=('intensity', 'centre', 'fwhm')):
         """(columns, array): time and each of ``quantities`` it has, with its

@@ -339,7 +339,10 @@ result records the settings and the factors it was made with (per frame, spectru
 (`'pilatus'`, `'vortex'` or `'columns'`), and one row per frame, spectrum or point with the factors as
 the reduction applied them, worked out by the same functions it uses. The results that carry one:
 `reflectivity`, `cut`, `gioxs` and `gioxs_frame`, `gisaxs_frame` and `gisaxs`, `gid`, `curve`,
-`fluorescence`, `exafs` (merged too), `burn`, `burn_fluorescence` and `dynamics`.
+`fluorescence`, `exafs` (merged too), `burn`, `burn_fluorescence` and `dynamics`; since 2027-01-01 (#961 row 8)
+`diffuse_track` (its cut's: the frames it cut, with the background's part) and `gisaxs_track` (each frame as its
+map took it, with the background's part, each background frame once). A `gisaxs_cut`'s is its map's
+(`cut.map.provenance`).
 
 ```python
 cut = exp.cut([6, 7], 'Pix H', (40, 60))
@@ -383,6 +386,21 @@ B = exp._background_image(exp.every_frame([7]), None, PreReduction())[0]   # the
 as `Experiment._background_frames` lists them); `prereduce.background_part(exp, frames, pre, factor, errors)` and
 `prereduce.with_background(record, part)` are its pieces. `Provenance.combined` keeps a background part apart,
 one per factor, with each of its frames once.
+
+The Dynamics pages' runs are written by File › Export… with their provenance (#961 row 8), by these calls:
+
+```python
+from lss_core import gioxs
+track = exp.diffuse_track([6], background=[7])
+paths = gioxs.save_track(track, 'run', '20260923')      # run_track.txt (t, I, dI, dI_frame), run_track_trends.txt
+track.provenance.save('run', files=paths)               # run.provenance.json
+exp.burn(14).save('burn', '20260923')                   # burn_burn.txt and burn_burn_trends.txt, as the old GUI's
+                                                        # burn test Export writes them
+```
+
+`lss_core.gisaxs.save_track` writes a GISAXS track the same way, with the position and its error. The third argument
+names the SPEC file in the first line. `lss_core.trends.save_pair` writes each pair, and `trends.trend_rows` gives
+the trend models' rows (`BurnResult.table()`'s).
 
 The Experiment layout's File › Export… writes `<stem>.provenance.json` beside each run it writes (the
 settings, every row, the reader's version and the files it goes with); a result's own `save` writes no

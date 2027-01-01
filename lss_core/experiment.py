@@ -2380,7 +2380,8 @@ class Experiment:
         it, so each frame's map is made with its own header's geometry) and its cut in ``direction`` ('H': a qy cut, the
         band a (low, high) range in Qz; 'V': a qz cut, the band a range in Qxy; as ``gisaxs_cut``), both ends included.
         Where consecutive frames share a geometry the first one's triangulation and weights are reused
-        (lss_core.gisaxs.remap: the same numbers as a map of its own). Returns a lss_core.gisaxs.Track.
+        (lss_core.gisaxs.remap: the same numbers as a map of its own). Returns a lss_core.gisaxs.Track, with the
+        ``provenance`` of the frames it read, each as its map took it, and of the background (#961 row 8).
 
         **Intensity** ``y`` is the cut's points summed (the band summed over the cut's axis too, over its whole range),
         ``sigma`` its exact error, from the cut's covariance: σ_y² = 1ᵀ C 1, not Σ σ_i², since the points share pixels
@@ -2440,7 +2441,7 @@ class Experiment:
             shared_pix = (fac * np.asarray(held[1], float)) ** 2
         frame_kw = {k: v for k, v in kw.items()}
         n = len(frames)
-        rows, labels, last = [], [], None
+        rows, labels, last, made = [], [], None, []
         for i, f in enumerate(frames):
             if progress is not None:
                 progress.update(i, n, 'GISAXS track: frame %d of %d' % (i + 1, n))
@@ -2454,6 +2455,7 @@ class Experiment:
             m.labels, m.scans, m.settings = list(fr.labels), list(fr.scans), dict(fr.settings)
             rows.append(gisaxsmod.band_moments(m, direction, band, None if shared_pix is None else shared_pix.ravel()))
             labels += fr.labels
+            made.append(fr.provenance)
         if progress is not None:
             progress.update(n, n, 'GISAXS track: done')
         y = np.array([r.y for r in rows])
@@ -2487,7 +2489,8 @@ class Experiment:
                                frames=[(int(f.scan), int(f.index)) for f in frames], band=band, direction=direction,
                                time=used, background=bg_frames, background_factor=fac,
                                compare=trends.compare(t, y, sigma_frame), settings=settings, recipe=recipe,
-                               notes=notes)
+                               notes=notes,      # #961 row 8: the frames read, each as its map took it, and the
+                               provenance=prereduce.Provenance.combined(made, 'Experiment.gisaxs_track'))  # background
 
     def diffuse_track(self, scans, band=None, background=None, direction='Pix V', time='clock', errors=None,
                       absfac=None, monitor_gain=True, per_photon=False, background_factor=1.0, ignore_negative=False,
@@ -2496,7 +2499,8 @@ class Experiment:
         Dynamics; ruling 4 of its plan): per frame, ``cut`` of that frame alone in ``direction`` over ``band`` with the
         ``background`` subtracted (each normalised frame − ``background_factor`` × B, ``ignore_negative``, as the
         window's Line/Area Cuts with a background), its points summed; the times from ``point_times``; and
-        lss_core.trends.compare of the frames with its own defaults. Returns a lss_core.gioxs.Track.
+        lss_core.trends.compare of the frames with its own defaults. Returns a lss_core.gioxs.Track, with the cut's
+        ``provenance``: its frames' and its background's (#961 row 8).
 
         ``band``: (low, high) pixels, the columns of a vertical cut ('Pix V', the default) or the rows of a horizontal
         one ('Pix H'); None (vertical only): the GIOXS dialog's band, the direct beam's column ± 4 (gioxs.default_band,
@@ -2572,7 +2576,9 @@ class Experiment:
         return gioxsmod.Track(scans=sorted(int(s) for s in scans), t=t, y=y, sigma=sigma, sigma_frame=sigma_frame,
                               shared=shared, labels=list(c.labels), frames=[(int(f.scan), int(f.index)) for f in frames],
                               band=band, direction=direction, time=used, background=bg, background_factor=fac,
-                              compare=trends.compare(t, y, sigma_frame), recipe=recipe, notes=notes)
+                              compare=trends.compare(t, y, sigma_frame), recipe=recipe, notes=notes,
+                              provenance=prereduce.Provenance.combined(        # #961 row 8: the cut's frames and
+                                  [c.provenance], 'Experiment.diffuse_track'))   # its background
 
     def _track_times(self, frames, time):
         """(t, the axis used, notes) of ``frames`` (in their order) for ``diffuse_track``: 'clock', seconds since the

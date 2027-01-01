@@ -621,7 +621,8 @@ class Track:
     sum is not above 0, the ``notes`` say so) with ``position_sigma`` its whole error. ``direction`` and ``band``
     (low, high) as ``cut``; the ``background`` ({scan: [points]}, None: none) and its factor; ``settings`` the map's;
     ``compare`` lss_core.trends.compare(t, y, sigma_frame) with its defaults; ``recipe`` the call that lss_core.live
-    remakes; ``notes`` how the times were read and what was left out."""
+    remakes; ``notes`` how the times were read and what was left out; ``provenance`` (#961 row 8) the
+    lss_core.prereduce.Provenance of the frames it read, each as its map took it, the background's part beside them."""
     scans: list
     t: np.ndarray
     y: np.ndarray
@@ -641,6 +642,7 @@ class Track:
     settings: dict = field(default_factory=dict)
     recipe: str = ''
     notes: list = field(default_factory=list)
+    provenance: object = field(default=None, repr=False, compare=False)     # lss_core.prereduce.Provenance (#961)
 
 
 def track_script(spec, scans, direction, range, time='clock', **settings):
@@ -657,6 +659,25 @@ def track_script(spec, scans, direction, range, time='clock', **settings):
         raise TypeError('unknown map keywords: %s' % ', '.join(sorted(settings)))
     return 'gisaxs_track = exp.gisaxs_track(%r, %r, (%r, %r), time=%r, %s)' % (
         sorted(int(s) for s in scans), str(direction), float(range[0]), float(range[1]), str(time), ', '.join(kw))
+
+
+def save_track(track, name, source=''):
+    """Write the GISAXS track ``track`` as a burn test's pair (lss_core.trends.save_pair; File › Export… of
+    GISAXS › Dynamics, #961 row 8): ``<name>_track.txt``, each frame's t, I, dI, dI_frame, position and dposition
+    (``TRACK_COLUMNS``, the columns its workbook item holds) under a line naming ``source`` (the SPEC file's name),
+    the track, its scans, its background and its notes, and ``<name>_track_trends.txt``, the trend models of its
+    intensity. Returns the two paths."""
+    from . import trends
+    bg = ('background S# %s at factor %g' % (','.join(str(s) for s in sorted(track.background)),
+                                             track.background_factor)
+          if track.background else 'no background')
+    label = track_label(track)
+    head = '%s %s, scans %s, %s; %s' % (source, label, ','.join(str(s) for s in track.scans), bg,
+                                        '; '.join(track.notes) or 'no notes')
+    data = np.column_stack([track.t, track.y, track.sigma, track.sigma_frame, track.position, track.position_sigma])
+    rows = trends.trend_rows([('intensity', track.compare)])
+    return trends.save_pair(name, '_track', head, TRACK_COLUMNS, data, rows,
+                            '%s %s: the trend fits of its intensity (one row per model)' % (source, label))
 
 
 def track_label(track):

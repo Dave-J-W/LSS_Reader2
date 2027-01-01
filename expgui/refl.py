@@ -1896,8 +1896,12 @@ class RawPage(QWidget):
 
 # ---------------------------------------------------------------- Dynamics & burn
 
-class DynamicsPage(QWidget):
-    """Reflectivity › Dynamics & burn: a burn scan's test, with the ROI of the experiment's settings."""
+class DynamicsPage(base.ExportsOnShow, QWidget):
+    """Reflectivity › Dynamics & burn: a burn scan's test, with the ROI of the experiment's settings. File › Export…
+    writes the burn test on show as the old GUI's burn test Export wrote it (``export_to``: ``<stem>_burn.txt`` and
+    ``_burn_trends.txt``) with its provenance (#961 row 8)."""
+
+    EXPORT_WHAT = 'the burn test (_burn.txt, _burn_trends.txt)'
 
     def __init__(self, model):
         super().__init__()
@@ -1929,6 +1933,10 @@ class DynamicsPage(QWidget):
                                 'a 5 % change')
         self.verdict.hide()
         lv.addWidget(self.verdict)
+        self.status = QLabel('')                   # what File › Export… wrote (base.ExportsOnShow; #961 row 8)
+        self.status.setObjectName('reflBurnStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
         lv.addStretch(1)
         h.addWidget(scroll)
         c, self.fig, self.can = figure_card('Intensity against time', height=320,
@@ -1984,6 +1992,30 @@ class DynamicsPage(QWidget):
                 self.verdict.setToolTip('')
             self.verdict.show()
         self.can.draw_idle()
+
+    # ---- File › Export… (base.ExportsOnShow; #961 row 8)
+    def has_export(self):
+        return self.model.burn is not None
+
+    def export_series(self):
+        return series_label([self.model.burn.scan]) if self.model.burn is not None else ''
+
+    def export_state(self):
+        """'reducing' while a burn test runs; the burn test on show is the one drawn."""
+        w = getattr(self.model, '_burn_worker', None)
+        return 'reducing' if w is not None and w.isRunning() else ''
+
+    def export_provenance(self):
+        """The burn test's provenance: its frames' (Experiment.burn's reflectivity)."""
+        return getattr(self.model.burn, 'provenance', None)
+
+    def export_files(self, stem):
+        """The burn test as the old GUI's burn test Export wrote it (BurnResult.save: ``<stem>_burn.txt``, the
+        intensity against time, and ``<stem>_burn_trends.txt``, the trend models)."""
+        b = self.model.burn
+        if b is None:
+            raise ValueError('press Burn test first: there is nothing to export')
+        return b.save(stem, os.path.basename(str(self.model.spec or '')))
 
 
 # ---------------------------------------------------------------- Compare

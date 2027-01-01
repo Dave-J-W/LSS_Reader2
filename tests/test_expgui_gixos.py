@@ -978,6 +978,50 @@ def test_dynamics_draws_the_cores_track_and_saves_it_once(qapp, recorder, tmp_pa
     assert recorder.exceptions == []
 
 
+def test_file_export_writes_the_track_on_show_with_its_provenance(qapp, recorder, tmp_path):
+    """#961 row 8: File › Export… offers GIXOS & diffuse › Dynamics once a track is on show and writes it
+    (_track.txt, its columns; _track_trends.txt, its trend models) with its .provenance.json beside: the frames the
+    track cut and the background's part, scan 3's frames at factor 1. Before, only GID's Dynamics page wrote its run,
+    and a track had no provenance."""
+    import json
+    from lss_core import prereduce
+    spec = _set(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['gixos']
+        w.goto('gixos', 'dynamics')
+        _pick(w, list(SAMPLE))
+        m.change(background=tuple(BACKGROUND))
+        _settle(qapp, m)
+        page = w.pages[('gixos', 'dynamics')]
+        offers = lambda: [o['text'] for o in w.export_offers() if o['key'] == ('gixos', 'dynamics')]  # noqa: E731
+        assert offers() == []                                          # nothing on show yet
+        _run(qapp, page)
+        tr = page.result.track
+        assert offers() == ['on show: %s (%s)' % (X.DynamicsPage.EXPORT_WHAT, base.series_label(SAMPLE))]
+        folder = str(tmp_path / 'exported')
+        paths = w.export_run(dict(on_show=[('gixos', 'dynamics')], folder=folder))
+        side = [p for p in paths if p.endswith(prereduce.PROVENANCE_ENDING)]
+        assert len(side) == 1 and sorted(os.listdir(folder)) == sorted(os.path.basename(p) for p in paths)
+        stem = side[0][:-len(prereduce.PROVENANCE_ENDING)]
+        ends = ('_track.txt', '_track_trends.txt', prereduce.PROVENANCE_ENDING)
+        assert sorted(paths) == sorted(stem + e for e in ends)
+        assert page.status.text().startswith('Exported 2 files')
+        np.testing.assert_allclose(np.loadtxt(stem + '_track.txt'),
+                                   np.column_stack([tr.t, tr.y, tr.sigma, tr.sigma_frame]), rtol=1e-5)
+        with open(side[0], encoding='utf-8') as f:
+            saved = json.load(f)
+        assert saved['reduction'] == 'Experiment.diffuse_track' and saved['describe'] == tr.provenance.describe()
+        assert saved['files'] == [os.path.basename(stem) + e for e in ('_track.txt', '_track_trends.txt')]
+        own, bg = saved['parts']
+        assert [(r['scan'], r['point']) for r in own['rows']] == [tuple(f) for f in tr.frames]
+        assert (bg['reduction'], bg['background_factor']) == ('background', 1.0)
+        assert [(r['scan'], r['point']) for r in bg['rows']] == [(3, k) for k in BG_POINTS[3]]
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
 def test_dynamics_takes_the_pages_error_model(qapp, recorder, tmp_path):
     """#961 batch B: the track takes the page's error model (the Errors pane: here the shared monitor's), as the
     profiles do, and its recipe names it; a change of it drops the track drawn. Until then the track took the default

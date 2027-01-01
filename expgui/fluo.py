@@ -1734,12 +1734,14 @@ def dynamics_job(exp, scans, kw):
     return exp.burn_fluorescence(scans, **kw)
 
 
-class DynamicsPage(base.DynamicsBase):
+class DynamicsPage(base.DynamicsExports, base.DynamicsBase):
     """Fluorescence › Dynamics: a fluorescence burn test, the line of a series' spectra against time and the burn
     test's verdict (``Experiment.burn_fluorescence``: lss_core.dynamics.run, then burn.analyse with the burn test's
     own defaults), saved once per series and settings as a 'burn test' item with its recipe. The run, its queue and
-    the save once are base.DynamicsBase's."""
+    the save once are base.DynamicsBase's. File › Export… writes the burn test on show as the old GUI's burn test
+    Export wrote it (``export_to``: ``<stem>_burn.txt`` and ``_burn_trends.txt``) with its provenance (#961 row 8)."""
 
+    EXPORT_WHAT = 'the burn test (_burn.txt, _burn_trends.txt)'
     WHAT = 'The burn test'
     CHOOSE = 'Choose a series: a burn scan, or a series on show'
     BUSY = 'Fitting the line of %s…'
@@ -1847,6 +1849,18 @@ class DynamicsPage(base.DynamicsBase):
             kind, its = live.item_for(live.parse(recipe), result, scans)
             return [(kind, its[0], recipe)]
         return self.save_once((tuple(scans), recipe), scans, items)
+
+    # ---- File › Export… (base.DynamicsExports; #961 row 8)
+    def export_provenance(self):
+        """The burn test's provenance: its spectra's (Experiment.burn_fluorescence's run)."""
+        return getattr(self.result, 'provenance', None)
+
+    def export_files(self, stem):
+        """The burn test as the old GUI's burn test Export wrote it (BurnResult.save: ``<stem>_burn.txt``, the line
+        against time, and ``<stem>_burn_trends.txt``, the trend models)."""
+        if self.result is None:
+            raise ValueError('run first: there is nothing to export')
+        return self.result.save(stem, self.source_name())
 
     def draw_result(self, r):
         from lss_core import burn
