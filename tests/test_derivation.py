@@ -282,6 +282,32 @@ def _compiles(tmp_path, d, name='derivation'):
     assert (tmp_path / ('%s.pdf' % name)).stat().st_size > 1000
 
 
+def test_the_latex_sets_dashes_menu_paths_and_quotes():
+    """An en dash, the menu paths' '›' and curly quotes printed as '?' in every LaTeX derivation ('scans 1–2',
+    'levels 0–3', 'File › Export…'): they are set as LaTeX sets them now, and no character the derivation's own
+    words, the chains' or the provenance's use prints as '?'."""
+    import io
+    import unicodedata
+    assert D.tex('scans 1–2, levels 0—3') == 'scans 1--2, levels 0---3'
+    assert D.tex('File › Export… ‹') == r'File \guilsinglright{} Export\ldots{} \guilsinglleft{}'
+    assert D.tex('‘a’ “b”') == "`a' ``b''"
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    unset = set()
+    for f in ('lss_core/derivation.py', 'lss_core/chains.py', 'lss_core/prereduce.py', 'lss_core/errors.py',
+              'lss_core/monitordoubt.py', 'expgui/madewith.py'):
+        with io.open(os.path.join(here, f), encoding='utf-8') as fh:
+            unset |= {c for c in fh.read() if ord(c) > 0x7F and D.tex(c) == '?'}
+    assert sorted('U+%04X %s' % (ord(c), unicodedata.name(c, '')) for c in unset) == []
+
+
+@pytest.mark.skipif(shutil.which('pdflatex') is None, reason='no pdflatex here')
+def test_the_latex_compiles_dashes_menu_paths_and_quotes(tmp_path):
+    """The characters above compile as the preamble sets them (T1, Latin Modern)."""
+    prov = _prov('pilatus', P())
+    prov = dataclasses.replace(prov, notes=('scans 1–2 of File › Export…, ‘quoted’ and “quoted”, a — b',))
+    _compiles(tmp_path, D.derive(prov), 'dashes')
+
+
 @pytest.mark.skipif(shutil.which('pdflatex') is None, reason='no pdflatex here')
 def test_the_latex_compiles(tmp_path):
     """Every chain's words and formulas, in a record of parts of all three kinds of data; and each experiment's own

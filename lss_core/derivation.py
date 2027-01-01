@@ -2070,7 +2070,10 @@ _TEX = {'\\': r'\textbackslash{}', '&': r'\&', '%': r'\%', '$': r'\$', '#': r'\#
         '\u2265': r'$\geq$', '\u2248': r'$\approx$', '\u00b1': r'$\pm$', '\u2192': r'$\to$', '\u2190': r'$\leftarrow$',
         '\u00b0': r'$^\circ$', '\u00b2': r'$^2$', '\u00b3': r'$^3$', '\u2211': r'$\Sigma$', '\u2026': r'\ldots{}',
         '\u2022': r'$\bullet$', '\u2032': r"$'$", '\u00b7': r'$\cdot$', '\u2080': r'$_0$', '\u2081': r'$_1$',
-        '\u2082': r'$_2$', '\u27e8': r'$\langle$', '\u27e9': r'$\rangle$', '\u221e': r'$\infty$'}
+        '\u2082': r'$_2$', '\u27e8': r'$\langle$', '\u27e9': r'$\rangle$', '\u221e': r'$\infty$',
+        # dashes, menu paths and quotes (#960: 'scans 1\u20132' and 'File \u203a Export' printed as '?')
+        '\u2013': '--', '\u2014': '---', '\u203a': r'\guilsinglright{}', '\u2039': r'\guilsinglleft{}',
+        '\u2018': '`', '\u2019': "'", '\u201c': '``', '\u201d': "''"}
 _GREEK_UPPER = {'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Upsilon', 'Phi', 'Psi', 'Omega'}
 
 
