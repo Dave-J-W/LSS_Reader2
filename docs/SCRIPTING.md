@@ -447,6 +447,11 @@ settings as resolved, a `Factors` row per frame, spectrum or point) and the chai
 - A step that did not apply (the absorbers kept in, no bad-pixel pass, the counting time's gain) is listed with why.
   It is dashed in the flow charts.
 - An experiment's own steps after its chain get their formulas one experiment at a time (#960 item 5;
+  `lss_core.derivation.DONE` lists those written: Line cuts, GIXOS and the diffuse track, GISAXS, Reflectivity and
+  GID; `derivation.PARTLY` holds an experiment being written, with its steps written so far). The others say "formula
+  to come". A GID map's steps read its recipe's `params` (a GIDParams' text, read with `lss_core.live.value`, never
+  executed), and its Cuts and rods every cut the recipe records (`derivation.calls_of(prov)`: the map's call, then
+  its cut's and its rod's, each with its `gid_cut`). A step reads
   `lss_core.derivation.DONE` lists those written: Line cuts, GIXOS and the diffuse track, GISAXS, Reflectivity,
   EXAFS, whose `exafs.fitted` results too, and Fluorescence (XFNTR), whose Fit lines and merges the recipe's
   `flu.fit_lines(...)` and `flu.merge(...)` record). The others say "formula to come". A step reads

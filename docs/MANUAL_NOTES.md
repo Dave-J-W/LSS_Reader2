@@ -4107,6 +4107,34 @@ moves: these are records.
 - **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is
   version 2.
 
+## The derivation writes GID's formulas (2027-01-01, #960)
+
+A GID map's derivation (`result.provenance.derivation()`, and the `derivation` its `.provenance.json` sidecar holds)
+now gives the mathematics of GID's own steps, under the settings its recipe recorded. Where the record holds no
+recipe, it writes the defaults and says so. No number in any data file moves: these are records.
+
+- **The map.** Each frame's scale (per monitor, the absorbers out, or per incident photon) goes into its weights,
+  never into its counts. The background is taken off in counts, N − κB, with the variance N + κ²σ_B². Each pixel's
+  weight is n × the footprint fraction × the polarisation, at its exact 2θ and β (the transform written out). The map
+  then gives the response ('fit', 'beam' with one light for the set or per level, 'physical'), the scans' and the
+  levels' factors (the likelihood each maximises, and its error), the cells ΣN/ΣW times the mean monitor moved to
+  their bins' centres, and σ's three parts. The S4–detector distance is the header's, typed, or calibrated. Checked on
+  NX 11 + 12, with 'fit' and with 'beam': the map and its σ rebuilt from the frames' pixels agree to 1e-12.
+- **The Raw data view** is written as one frame over its divisor, times its gain and A(n), on its pixels' exact 2θ
+  and β. In a map's derivation it shows as no step of the map.
+- **The cuts and rods.** The map regridded on (Qxy, Qz): its cells' Q, and each node the linear interpolation of
+  its triangle's cells. A band is summed from its first row to the one before its last, the join part adding
+  linearly and one count once. The peak fits' errors are the fit's covariance's own, never scaled by √(χ²/dof). With
+  a calibrated distance, a centre along Qxy also takes the distance's error. The derivation writes each cut the
+  export recorded: the Qxy cut with its fit, and the rod. Checked on NX: the cuts, their σ and a fit's errors agree
+  to 1e-12.
+- **The distance calibration,** where it sets the map: the single frames' fitted centres must agree whatever columns
+  see the peak. The distance is the vertex of their χ²/dof over a 1 mm grid, the light each column received divided
+  out. Its error is where the χ², scaled to 1 per degree of freedom, rises by 1, and each frame's centre error is
+  scaled by its own fit's misfit. The derivation writes both scalings as the code does them (the peak fits have none,
+  #739). Checked on a synthetic set drawn at 271 mm with its header at 276 mm: the formula gives the calibration's
+  numbers, and the distance found, 271.4 ± 0.4 mm, is the truth within its error.
+
 ## The derivation writes Fluorescence's and EXAFS's formulas (2027-01-01, #960)
 
 A result's derivation (`result.provenance.derivation()`, and the `derivation` in a `.provenance.json` sidecar) now
