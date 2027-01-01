@@ -128,3 +128,51 @@ its recipe is a cut's. The track takes each frame alone, that frame's map, its b
 - GISAXS's errors carry no monitor term, unlike the line cuts' and GIXOS's (0.04 % of each frame's sum in the budget
   model). A track's σ_frame therefore lacks u_M y_k. The module and the chain's words say so; it is a choice to
   note, not a mismatch.
+
+## Reflectivity (`Experiment.reflectivity`)
+
+- **ROI boxes:** r = (S − (B1 + B2)/2) / M. S is the signal box's counts, about the spot found (the centroid of the
+  5 × 5 box about the brightest pixel within ± 3 of the beam pixel). B1 and B2 are the same boxes beside it, at
+  columns ∓ Δ (above and below for 'V'). Each box's kept pixels are scaled by n / m. In the budget model,
+  σ² = s² (c_S² + (c_B1² + c_B2²)/4) + (u_M r)² + (X r)², with one count more per box where the background is
+  dark.
+- **Absorbers out:** each scan's rows × A(n_s) at its #A and energy, and the foils' steps moved into those units.
+- **Patch:** the joint fit, the stitched output, the foil prior and the between-scan term. At each join, δ and a
+  polynomial in ln(R/R_F) maximise the quasi-Poisson likelihood Σ (y ln μ − μ)/κ, κ = σ²/max(|y|, σ) (the score
+  solved by Gauss–Newton). δ's error is the covariance's, or the bootstrap's spread, times max(1, √(χ²/ν)). The
+  foils' prior is combined with the fitted steps; φ_m = Σ δ_j^post; each point is scaled by e^φ; coincident points
+  are averaged. The error column is √(σ_meas² + y² (W Σ_φ Wᵀ)_ii). The legacy patch is described in words only.
+- **R and R/R_F:** R = y / ν, ν the highest point below Qc, sorted by Qz. R/R_F = R / R_F(Qz + Qoff), citing Als-Nielsen
+  and McMorrow for R_F.
+
+**Checked on NX (measured):**
+
+- **The boxes (I68).** NX scans 6–9, all 96 frames. Each row, over A(n_s) and times M, is S − (B1 + B2)/2 from the
+  frame's counts, with the formula's box geometry. Its σ is the budget formula with the default model's s and X.
+  Both agree to 1e-12 (measured 4e-16).
+- **The joins (I69).** At each join's fitted θ the quasi-likelihood's score is zero (the Gauss–Newton step left is
+  1.5e-12 of each parameter's error). δ's counting error is √[(Jᵀ V⁻¹ J)⁻¹]_δδ, and χ² is Pearson's. The error used
+  is that times max(1, √(χ²/ν)): one join has χ²/ν 1.17 and is inflated. With the prior and the between-scan term
+  off, φ is the joins' δ summed.
+- **R and R/R_F (I70).** The stitched curve, R, σ_R and R/R_F with Qoff 0.0003 agree to 1e-12 (measured 3e-16).
+
+**Where the code differs from its words (measured where said):**
+
+- **The boxes are the slit's size.** The reflectivity module says "a signal box of (slit − 2) pixels per side", and
+  PHYSICS_ISSUES P12 says the ROI is "2 pixels smaller per dimension than typed". The code sums 2⌊(s − 1)/2⌋ + 1
+  pixels: s for an odd slit, s − 1 for an even one. `sumROI` does take 2 off, but its half width is then rounded
+  up. Measured: for the default slit (21, 11), `roiParts['boxes']` are 11 rows × 21 columns (frame 10 of scan 9,
+  whose outer ring holds about 5 % of the signal box). The test's boxes of that size reproduce every NX row. P12
+  may mean the box `setROI` outlines (s + 2 for an odd slit); that is not the slit given.
+- **The background offset is 9.5 % short.** The module says the boxes are "offset by bg_offset degrees converted
+  to pixels at the sample–detector distance". The code's offset is that times (s_x − 2)/s_x, 19/21 at the default
+  slit: `frame_row` divides by s_x and `sumROI` multiplies by s_x − 2. Measured the same way.
+- **"Normalised to 1 below Qc."** The code divides by the highest point below Qc, so that point is 1 and the
+  others are below 1, and only where the curve's first point lies below Qc. The normalisation's own error is not
+  carried (it is multiplied by 0 in `finish`). The covariance sidecar keeps its relative error as a free scale.
+- **The patch's errors are scaled by √(χ²/ν) where that is above 1.** This is patching's inflate-only rule
+  (hand-off §3.2), in both the sandwich and the bootstrap errors, and `patching`'s docstring says so. It is not the
+  peak fits' rule: #739 (the owner, 2026-12-18) removed the scaling from `FitOptions` and the peak fits. The
+  derivation writes the code's rule. Whether the patch should keep it is the owner's to decide.
+- **The patch's R_F** is at patching's Qc (0.0217) with no Qoff, whatever the reduction's Qc and Qoff
+  (`output_curve` says so).

@@ -5,6 +5,7 @@ derivation, built from its provenance and the chains (lss_core.derivation).
 The check that the mathematics written down is the code's: on real frames (the public NX file), the value a reduction
 gave times the normalisation number the derivation writes, n = M / (A(n) g), is the frame's counts as read from its
 file, under every divisor and with the absorbers or the gain off (the invariant table of docs/physics_notes.md)."""
+import dataclasses
 import json
 import os
 import shutil
@@ -80,7 +81,9 @@ def test_a_chain_stops_where_its_experiment_leaves_it_and_the_experiments_steps_
     g = D.derive(_prov('pilatus', reduction='Experiment.gid'))
     assert [o.step for o in g.operations if o.kind == 'pilatus'][-1] == 'Gain'
     own = [o for o in d.operations if o.kind == 'Reflectivity']
-    assert all(not o.math.value and o.math.why == D.TO_COME for o in own)        # their formulas are to come
+    assert all(o.math.value and o.math.why for o in own)                # written since #960 item 5
+    gid = [o for o in g.operations if o.kind == 'GID']
+    assert gid and all(not o.math.value and o.math.why == D.TO_COME for o in gid)   # GID's formulas are to come
 
 
 # ---------------------------------------------------------------- the settings choose the mathematics
@@ -225,6 +228,13 @@ def _full():
 def test_json_round_trips():
     d = _full()
     assert D.Derivation.from_dict(json.loads(json.dumps(d.to_dict()))) == d
+    for record in _own_records():                     # the experiments' formulas, their values and sources too
+        d = D.derive(record)
+        assert D.Derivation.from_dict(json.loads(json.dumps(d.to_dict()))) == d
+    old = _full().to_dict()                           # a derivation of version 1: no step has 'refs'
+    for o in old['operations']:
+        o['math'].pop('refs')
+    assert all(o.math.refs == () for o in D.Derivation.from_dict(old).operations)
 
 
 def test_latex_is_balanced_and_escapes_its_text():
@@ -276,7 +286,10 @@ def test_the_latex_compiles(tmp_path):
 def _own_records():
     """Records of each experiment written (#960 item 5) under the settings that choose each form of its formulas."""
     fits = "\nfits = cut.fit(FitOptions(shape='pseudo-voigt'))"
-    return [_gs_record('Experiment.gisaxs_frame'), _gs_record(call='gisaxs_cut'), _gs_record(call=None),
+    return [_rf_record(), _rf_record(foil_prior=False, step_error='sandwich', output='points', errors='legacy'),
+            _rf_record(text="ref = exp.reflectivity([6, 7], method='legacy', norm_factor=2.0)"),
+            _rf_record(pre=P(absorbers=False), rrf=False), _rf_record(recipe=False),
+            _gs_record('Experiment.gisaxs_frame'), _gs_record(call='gisaxs_cut'), _gs_record(call=None),
             _gs_record('Experiment.gisaxs_track', call='gisaxs_track', errors='legacy', ignore_negative=True),
             _gx_record(), _gx_record(background=False, band=None, errors='legacy'),
             _gx_record('Experiment.gioxs_frame', background=False),
@@ -791,3 +804,202 @@ def test_a_gisaxs_cut_and_track_are_their_formulas():
         s2 = np.sum(u ** 2 * np.where(mk.good, fac ** 2 * var_B.ravel(), 0.0))
         assert tr.shared[k] == pytest.approx(np.sqrt(s2), rel=1e-12)
         assert tr.sigma_frame[k] == pytest.approx(np.sqrt(np.sum(u ** 2 * vk) - s2), rel=1e-12)
+
+
+RF = 'Reflectivity'
+REF_RECIPE = ("ref = exp.reflectivity([6, 7, 8, 9], slit=(21, 11), bg_offset=0.5, direction='H', qc=0.0217, "
+              "qoff=0.0003, method='joint', foil_prior=%r, output=%r, step_error=%r, saturated='exclude', "
+              "rrf=%r, errors=None)")
+
+
+def _rf_record(recipe=True, foil_prior=True, output='stitched', step_error='bootstrap', rrf=True, pre=P(), **kw):
+    prov = _prov('pilatus', pre, reduction='Experiment.reflectivity', errors=kw.pop('errors', 'budget'),
+                 flat_field_reading='exact', gain_applied=False)
+    if not recipe:
+        return prov
+    text = kw.pop('text', None) or REF_RECIPE % (foil_prior, output, step_error, rrf)
+    return _with_recipe(prov, text)
+
+
+def test_reflectivity_formulas_follow_its_record():
+    """Reflectivity's steps under its recipe: the boxes' slit and offset, the absorbers out or kept in, the joint
+    patch (its quasi-likelihood, its inflated error, the bootstrap or the sandwich, the foil prior) or the legacy
+    one in words, and R and R/R_F at the recorded Qc and Qoff with the Fresnel curve's source."""
+    ops = _own_ops(D.derive(_rf_record()), RF)
+    assert all(o.math.applied for o in ops.values())
+    boxes = ops['ROI boxes'].math
+    assert 's_x = 21,\\ s_y = 11' in boxes.value and 'j_c \\mp \\Delta' in boxes.value and 'X\\,r_k' in boxes.error
+    assert "(21, 11)" in boxes.why and 'not recorded here' in boxes.why
+    assert dict(ops['ROI boxes'].values)['bg_offset'] == '0.5'
+    assert 'A(n_s)' in ops['Absorbers out'].math.value and dict(ops['Absorbers out'].values)['A(n)'] == 'scan 6: 3.5'
+    patch = ops['Patch'].math
+    assert '\\ell_j' in patch.value and 'delta^{\\mathrm{post}}' in patch.value and 'SD' in patch.error
+    assert r'\max\Big(1,\ \sqrt{\chi^2_j/\nu_j}\Big)' in patch.error and 'inflated' in patch.why
+    fin = ops['R and R/R_F'].math
+    assert 'Q_c = 0.0217,\\ Q_{\\mathrm{off}} = 0.0003' in fin.value and fin.refs == (D.ALS_NIELSEN,)
+    sandwich = _own_ops(D.derive(_rf_record(foil_prior=False, step_error='sandwich', output='points')), RF)['Patch']
+    assert 'J^{\\top} V^{-1} J' in sandwich.math.error and 'delta^{\\mathrm{post}}' not in sandwich.math.value
+    assert 'every point kept' in sandwich.math.value
+    legacy = _own_ops(D.derive(_rf_record(text="ref = exp.reflectivity([6, 7], method='legacy')")), RF)
+    assert 'no closed form' in legacy['Patch'].math.why and not legacy['Patch'].math.refs
+    kept = _own_ops(D.derive(_rf_record(pre=P(absorbers=False), rrf=False)), RF)
+    assert not kept['Absorbers out'].math.applied and 'I57' in kept['Absorbers out'].math.why
+    assert 'R_F(q)' not in kept['R and R/R_F'].math.value and not kept['R and R/R_F'].math.refs
+    left = D.derive(dataclasses.replace(_rf_record(), left_out=((6, 0, 'masked'), (7, 3, 'saturated'))))
+    assert '0 of 2 frames used' in _own_ops(left, RF)['ROI boxes'].math.why
+    odd = _own_ops(D.derive(_rf_record(text="ref = exp.reflectivity([6, 7], slit=5, qc='water')")), RF)
+    assert "could not be read" in odd['R and R/R_F'].math.why and 'R_F(q)' in odd['R and R/R_F'].math.value
+    assert odd['ROI boxes'].math.applied and 's_x =' not in odd['ROI boxes'].math.value      # a slit not a pair
+    bare = _own_ops(D.derive(_rf_record(recipe=False)), RF)
+    assert all(D.NOT_RECORDED in bare[k].math.why for k in ('ROI boxes', 'Patch', 'R and R/R_F'))
+    assert 'SD' in bare['Patch'].math.error and 'J^{\\top} V^{-1} J' in bare['Patch'].math.error
+
+
+@needs_nx
+def test_a_reflectivity_point_is_its_boxes_over_the_monitor():
+    """The ROI boxes and Absorbers out steps on NX scans 6-9 (96 frames, the absorbers out): each row's value times
+    M / A(n_s) is S − (B1 + B2)/2, the boxes' counts summed from the frame as read, the signal box
+    (2h_y + 1) × (2h_x + 1) about the spot found and the background boxes beside it at the offset's Δ (the
+    formula's box geometry, not the code's), each box's kept pixels times n / m; its σ² / A(n_s)² is
+    s² (c_S² + (c_B1² + c_B2²)/4) + (u_M r)² + (X r)² with the default model's s, X. To 1e-12 of S + (B1 + B2)/2
+    (measured 4e-16). The background boxes hold 4 counts or more on average in every frame, so the low-background
+    term (one count more per box below 3.5) does not arise here."""
+    from lss_core import errors, pilatus3, reflectivity as refl
+    from lss_core.experiment import Experiment
+    from lss_core.images import PIXEL_MM
+    from TwoDDetector import TwoDDetector
+    exp = Experiment(SPEC)
+    res = exp.reflectivity([6, 7, 8, 9], pre=P())
+    model = errors.DEFAULT
+    af = {r.scan: r.absorber_factor for r in res.provenance.rows}
+    assert min(af.values()) > 900 and not res.provenance.left_out
+    frames = {(f.scan, f.index): f for f in exp.frames([6, 7, 8, 9])}
+    reading = prereduce.flat_field_reading(P())
+    checked = 0
+    for scan in res.order:
+        for k, point in enumerate(res.points[scan]):
+            f = frames[(scan, point)]
+            det = TwoDDetector('Pilatus')
+            det.exact_flat_field = reading == 'exact'
+            det.openFile(f.path, bad_pix=0, bad_fac=1)
+            N, var = np.array(det.imageData, float), np.array(det.errorData, float) ** 2
+            beam = refl.beam_pixel(N, f.beam_xy)
+            off = res.roi_offsets[(scan, point)]
+            jc, ic = int(beam[0] + off[0]), int(beam[1] + off[1])
+            sx, sy = 21, 11
+            if k == 0 and 0.02 < f.qz < 0.03:
+                sy = 5
+            hx, hy = (sx - 1) // 2, (sy - 1) // 2
+            delta = 0.5 * np.pi / 180 * f.distance / PIXEL_MM * (sx - 2) / sx
+
+            def box(j, role):
+                b = np.s_[ic - hy:ic + hy + 1, j - hx:j + hx + 1]
+                keep = np.ones(N[b].shape, bool)
+                if det.pixelTiers is not None:
+                    keep = ~pilatus3.excluded(det.pixelTiers[b], role)
+                scale = keep.size / keep.sum()
+                return N[b][keep].sum() * scale, var[b][keep].sum() * scale ** 2
+            (S, vS), (B1, v1), (B2, v2) = box(jc, 'signal'), box(int(jc - delta), 'background'), \
+                box(int(jc + delta), 'background')
+            assert (B1 + B2) / 2 >= 3.5
+            M = f.monitor
+            net = (S - (B1 + B2) / 2) / M
+            row = res.per_scan[scan][k]
+            assert abs(row[1] / af[scan] - net) <= 1e-12 * (S + (B1 + B2) / 2) / M
+            want = (model.counting_scale ** 2 * (vS + (v1 + v2) / 4) / M ** 2 + (_u_m(M) * net) ** 2
+                    + (model.excess_fraction * net) ** 2)
+            assert row[2] / af[scan] == pytest.approx(np.sqrt(want), rel=1e-12)
+            checked += 1
+    assert checked == 96
+
+
+@needs_nx
+def test_a_reflectivity_join_is_its_quasi_likelihood_fit():
+    """The Patch step's joint fit on NX scans 6-9 (their rows with the absorbers out): at each join's fitted θ
+    (patching.rung_fit at the rung the guard chose), the quasi-Poisson score Σ J (y − μ)/(κμ) is zero (the Gauss-
+    Newton step left is below 1e-9 of each parameter's error; measured 1.5e-12), the counting error of δ is
+    √[(Jᵀ V⁻¹ J)⁻¹]_δδ and χ² is Pearson's Σ (y − μ)²/(κμ) (1e-12, measured equal), and the error the patch uses is
+    that times max(1, √(χ²/ν)): the second join's χ²/ν is 1.17, so its error is inflated, as the code's
+    inflate-only rule says (not the peak fits' rule of #739). With the foil prior and the between-scan term off,
+    φ_m = Σ_{j<m} δ_j."""
+    from lss_core import patching
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    for prior in (True, False):
+        res = exp.reflectivity([6, 7, 8, 9], pre=P(), step_error='sandwich', foil_prior=prior,
+                               between_scans=None if prior else False)
+        prov = res.output_covdata.provenance
+        scans = [patching.Scan(*res.per_scan[k][:, :3].T, label='S%s' % k) for k in res.order]
+        assert all(np.all(s.sigma > 0) for s in scans)
+        inflated = 0
+        for j, rec in enumerate(prov['joins']):
+            a, b = scans[j], scans[j + 1]
+            rung = patching.rung_fit(a, b, rec['order'], rec['n_ext'], space=rec['space'],
+                                     likelihood=rec['likelihood'])
+            assert rung.delta == pytest.approx(rec['delta'], rel=1e-12)
+            q = np.concatenate([a.q[rung.ia], b.q[rung.ib]])
+            y = np.concatenate([a.y[rung.ia], b.y[rung.ib]])
+            s = np.concatenate([a.sigma[rung.ia], b.sigma[rung.ib]])
+            in_b = np.concatenate([np.zeros(len(rung.ia)), np.ones(len(rung.ib))])
+            u = (q - rung.centre) / rung.half_width
+            X = np.column_stack([u ** p for p in range(rung.order + 1)] + [-in_b])
+            mu = patching.fresnel(q, patching.QC) * np.exp(X @ np.append(rung.coef, rung.delta))
+            kappa = s ** 2 / np.maximum(np.abs(y), s)
+            J = X * mu[:, None]
+            cov = np.linalg.inv(J.T @ (J / (kappa * mu)[:, None]))
+            step = cov @ (J.T @ ((y - mu) / (kappa * mu)))
+            assert np.all(np.abs(step) <= 1e-9 * np.sqrt(np.diag(cov)))
+            chi2 = np.sum((y - mu) ** 2 / (kappa * mu))
+            assert chi2 == pytest.approx(rec['chi2_dof'] * rec['dof'], rel=1e-12)
+            assert np.sqrt(cov[-1, -1]) == pytest.approx(rec['err_counting'], rel=1e-12)
+            assert rec['err'] == pytest.approx(rec['err_counting'] * max(1.0, np.sqrt(chi2 / rec['dof'])), rel=1e-12)
+            inflated += rec['err'] > rec['err_counting'] * (1 + 1e-9)
+        assert inflated >= 1
+        if not prior:
+            assert np.allclose(prov['phi'][1:], np.cumsum([rec['delta'] for rec in prov['joins']]), rtol=1e-12,
+                               atol=0)
+
+
+@needs_nx
+def test_r_and_r_over_rf_are_the_stitched_curve_normalised():
+    """The Patch's stitched output and the R and R/R_F step on NX scans 6-9 (the defaults, with Qoff 0.0003): every
+    row times its scan's factor e^φ, the points at one Qz averaged with weights 1/σ_meas², is the patched curve y;
+    R = y / ν sorted by Qz, ν the largest y below Qc; σ_R = √(σ_meas² + y² (W Σ_φ Wᵀ)_ii) / ν; R/R_F = R / R_F(Qz +
+    Qoff) with R_F(q) = ((q − √(q² − Qc²))/(q + √(q² − Qc²)))², on Qz + Qoff, and its σ likewise. To 1e-12
+    (measured 3e-16)."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    qc, qoff = 0.0217, 0.0003
+    res = exp.reflectivity([6, 7, 8, 9], pre=P(), qoff=qoff, step_error='sandwich')
+    cd = res.output_covdata
+    fac = np.asarray(cd.provenance['fac'])
+    q = np.concatenate([res.per_scan[k][:, 0] for k in res.order])
+    y = np.concatenate([res.per_scan[k][:, 1] * fac[m] for m, k in enumerate(res.order)])
+    s = np.concatenate([res.per_scan[k][:, 2] * fac[m] for m, k in enumerate(res.order)])
+    o = np.argsort(q, kind='stable')
+    q, y, s = q[o], y[o], s[o]
+    qq, yy = [], []
+    i = 0
+    while i < len(q):
+        j = i + 1
+        while j < len(q) and q[j] - q[i] < 1e-6:
+            j += 1
+        w = 1 / s[i:j] ** 2
+        qq.append(q[i:j].mean())
+        yy.append(np.sum(w * y[i:j]) / np.sum(w))
+        i = j
+    qq, yy = np.array(qq), np.array(yy)
+    assert len(qq) < len(q)                                       # some points coincide, and were averaged
+    assert np.allclose(cd.x, qq, rtol=1e-12, atol=0) and np.allclose(cd.y, yy, rtol=1e-12, atol=0)
+    nu = yy[qq < qc].max()
+    sigma = np.sqrt(cd.sigma_meas ** 2 + cd.y ** 2 * np.einsum('ik,kl,il->i', cd.W, cd.Sigma, cd.W))
+    by_q = np.argsort(qq)
+    assert np.allclose(res.ref[:, 0], qq[by_q], rtol=1e-12, atol=0)
+    assert np.allclose(res.ref[:, 1], yy[by_q] / nu, rtol=1e-12, atol=0)
+    assert np.allclose(res.ref[:, 2], sigma[by_q] / nu, rtol=1e-12, atol=0)
+    x = qq + qoff
+    rf = np.where(x < qc, 1.0, ((x - np.sqrt(np.maximum(x ** 2 - qc ** 2, 0))) /
+                                (x + np.sqrt(np.maximum(x ** 2 - qc ** 2, 0)))) ** 2)
+    assert np.allclose(res.rrf[:, 0], x, rtol=1e-12, atol=0)
+    assert np.allclose(res.rrf[:, 1], yy / nu / rf, rtol=1e-12, atol=0)
+    assert np.allclose(res.rrf[:, 2], sigma / nu / rf, rtol=1e-12, atol=0)

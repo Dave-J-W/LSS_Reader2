@@ -426,7 +426,7 @@ def _c_absorbers(ctx):
 # not recorded, the formula stays symbolic and its ``why`` says so. The formulas are the code's, as it computes them
 # (docs/notes/2027-01-01-experiment-formulas.md lists where the code's words say otherwise).
 
-DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS')     # own steps with formulas; the others' to come
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity')     # with formulas; the others' to come
 # the recipe calls that make each reduction's result (lss_core.live's methods)
 CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment.gioxs_frame': ('gioxs',),
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
@@ -444,6 +444,9 @@ DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject
                                   ignore_negative=False),
             'gisaxs': dict(raw_counts=False, pinhole=True, background=None, background_factor=1.0,
                            ignore_negative=False)}
+DEFAULTS['reflectivity'] = dict(slit=(21, 11), bg_offset=0.5, direction='H', qc=0.0217, qoff=0.0, norm_factor=None,
+                                rrf=True, drops=None, factors=None, method='joint', foil_prior=True, between_scans=None,
+                                output=None, step_error=None, rf_smear=None, low_qz_slit=False)
 DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
 DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
@@ -522,7 +525,11 @@ SHOWN = {('Line cuts', 'Background subtracted'): ('ignore_negative',),
          ('GIXOS and the diffuse track', 'Background and neighbours'): ('avepoint',),
          ('GIXOS and the diffuse track', 'Diffuse track'): ('band', 'direction', 'time', 'ignore_negative'),
          ('GISAXS', 'Frames summed'): ('raw_counts', 'ignore_negative'), ('GISAXS', 'q map'): ('pinhole',),
-         ('GISAXS', 'Cuts'): ('direction', 'range'), ('GISAXS', 'Track'): ('direction', 'range', 'time')}
+         ('GISAXS', 'Cuts'): ('direction', 'range'), ('GISAXS', 'Track'): ('direction', 'range', 'time'),
+         ('Reflectivity', 'ROI boxes'): ('slit', 'bg_offset', 'direction', 'low_qz_slit'),
+         ('Reflectivity', 'Patch'): ('method', 'output', 'step_error', 'foil_prior', 'between_scans', 'factors',
+                                     'drops'),
+         ('Reflectivity', 'R and R/R_F'): ('qc', 'qoff', 'norm_factor', 'rrf', 'rf_smear')}
 BACKGROUND_STEPS = {('Line cuts', 'Background subtracted'),
                     ('GIXOS and the diffuse track', 'Background and neighbours'),
                     ('GIXOS and the diffuse track', 'Diffuse track'), ('GISAXS', 'Frames summed'),
@@ -538,6 +545,9 @@ def _own_values(experiment, step, ctx):
         s = _span([r.n for r in ctx.background_rows])
         if s:
             out.append(('n^B', s))
+    if (experiment, step) == ('Reflectivity', 'Absorbers out') and ctx.rows:
+        by_scan = {r.scan: r.absorber_factor for r in ctx.rows}
+        out.append(('A(n)', ', '.join('scan %s: %.6g' % (k, v) for k, v in sorted(by_scan.items()))))
     for name in SHOWN.get((experiment, step), ()):
         known, v = _arg(ctx, name)
         if known:
@@ -1074,6 +1084,198 @@ def _gs_track(ctx):
                     ('; background at f = %g' % f if f is not None else '; no background'))
 
 
+# ---- Reflectivity (Experiment.reflectivity; lss_core.reflectivity, patching, covariance_export)
+RF = 'Reflectivity'
+ALS_NIELSEN = ('J. Als-Nielsen and D. McMorrow, Elements of Modern X-ray Physics, 2nd ed., Wiley, 2011, ch. 3 '
+               '(the Fresnel reflectivity of a sharp interface)')
+
+
+def _terms_words(ctx):
+    """The budget model's counting scale, excess fraction and low-background count as recorded, or their names."""
+    t = ctx.error_terms if isinstance(ctx.error_terms, dict) else None
+    if t and t.get('mode') == 'budget':
+        return 's = %g, X = %g, b_0 = %g (the recorded error model)' % (
+            t.get('counting_scale', 1.0), t.get('excess_fraction', 0.0), t.get('low_background', 3.5))
+    return ("s, X and b_0 the error model's counting scale, excess fraction and low-background count (not recorded "
+            "here; the default model's are 1.08, 0.00135 and 3.5)")
+
+
+@_math(RF, 'ROI boxes')
+def _rf_boxes(ctx):
+    known, slit = _arg(ctx, 'slit')
+    _, theta = _arg(ctx, 'bg_offset')
+    _, direction = _arg(ctx, 'direction')
+    if not (isinstance(slit, (list, tuple)) and len(slit) == 2):
+        slit = None
+    sizes = (r',\qquad s_x = %d,\ s_y = %d' % (int(slit[0]), int(slit[1]))) if slit else ''
+    if direction == 'V':
+        beside = (r'\square_{1,2}:\ \text{the same box at rows } i_c \pm \Delta,\quad \Delta = \frac{\pi}{180}\,'
+                  r'\theta_{\mathrm{bg}}\,\frac{D}{p}\,\frac{s_y - 2}{s_y}\ \text{(as int)}')
+    else:
+        beside = (r'\square_{1,2}:\ \text{the same box at columns } j_c \mp \Delta,\quad \Delta = \frac{\pi}{180}\,'
+                  r'\theta_{\mathrm{bg}}\,\frac{D}{p}\,\frac{s_x - 2}{s_x}\ \text{(as int)}')
+    value = _rows(r'r_k = \frac{S_k - \tfrac{1}{2}\big(B_{1,k} + B_{2,k}\big)}{M_k},\qquad S_k = f_S\sum_{(i,j)'
+                  r'\in\square_S} N_{k,ij},\quad B_{1,2,k} = f_B\sum_{(i,j)\in\square_{1,2}} N_{k,ij}',
+                  r'\square_S = [i_c - h_y,\ i_c + h_y]\times[j_c - h_x,\ j_c + h_x],\quad h = \Big\lfloor\frac{s - 1}'
+                  r'{2}\Big\rfloor' + sizes, beside)
+    if _legacy(ctx):
+        error = (r'\sigma^2_{r,k} = \sigma^2_S + \tfrac{1}{4}\big(\sigma^2_{B_1} + \sigma^2_{B_2}\big),\qquad '
+                 r'\sigma^2_{\square} = \frac{f^2}{M_k^2}\sum_{\square}\Big(\sigma^2_{k,ij} + '
+                 r'\frac{N^2_{k,ij}}{M_k}\Big)')
+        terms = 'the legacy error model: the monitor\'s Poisson term on each pixel'
+    else:
+        error = _rows(r'\sigma^2_{r,k} = s^2\Big(c_S^2 + \tfrac{1}{4}\big(c_{B_1}^2 + c_{B_2}^2\big)\Big) + '
+                      r'\big(u_M\,r_k\big)^2 + \big(X\,r_k\big)^2',
+                      r'c^2_{\square} = \frac{f^2}{M_k^2}\sum_{\square}\sigma^2_{k,ij}\ \ \big(+\,(\kappa f)^2\ '
+                      r'\text{each where the background boxes hold fewer than } b_0 \text{ counts each on average}'
+                      r'\big)')
+        terms = _terms_words(ctx)
+    syms = ((r'(i_c, j_c)', "the spot: the intensity-weighted centre of the 5 × 5 box about the brightest pixel "
+                            "within ± 3 of the beam pixel (the header's, x mirrored), rounded (TwoDDetector."
+                            "peakLocate); on the 1M the spot is followed frame by frame (reflectivity.SpotTrack)"),
+            (r's_x, s_y', 'the slit across and along the reflection (pixels); the first frame of each scan (or every '
+                          'one with low_qz_slit) at 0.02 < Qz < 0.03 takes a height of 5'),
+            (r'f_S, f_B', 'n / m, a box\'s pixels over those summed: camserver\'s −2 and the module edge never summed, '
+                          'the edge ramp kept out of the background boxes (#391); 1 where none is left out'),
+            (r'\theta_{\mathrm{bg}}', 'the background offset (degrees), at the sample-detector distance D'),
+            (r'\kappa', "one count in the frame's units (TwoDDetector.countScale)"))
+    words = ("the recipe's slit %s, background %s° %s" % (_said(slit), _said(theta), 'beside the spot'
+                                                          if direction != 'V' else 'above and below')
+             if known else 'the slit, the offset and the direction are %s (defaults: (21, 11), 0.5°, beside)'
+             % NOT_RECORDED)
+    used = len(ctx.rows) - len(ctx.left_out)
+    left = ('; %d of %d frames used (the others left out: %s)' % (used, len(ctx.rows), ', '.join(sorted(
+        {str(w).split(' (')[0] for _s, _p, w in ctx.left_out}))) if ctx.left_out else '')
+    return Math(value, error, syms, why='%s; %s%s' % (words, terms, left))
+
+
+@_math(RF, 'Absorbers out')
+def _rf_absorbers(ctx):
+    if not ctx.pre.absorbers:
+        return Math(r'r_k \leftarrow r_k', '', (), applied=False,
+                    why='the absorbers kept in (the absorbers badge): R and R/R_F are the same either way (I57)')
+    value = _rows(r'r_k \leftarrow A(n_s)\,r_k,\qquad \sigma_{r,k} \leftarrow A(n_s)\,\sigma_{r,k},\qquad A(n_s) = '
+                  r'\frac{1}{T(n_s, E)}',
+                  r'\rho_j \leftarrow \rho_j\,\frac{A(n_a)}{A(n_b)}\ \ \text{(the step of the foils at join } j'
+                  r'\text{, in the new units of the rows: 1 for the calibrated foils)}')
+    foils = ('the calibrated foils where they are known at the energy, else 50 µm Al per unit'
+             if ctx.pre.calibrated_foils else '50 µm Al per unit')
+    return Math(value, '', ((r'n_s', "the scan's absorber setting (#A; 0 where missing)"),
+                            (r'T(n, E)', "the absorbers' transmission at the scan's energy (#W): %s" % foils),
+                            (r'\rho_j', "the foils' step between the two scans of join j (the prior of the patch)")),
+                why="each scan's own model (absfac is not read here); a factor not known at the energy: kept in, "
+                    "and the notes say so")
+
+
+def _patch_options(ctx):
+    """The patch's options as the recipe records them (the method, the output, the step errors, the foil prior, the
+    between-scan term, typed factors), each at the method's default where not given."""
+    known = ctx.call is not None
+    get = {k: _arg(ctx, k)[1] for k in ('method', 'output', 'step_error', 'foil_prior', 'between_scans', 'factors',
+                                        'drops')}
+    method = get['method'] or 'joint'
+    output = 'averaged' if method == 'legacy' or get['factors'] else (get['output'] or 'stitched')
+    return known, method, output, get
+
+
+@_math(RF, 'Patch')
+def _rf_patch(ctx):
+    known, method, output, opt = _patch_options(ctx)
+    if known and method == 'legacy':
+        return Math(_rows(r'\hat f_j = \text{the ratio of scan } b \text{ (interpolated at the overlap points of the '
+                          r'curve) to the curve so far}',
+                          r'\text{scan } b \times \hat f_j \text{ merged into the curve, the overlap averaged,}'
+                          r'\text{ the error of the factor folded into its points}'), '',
+                    ((r'b', 'the scan being joined'),),
+                    why="the legacy patch (method='legacy', the window's files before 2026-11-22: "
+                        "stitching.fitted_factor and stitching.join); no closed form is written here")
+    fit = _rows(r'\hat\theta_j = \arg\max_{\theta}\ \ell_j(\theta),\qquad \ell_j = \sum_{i\in w_j}\frac{y_i\ln\mu_i - '
+                r'\mu_i}{\kappa_i},\qquad \kappa_i = \frac{\sigma_i^2}{\max(|y_i|,\,\sigma_i)}',
+                r'\mu_i = R_F(q_i)\,\exp\Big(\sum_{k=0}^{m} c_k u_i^k - \delta_j\,[i \in b]\Big),\qquad u = \frac{q - '
+                r'\bar q}{\Delta q},\qquad \theta = (c_0,\dots,c_m,\delta_j)')
+    prior = opt['foil_prior'] if known else True
+    chain = _rows(r'\delta^{\mathrm{post}} = \big(C^{-1} + P^{-1}\big)^{-1}\big(C^{-1}\hat\delta + P^{-1}\delta_0\big)'
+                  r'\ \ \text{(the joins where the prior is used)},\qquad \phi_m = \sum_{j<m}\delta^{\mathrm{post}}_j'
+                  if prior else r'\phi_m = \sum_{j<m}\hat\delta_j')
+    if output == 'averaged':
+        out = (r'\text{scan } b \times e^{\hat\delta_j} \text{ merged into the curve so far, the overlap averaged, the '
+               r'error of the factor folded into its points}')
+    elif output == 'points':
+        out = r'y_i = r_i\,e^{\phi_{m(i)}}\ \ \text{(every point kept)}'
+    else:
+        out = (r'y_i = r_i\,e^{\phi_{m(i)}},\qquad \bar y = \frac{\sum w\,y}{\sum w},\ w = \sigma_{\mathrm{meas}}^{-2}'
+               r'\ \text{at coincident } Q_z')
+    value = _rows(fit, chain, out)
+    boot = (opt['step_error'] or 'bootstrap') == 'bootstrap' if known else None
+    inflate = r'\max\Big(1,\ \sqrt{\chi^2_j/\nu_j}\Big)'
+    by_boot = (r'\sigma_{\delta_j} = \mathrm{SD}\big(\hat\delta^{*}_j\big)\,' + inflate +
+               r'\ \ \text{(the guard over parametric draws)}')
+    by_fit = r'\sigma_{\delta_j} = \sqrt{\big[(J^{\top} V^{-1} J)^{-1}\big]_{\delta\delta}}\,' + inflate
+    err = by_boot if boot else by_fit if known else by_boot + r'\quad\text{or}\quad ' + by_fit
+    error = _rows(r'\chi^2_j = \sum_{i\in w_j}\frac{(y_i - \mu_i)^2}{\kappa_i\,\mu_i},\qquad V = \mathrm{diag}(\kappa_i'
+                  r'\mu_i),\qquad ' + err,
+                  r'C_{jj} = \sigma^2_{\delta_j} + X_j^2,\qquad \Sigma_\phi = L\,C^{\mathrm{post}}L^{\top}',
+                  '' if output == 'averaged' else
+                  r'\sigma_i^2 = \sigma^2_{\mathrm{meas},i} + y_i^2\,\big(W\Sigma_\phi W^{\top}\big)_{ii},\qquad '
+                  r'\sigma_{\mathrm{meas},i} = \sigma_i\,e^{\phi_{m(i)}}')
+    syms = ((r'w_j', "join j's window: the overlap [min q_b, max q_a] and n_ext points either side; the guard tries "
+                     "2, 1 and 0 points either side, the order m rising from 4 (from 2 on the overlap alone), and "
+                     "keeps the first fit with p(χ²) ≥ 0.7, else the best"),
+            (r'y_i, \sigma_i', 'the rows (r, σ) of the two scans in the window, scan b the one being joined'),
+            (r'R_F', "the Fresnel curve at patching's Qc (0.0217) and no Qoff, whatever the reduction's"),
+            (r'\ell_j', "the quasi-Poisson log-likelihood: its score Σ J (y − μ)/(κμ) = 0 is solved by Gauss-Newton "
+                        "from the weighted least squares in ln y"),
+            (r'\hat\delta^{*}_j', 'the guard refitted on draws from its own curve with the variance law κμ '
+                                  '(patching.bootstrap_step_error)'),
+            (r'\delta_0, P', "the foils' steps and their covariance (shared foils correlate them), used at a join "
+                             "where Monc/Monp moves less than 3 % and |z| ≤ 3, marginalised elsewhere"),
+            (r'X_j', 'the between-scan step term (patching.between_scan_term; 0 where off)'),
+            (r'L, W', "L: ones on and below the diagonal; W: each point's weight on the scans' log scales (one-hot, "
+                      "split where coincident points are averaged)"))
+    why = ("the joint fit (method 'joint'), output %r, step errors %s, foil prior %s, between-scan term %s; the "
+           "fit's error is inflated by √(χ²/ν) where that is above 1 (patching's inflate-only rule)"
+           % (output, boot and "'bootstrap'" or "'sandwich'", 'on' if prior else 'off',
+              'on' if opt['between_scans'] is None or opt['between_scans'] else 'off')
+           if known else "the default joint fit, stitched, with the foil prior and the between-scan term; the "
+                         "options are %s" % NOT_RECORDED)
+    if known and opt['factors']:
+        why += '; typed join factors used as given (the averaged chain)'
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(RF, 'R and R/R_F')
+def _rf_finish(ctx):
+    known, qc = _arg(ctx, 'qc')
+    _, qoff = _arg(ctx, 'qoff')
+    _, nf = _arg(ctx, 'norm_factor')
+    _, rrf = _arg(ctx, 'rrf')
+    _, smear = _arg(ctx, 'rf_smear')
+    nfac = r'\,N_f' if (not known or nf is not None) else ''
+    norm = (r'R_i = \frac{y_i}{\nu%s},\qquad \nu = \max_{Q_{z,i} < Q_c} y_i\ \ (\text{where the first point of the '
+            r'curve lies below } Q_c,\ \text{else } 1)' % nfac)
+    fres = (r'\Big(\frac{R}{R_F}\Big)_i = \frac{R_i}{R_F(Q_{z,i} + Q_{\mathrm{off}})},\qquad R_F(q) = \Big(\frac{q - '
+            r'\sqrt{q^2 - Q_c^2}}{q + \sqrt{q^2 - Q_c^2}}\Big)^2\ (q \ge Q_c),\quad 1\ (q < Q_c)')
+    if known:
+        fres += r',\qquad Q_c = %s,\ Q_{\mathrm{off}} = %s' % (_num(qc), _num(qoff))
+    made = rrf or not known
+    value = _rows(norm, fres if made else '')
+    error = _rows(r'\sigma_{R,i} = \frac{\sigma_i}{\nu%s}' % nfac,
+                  r'\sigma_{R/R_F,i} = \frac{\sigma_{R,i}}{R_F(Q_{z,i} + Q_{\mathrm{off}})}' if made else '')
+    why = ("R sorted by Qz, on its raw Qz; R/R_F in the patch's order at Qz + Qoff (I55); ν's own error is not "
+           "carried (a free overall scale: its relative error is in the covariance sidecar)")
+    if known and nf is not None:
+        why += '; the typed norm factor N_f = %g' % nf
+    if known and not rrf:
+        why += '; no R/R_F (rrf=False)'
+    if smear:
+        why += '; R_F smeared by the Qz resolution, with absorption (fresnel.rf_of): the formula above is the sharp one'
+    if not known:
+        why += '; Qc, Qoff and the norm factor are %s' % NOT_RECORDED
+    return Math(value, error, ((r'y_i, \sigma_i', 'the patched curve and its error column'),
+                               (r'N_f', 'a typed norm factor (1 where none)')),
+                why=why, refs=(ALS_NIELSEN,) if made else ())
+
+
 # ---------------------------------------------------------------- the records
 @dataclass(frozen=True)
 class Operation:
@@ -1417,6 +1619,16 @@ def own_context(prov):
                    tuple(x for p in parts for x in p.left_out))
 
 
+def _written(fn, ctx):
+    """``fn(ctx)``; where the recipe's values cannot be read into the formula (a recipe is a file a user can edit),
+    the general formula, as without a recipe, its ``why`` saying so: a derivation never stops a save or an export."""
+    try:
+        return fn(ctx)
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:
+        m = fn(dataclasses.replace(ctx, call=None))
+        return dataclasses.replace(m, why="%s (the recipe's values could not be read: %s)" % (m.why, e))
+
+
 def _own(experiment, prov):
     """The experiment's own steps (``chains.EXPERIMENTS``) for the record ``prov``: each with its mathematics where
     ``MATH`` holds it, keyed (experiment, step), and the values it used (``_own_values``); "formula to come" for the
@@ -1428,7 +1640,7 @@ def _own(experiment, prov):
     out = []
     for s in red.steps:
         fn = MATH.get((experiment, s.name))
-        m = fn(ctx) if fn is not None else Math(why=TO_COME)
+        m = Math(why=TO_COME) if fn is None else _written(fn, ctx)
         vals = _own_values(experiment, s.name, ctx) if fn is not None and m.applied else ()
         out.append(Operation(experiment, s.name, s.function, s.gives, m, _settings(s, prov.pre), vals))
     return tuple(out)

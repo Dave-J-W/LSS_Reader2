@@ -4097,6 +4097,11 @@ moves: these are records.
   mean), each pixel's Qxy and Qz and the map's cells as the barycentric regridding of the frame, the cuts' band sums
   with their exact errors through the regridding, and the track's sum, centroid and the background's shared part.
   Checked on NX, to 1e-12.
+- **Reflectivity.** Each point as its signal box less the mean of its background boxes, over the frame's monitor
+  (the boxes' size and offset written out), the absorbers taken out per scan, the joint patch (the likelihood each
+  join's factor maximises, its error from the fit's covariance or the bootstrap, inflated where χ²/dof is above 1,
+  the foils' prior, the stitched curve and its error column; the legacy patch in words), and R over its highest
+  point below Qc with R/R_F over the Fresnel curve at Qz + Qoff. Checked on NX, to 1e-12.
 - **Where the steps are written.** For a result with a background, the experiment's steps now come once, after the
   frames' and the background's chains (before, they were written twice).
 - **Sources.** A step whose formula is a textbook's names it ("Source:" in the LaTeX); the derivation's JSON is
