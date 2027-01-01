@@ -438,7 +438,8 @@ def _c_absorbers(ctx):
 # words say otherwise).
 
 # with formulas; the others' to come
-DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'GID', 'EXAFS', 'Fluorescence (XFNTR)')
+DONE = ('Line cuts', 'GIXOS and the diffuse track', 'GISAXS', 'Reflectivity', 'GID', 'EXAFS', 'Fluorescence (XFNTR)',
+        'Alignment')
 # an experiment being written step by step: the steps that have their formulas so far (the others say "formula to
 # come"; tests/test_derivation.py keeps MATH to DONE's steps and these)
 PARTLY = {}
@@ -447,13 +448,15 @@ CALLS = {'Experiment.cut': ('cut',), 'Experiment.gioxs': ('gioxs',), 'Experiment
          'Experiment.diffuse_track': ('diffuse_track',), 'Experiment.gisaxs': ('gisaxs', 'gisaxs_cut'),
          'Experiment.gisaxs_frame': ('gisaxs', 'gisaxs_cut'), 'Experiment.gisaxs_track': ('gisaxs_track',),
          'Experiment.reflectivity': ('reflectivity',), 'Experiment.gid': ('gid',), 'Experiment.exafs': ('exafs',),
-         'Experiment.exafs, fitted': ('exafs',), 'Experiment.fluorescence': ('fluorescence',)}
+         'Experiment.exafs, fitted': ('exafs',), 'Experiment.fluorescence': ('fluorescence',),
+         'Experiment.curve': ('curve',)}
 # each method's positional arguments by name, and the defaults of the keywords the formulas read: the signatures of
 # lss_core.experiment.Experiment's methods (tests/test_derivation.py checks them against the code)
 POSITIONAL = {'cut': ('scans', 'direction', 'range'), 'gioxs': ('scans',), 'diffuse_track': ('scans', 'band'),
               'gisaxs': ('scans',), 'gisaxs_cut': ('scans', 'direction', 'range'),
               'gisaxs_track': ('scans', 'direction', 'range', 'time'), 'reflectivity': ('scans',), 'gid': ('scans',),
-              'exafs': ('scans', 'window', 'fitted', 'line_kev'), 'fluorescence': ('scans', 'window', 'monitor')}
+              'exafs': ('scans', 'window', 'fitted', 'line_kev'), 'fluorescence': ('scans', 'window', 'monitor'),
+              'curve': ('scan', 'x', 'y')}
 DEFAULTS = {'cut': dict(axes='Pixels', summed=False, sum_mode='monitors', reject=False, background=None,
                         background_factor=1.0, ignore_negative=False),
             'gioxs': dict(background=None, band=None, aveframe=None, avepoint=1),
@@ -472,6 +475,7 @@ DEFAULTS['fluorescence'] = dict(window=(1, 1000), monitor='Monc', errors=None, e
 DEFAULTS['gisaxs_cut'] = DEFAULTS['gisaxs']
 DEFAULTS['gid'] = dict(params=None, axes='Q', relax=False, background=None, background_factor=1.0)
 DEFAULTS['gisaxs_track'] = dict(DEFAULTS['gisaxs'], time='clock')
+DEFAULTS['curve'] = dict(monitor=None, monitor_gain=True, per_photon=False, fit=False, absorbers_out=False)
 NOT_RECORDED = 'not recorded (the record holds no recipe)'
 BEVINGTON = ('P. R. Bevington and D. K. Robinson, Data Reduction and Error Analysis for the Physical Sciences, '
              '3rd ed., McGraw-Hill, 2003 (least squares and its error matrix)')
@@ -2425,6 +2429,176 @@ def _fl_merge(ctx):
         why += '; %d merges in turn, each on the rows the one before gave' % len(merges)
     if not known:
         why += '; whether the repeats were merged, and over what window, is %s' % NOT_RECORDED
+    return Math(value, error, syms, why=why)
+
+
+# ---- Alignment (Experiment.curve, beam_height, beam_width; lss_core.alignment, lss_core.dose, fitcore.peaks)
+AL = 'Alignment'
+BURNHAM = ('K. P. Burnham and D. R. Anderson, Model Selection and Multimodel Inference, 2nd ed., Springer, 2002 '
+           '(the Akaike criterion, AICc and QAICc, Akaike weights)')
+_PHI = r'\Phi(x;c,w) = \tfrac{1}{2}\Big(1 + \operatorname{erf}\frac{2\sqrt{\ln 2}\,(x - c)}{w}\Big)'
+_BOX = r'F_{\mathrm{box}} = h\,\big(\Phi(x;c_1,w_1) - \Phi(x;c_2,w_2)\big) + B(u)'
+_AL_SCATTER = (r'\hat s', "without σ (a point's σ 0, or none given): one σ for every point, the neighbours' scatter, "
+                          "med|Δ²y − med Δ²y| / (0.6745 √6) (peaks.noise_sigma)")
+_AL_CURVE = ((r'y_i, s_i', "the curve's value and σ at point i (Experiment.curve: N/M × g × A(n), σ = √(N/M² + N²/M³) × g "
+                           "× A(n) over a monitor, √N/t × g over the counting time, √|N| over nothing)"),
+             (r'u', "(x − x_0)/x_s, x_0 and x_s the scan's middle and half span"))
+
+
+def _curve_calls(ctx):
+    """(recorded, [each curve call's keywords over Experiment.curve's defaults, its scan, x and y]) of an Alignment
+    record's recipe (``Experiment.curve`` calls, one a scan); (False, []) where it holds none."""
+    calls = [c for c in ctx.calls if isinstance(c, dict) and c.get('method') == 'curve']
+    out = []
+    for c in calls:
+        kw = dict(DEFAULTS['curve'])
+        for name, v in zip(POSITIONAL['curve'], c.get('args') or ()):
+            kw[name] = v
+        kw.update(c.get('kwargs') or {})
+        out.append(kw)
+    return bool(calls), out
+
+
+@_math(AL, 'Scan-shape fits')
+def _al_shape(ctx):
+    known, calls = _curve_calls(ctx)
+    fitted = [c for c in calls if c.get('fit')]
+    value = _rows(
+        r'\text{not fitted where the } x_i \text{ are one (no range), or where } P\big(\chi^2_{n-2} \ge \chi^2_B\big) '
+        r'> 0.05\ \text{(flat)},\quad \chi^2_B = \min_{b_0, b_1}\sum_i \frac{(y_i - b_0 - b_1 u_i)^2}{s_i^2}',
+        r'F_{\mathrm{peak}} = h\,P(x;c,w) + B(u),\quad F_{\mathrm{edge}} = h\,\Phi(x;c,w) + B(u),\quad ' + _BOX +
+        r',\quad B(u) = b_0 + b_1 u',
+        _SHAPES['gaussian'] + r',\qquad ' + _PHI,
+        r'\hat\theta_m = \arg\min_{\theta}\ \chi^2_m(\theta),\quad \chi^2_m(\theta) = \sum_i \frac{\big(y_i - F_m(x_i;'
+        r'\theta)\big)^2}{s_i^2}',
+        r'm^{\ast} = \arg\min_m \mathrm{AIC}_m,\quad \mathrm{AIC}_m = \chi^2_m(\hat\theta_m) + 2k_m\ \ (\sigma\ '
+        r'\text{given}),\quad \mathrm{AIC}_m = n\ln\frac{\chi^2_m(\hat\theta_m)}{n} + 2k_m\ \ (\text{none}),\quad '
+        r'k_{\mathrm{peak}} = k_{\mathrm{edge}} = 5,\ k_{\mathrm{box}} = 7',
+        r'\text{box: } c = \tfrac{1}{2}(c_1 + c_2),\quad W = c_2 - c_1,\quad A = h\,W;\qquad \text{a sample-height scan: '
+        r'not fitted where } \frac{\max_i \bar y_i - \min_i \bar y_i}{\min_i \bar y_i} < 2,\ \ \bar y_i = \tfrac{1}{3}'
+        r'\sum_{|j - i| \le 1} y_j,\ \ \text{and a shape with } w < 0.020\ \mathrm{mm}\ \text{dropped}')
+    error = _rows(
+        r'\mathrm{Cov}(\hat\theta_m) = \big(J^{\top} S^{-2} J\big)^{-1}\ \ (\sigma\ \text{given}),\qquad '
+        r'\mathrm{Cov}(\hat\theta_m) = \frac{\chi^2_m(\hat\theta_m)}{n - k_m}\big(J^{\top} S^{-2} J\big)^{-1}\ \ '
+        r'(\text{none: } s_i = \hat s),\qquad J_{il} = \frac{\partial F_m(x_i;\hat\theta)}{\partial\theta_l}',
+        r'\text{box: } \sigma_c = \tfrac{1}{2}\sqrt{\sigma_{c_1}^2 + \sigma_{c_2}^2},\quad \sigma_W = \sqrt{\sigma_{c_1}^2'
+        r' + \sigma_{c_2}^2};\qquad \text{peak: } A = h\,w\sqrt{\pi/(4\ln 2)},\ \ \sigma_A = |A|\sqrt{(\sigma_h/h)^2 + '
+        r'(\sigma_w/w)^2}')
+    syms = _AL_CURVE + (
+        (r's_i', "the curve's σ where every point has one above 0; else the neighbours' scatter (below)"),
+        _AL_SCATTER,
+        (r'P, \Phi', "the peak, one Gaussian (the Line cuts' fit, fitcore.peaks.fit, its window the scan's span, "
+                     "a peak 3σ above the background), and the edge, an error function whose derivative is a "
+                     "Gaussian of FWHM w"),
+        (r'c_1, c_2', "the box's two edges, the rising one first"),
+        (r'n, k_m', 'the points and the parameters of shape m'))
+    how = ("peaks.fit_scan on the curve: the peak, the edge and the box each fitted (scipy's curve_fit, bounded; "
+           "the edge and the box started from a fit without σ), and the one of least AIC kept; with σ the errors "
+           "are the covariance's own, not scaled; without σ the residual scales them (curve_fit's absolute_sigma "
+           "off, #799 item 5, a misfit scaling kept until its review); the box's centre and width errors leave out "
+           "the covariance of its edges. The page also fits a sample-height scan's super-Gaussian (the timeline's "
+           "Height-scan fits, as the main window draws it)")
+    if known and not fitted:
+        return Math(value, error, syms, applied=False, refs=(BEVINGTON, BURNHAM),
+                    why="the recipe fits no scan (Experiment.curve's fit=False): " + how)
+    why = how if known else 'whether the curves were fitted is %s; where they were: %s' % (NOT_RECORDED, how)
+    return Math(value, error, syms, why=why, refs=(BEVINGTON, BURNHAM))
+
+
+@_math(AL, 'Beam height')
+def _al_height(ctx):
+    value = _rows(
+        r'h_{\mathrm{beam}} = \frac{\sqrt{2\pi}}{2\sqrt{2\ln 2}}\,\operatorname*{med}_{k\,\in\,\mathcal{A}} w_{1,k} = '
+        r'1.0645\,\operatorname*{med}_{k\,\in\,\mathcal{A}} w_{1,k},\qquad y_i = \frac{N_i}{M_i},\quad s_i = '
+        r'\frac{\sqrt{\max(N_i, 1) + (0.01\,N_i)^2}}{M_i}',
+        r'(\hat c_1, \hat w_1, \hat c_2, \hat w_2, \hat h, \hat b) = \arg\min \sum_i \frac{\big(y_i - F_{\mathrm{box}}'
+        r'(x_i)\big)^2}{s_i^2},\qquad ' + _BOX,
+        r'k \in \mathcal{A}:\ y_1 < 0.25\max_i y_i,\ \ \#\{i: 0.1 < \Phi(x_i;c_1,w_1) < 0.9,\ x_i < \tfrac{1}{2}(c_1 + '
+        r'c_2)\} \ge 2,\ \ x_1 \le c_1 \le x_n,\ \ c_2 - c_1 > \frac{3\,w_1}{2\sqrt{2\ln 2}},\ \ \chi^2/\nu \le 20')
+    error = (r'\delta_{\mathrm{rel}} = \frac{\mathrm{sd}_k(w_{1,k})}{\operatorname*{med}_k w_{1,k}}\ \ (\text{two '
+             r'scans or more; no } \sigma \text{ is propagated}),\qquad \mathcal{A} = \emptyset:\ h_{\mathrm{beam}} = '
+             r'0.040\ \mathrm{mm} \pm 15\,\%\ \ (9.9 \le E \le 10.6\ \mathrm{keV},\ S1 \le 0.04\ \mathrm{mm})')
+    syms = ((r'N_i, M_i', "the height scan's Pilatus counts and Monc at point i (dose.height_scan_data; the page's "
+                          "own monitor where it is not Monc, or the counts where it divides by nothing): no gain, "
+                          "no absorbers"),
+            (r'w_1, c_1', "the rising edge's FWHM and centre of the box fitted to the scan (peaks.fit_box, weighted, "
+                          "its σ absolute; dose.rising_edge)"),
+            (r'\mathcal{A}', "the sample-height scans among those on show whose rising edge the guards accept "
+                             "(dose.RISE_GUARDS); with a scan named (Experiment.beam_height(near=...), the dose's), "
+                             "the 3 nearest accepted ones at its S1 gap"),
+            (r'1.0645', "√(2π)σ over the FWHM 2√(2 ln 2)σ: the dose's beam size, the inverse of the profile's peak "
+                        "(I42)"))
+    why = ("Experiment.beam_height of the sample-height scans on show (their Pilatus counter over Monc, or over the "
+           "page's monitor): the median of the accepted rising edges; the Alignment page makes it with the curves, "
+           "and the dose takes it. The record keeps the curves, not the height")
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(AL, 'Beam width')
+def _al_width(ctx):
+    value = _rows(
+        r'W_{\mathrm{beam}} = \sqrt{2\pi}\,\frac{\operatorname*{med}_{k\,\in\,\mathcal{A}} \mathrm{FWHM}_k}{2\sqrt{2\ln '
+        r'2}},\qquad y_i = C_i,\quad s_i = \sqrt{\max(C_i, 1) + (0.01\,C_i)^2}',
+        r'\mathrm{FWHM}_k = \begin{cases} 2\sqrt{2\ln 2}\,\sqrt{\big(w/(2\sqrt{2\ln 2})\big)^2 - g^2/12} & '
+        r'\text{peak (a gap } g \text{ moved across the beam)} \\ w & \text{edge (one blade)} \\ \tfrac{1}{2}(w_1 + '
+        r'w_2) & \text{box (a gap wider than the beam)} \end{cases}',
+        r'\text{the shape the scan-shape fit keeps (least AIC, above); a box whose plateau } c_2 - c_1 < '
+        r'\tfrac{1}{2}(w_1 + w_2)\ \text{read as its peak}',
+        r'k \in \mathcal{A}:\ \#\{i: |x_i - c| \le w\} \ge 3\ \text{(at each edge of a box)},\ \ x_1 \le c \le x_n,\ '
+        r'\ \big(w/(2\sqrt{2\ln 2})\big)^2 > g^2/12,\ \ \chi^2/\nu \le 20')
+    error = (r'\text{no } \sigma \text{ is propagated};\qquad \mathcal{A} = \emptyset:\ W_{\mathrm{beam}} = 1\ '
+             r"\mathrm{mm}\ \ \text{(the owner's prefill, FWHM 0.94 mm)}")
+    syms = ((r'C_i', "the S1 slit scan's Pilatus counts as recorded (no monitor: one downstream of S1 would divide "
+                     "the profile out; with a monitor given, C/M and its σ over M)"),
+            (r'g', "the scan's S1 horizontal gap, S1L + S1R (dose.s1_hgap_mm); a uniform gap's variance g²/12 taken "
+                   "out of the peak's"),
+            (r'w, c', "the kept shape's FWHM (a box's each edge's) and centre (dose.slit_profile)"),
+            (r'\mathcal{A}', "the S1 horizontal slit scans on show (dose.is_slit_scan: S1L, S1R, S1HC or S1HG moved) "
+                             "whose profile the guards accept (dose.WIDTH_GUARDS)"))
+    why = ("Experiment.beam_width of the S1 slit scans on show: the median FWHM of the accepted profiles, read as "
+           "the dose's √(2π)σx; the Alignment page makes it with the curves, and the dose takes it. The record keeps "
+           "the curves, not the width")
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(AL, 'g_l2 and g_l3')
+def _al_geometry(ctx):
+    value = _rows(
+        r'(\hat o, \hat L) = \arg\min_{o, L}\sum_i \big(c_i - o + L\sin\alpha_i\big)^2,\qquad \hat L = -\frac{\sum_i '
+        r'(c_i - \bar c)(\sin\alpha_i - \overline{\sin\alpha})}{\sum_i (\sin\alpha_i - \overline{\sin\alpha})^2},'
+        r'\quad \hat o = \bar c + \hat L\,\overline{\sin\alpha}',
+        r'\alpha_i = \mathrm{round}\Big(\frac{180}{\pi}\arctan\frac{\mathrm{round}(Q_{z,i}, 3)\,\lambda}{4\pi},\ 5\Big),'
+        r'\qquad c_i = \mathrm{round}(\hat c_{\mathrm{fit},i},\ 3)',
+        r'\texttt{g\_l2}:\ \hat L = g_{l2}\ \ (\text{Sh centres}),\qquad \texttt{g\_l3}:\ \hat L = g_{l2} - g_{l3}\ \ '
+        r'(\text{Oh centres}),\qquad \text{nominal}_i = \hat o - \hat L\sin\alpha_i')
+    error = r"\text{no } \sigma \text{ (unweighted; the centres' errors are not used)}"
+    syms = ((r'c_i', "scan i's centre from its scan-shape fit (a box's middle, an edge's, a peak's), to 3 decimals "
+                     "(the SpecPlot's scanCenter)"),
+            (r'\alpha_i', "scan i's incidence from its header's Q and wavelength (alignment.incidence_deg)"),
+            (r'g_{l2}, g_{l3}', "the old lengths from the header: the fit starts from them, and the old nominal "
+                                "centres −g_l2 sin α (g_l3: (g_l3 − g_l2) sin α) are printed beside the new"))
+    why = ("alignment.fit_g_l2 / fit_g_l3 (scipy's leastsq, Levenberg–Marquardt, on a model linear in o and L: the "
+           "ordinary least-squares line of the centres on sin α), over the scans on show with a fitted centre, at two "
+           "incidences or more; made on request (the Calculations tools), so whether it was is not recorded")
+    return Math(value, error, syms, why=why, refs=(BEVINGTON,))
+
+
+@_math(AL, 'Absorber ratio')
+def _al_absorber(ctx):
+    value = _rows(
+        r'y_i = \ln\frac{N_i\,\bar M}{M_i\,t_i},\quad \bar M = \frac{1}{n}\sum_i M_i,\qquad R(x) = \frac{S}{r^{x}}\,'
+        r'\exp\Big(-\tau\,\frac{S}{r^{x}}\Big)',
+        r'(\hat S, \hat r, \hat\tau) = \arg\min \sum_i \Big(y_i - \ln S + x_i\ln r + \tau\,\frac{S}{r^{x_i}}\Big)^2',
+        r'\text{from } (10^{10},\ 1.5,\ 10^{-8})\ \text{and from the data } \big(e^{y(x_{\min})},\ \max(e^{-b}, 1.01),'
+        r'\ 10^{-12}\big),\ b \text{ the slope of } y \text{ on } x;\ \text{the second kept where its sum is below the '
+        r"first's less } 10^{-9}\sum_i (y_i - \bar y)^2")
+    error = r'\text{no } \sigma \text{ (unweighted, on } \ln \text{ of the rate; a fit that did not converge is kept and said)}'
+    syms = ((r'x_i', "the absorber setting at point i (the scan's Absorber column, its first)"),
+            (r'N_i, M_i, t_i', "the counter on show, Monc and Seconds at point i"),
+            (r'S, r, \tau', "the source rate (counts/s), the ratio of one absorber step and the dead time (s) of a "
+                            "paralysable counter"))
+    why = ("alignment.fit_absorber_ratio (scipy's leastsq, the main window's calabsrat) of an absorber scan on show; "
+           "made on request (the Calculations tools), so whether it was is not recorded")
     return Math(value, error, syms, why=why)
 
 

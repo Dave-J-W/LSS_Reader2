@@ -97,11 +97,11 @@ def test_a_chain_stops_where_its_experiment_leaves_it_and_the_experiments_steps_
     gid = [o for o in g.operations if o.kind == 'GID']            # GID's steps written since #960 item 5, one by one
     assert gid and all(bool(o.math.value) == (('GID', o.step) in D.MATH) for o in gid)
     assert all(o.math.why == D.TO_COME for o in gid if ('GID', o.step) not in D.MATH)
-    # Fluorescence's and EXAFS's own steps are written too since #960 item 5; Alignment's are still to come
+    # Fluorescence's, EXAFS's and Alignment's own steps are written too since #960 item 5
     flu = [o for o in D.derive(_prov('vortex', reduction='Experiment.fluorescence')).operations if o.kind != 'vortex']
     assert flu and all(o.math.value for o in flu)
     curve = [o for o in D.derive(_prov('columns', reduction='Experiment.curve')).operations if o.kind != 'columns']
-    assert curve and all(not o.math.value and o.math.why == D.TO_COME for o in curve)
+    assert curve and all(o.math.value and o.math.why for o in curve)
 
 
 # ---------------------------------------------------------------- the settings choose the mathematics
@@ -364,6 +364,7 @@ def _own_records():
             _gd_record(pre=P(by='photons'), response='physical+fit', apply_joins=False, angles='per_axis',
                        beam_levels='each'),
             _gd_record(pinhole=False), _gd_record(recipe=False),
+            _al_record(), _al_record(fit=False), _al_record(recipe=False),
             dataclasses.replace(_gd_record(), results=dict(distance_mm=271.44, distance_error_mm=0.42,   # #969 item 24
                                                            distance_source='calibrated')),
             dataclasses.replace(_gd_record(recipe=False, background=True), results=dict(
@@ -2405,3 +2406,244 @@ def test_repeats_merged_are_their_weighted_means_with_the_qz_jitter(seven):
         assert np.allclose(merged[:, s], np.sqrt(count + (val * np.abs(slope) * 3e-5 * frac) ** 2), rtol=1e-12,
                            atol=0)
         assert np.all(np.abs(slope) > 0)
+
+
+# ---- Alignment (#960 item 5)
+AL = 'Alignment'
+ERF_A = 2 * np.sqrt(np.log(2))            # Φ(x; c, w) = (1 + erf(ERF_A (x − c)/w)) / 2: an edge of FWHM w
+
+
+def _al_record(fit=True, recipe=True, scans=(5, 10)):
+    prov = Provenance(P(), 'columns', tuple(Factors.of(n, k, 1e5, 1.0) for n in scans for k in range(3)),
+                      'Experiment.curve', 'Monc')
+    if not recipe:
+        return prov
+    return _with_recipe(prov, *["curve = exp.curve(%d, 'Sample_H', 'Pilatus', monitor='Monc', monitor_gain=True, "
+                                "per_photon=False, fit=%r, absorbers_out=True)" % (n, fit) for n in scans])
+
+
+def _phi(x, c, w):
+    from scipy.special import erf
+    return 0.5 * (1 + erf(ERF_A * (np.asarray(x, float) - c) / w))
+
+
+def _box_jacobian(x, r):
+    """The box's model and its derivatives in (c1, c2, w1, w2, h, b0, b1) at the fit ``r`` (peaks.fit_box's)."""
+    (c1, w1), (c2, w2) = r.edges
+    h, (b0, b1), u = r.peaks[0].height, r.background, (x - r.x0) / r.xs
+
+    def d(c, w):
+        z = ERF_A * (x - c) / w
+        e = np.exp(-z * z) / np.sqrt(np.pi)
+        return e * (-ERF_A / w), e * (-z / w)
+    (d1c, d1w), (d2c, d2w) = d(c1, w1), d(c2, w2)
+    step = _phi(x, c1, w1) - _phi(x, c2, w2)
+    J = np.column_stack([h * d1c, -h * d2c, h * d1w, -h * d2w, step, np.ones_like(x), u])
+    return b0 + b1 * u + h * step, J
+
+
+def _at_its_least_chi2(F, J, y, s):
+    """(the Gauss–Newton step to the least χ² in units of each parameter's error, those errors): a fit at its
+    optimum has a step of nothing."""
+    Jw, r = J / s[:, None], (y - F) / s
+    cov = np.linalg.inv(Jw.T @ Jw)
+    e = np.sqrt(np.diag(cov))
+    return (cov @ (Jw.T @ r)) / e, e
+
+
+def test_alignment_formulas_follow_its_record():
+    """Alignment's steps under its record (Experiment.curve's curves, one recipe call a scan): the scan-shape fits
+    applied where the recipe fits, not where it does not, and said to be unrecorded without a recipe; the beam's
+    height and width and the g_l2 / absorber calibrations written with their sources and what makes them."""
+    ops = _own_ops(D.derive(_al_record()), AL)
+    assert list(ops) == [s.name for s in chains.EXPERIMENTS[AL].steps] and all(o.math.applied for o in ops.values())
+    m = ops['Scan-shape fits'].math
+    assert r'\mathrm{AIC}_m = \chi^2_m(\hat\theta_m) + 2k_m' in m.value and r'F_{\mathrm{box}}' in m.value
+    assert r'\frac{\chi^2_m(\hat\theta_m)}{n - k_m}' in m.error and '#799 item 5' in m.why
+    assert m.refs == (D.BEVINGTON, D.BURNHAM) and D.NOT_RECORDED not in m.why
+    assert not _own_ops(D.derive(_al_record(fit=False)), AL)['Scan-shape fits'].math.applied
+    assert D.NOT_RECORDED in _own_ops(D.derive(_al_record(recipe=False)), AL)['Scan-shape fits'].math.why
+    assert '1.0645' in ops['Beam height'].math.value and 'g^2/12' in ops['Beam width'].math.value
+    assert r'\sin\alpha_i' in ops['g_l2 and g_l3'].math.value and r'\tau' in ops['Absorber ratio'].math.value
+    assert all('not recorded' in ops[k].math.why for k in ('g_l2 and g_l3', 'Absorber ratio'))
+
+
+@needs_nx
+def test_a_scan_shape_fit_is_the_least_aic_of_its_weighted_fits():
+    """The Scan-shape fits on NX's sample-height scans (Experiment.curve(n, 'Sample_H', 'Pilatus', monitor='Monc',
+    fit=True)): scan 4, stopped at 15 points, is flat: its line's weighted χ² over n − 2 is the fit's χ²/ν and its
+    p-value above 0.05 (1e-12; measured equal). Scans 5, 10 and 13: each candidate's χ² is its written model's (the
+    Gaussian, the error-function edge and the box on a line in u; 1e-12 of it, measured 2e-15), and the kept one has
+    the least χ² + 2k (the box, k = 7). The box is at its least χ²: the Gauss–Newton step left is below 1e-3 of each
+    error (measured 4e-5: curve_fit's tolerances); its centre's, width's and height's errors are √ of the diagonal of
+    (Jᵀ S⁻² J)⁻¹ from the model's derivatives, σ_c = ½ √(σ_c1² + σ_c2²), σ_W = √(σ_c1² + σ_c2²), not scaled (2e-5:
+    curve_fit's Jacobian is a finite difference, measured 2e-7)."""
+    from scipy.stats import chi2 as chi2_dist
+    from lss_core.experiment import Experiment
+    exp = Experiment(SPEC)
+    flat = exp.curve(4, 'Sample_H', 'Pilatus', monitor='Monc', fit=True)
+    x, y, s = flat.x, flat.y, flat.err
+    u = (x - 0.5 * (x.min() + x.max())) / (0.5 * (x.max() - x.min()))
+    X = np.column_stack([np.ones_like(u), u]) / s[:, None]
+    chi2_b = float(np.sum((y / s - X @ np.linalg.lstsq(X, y / s, rcond=None)[0]) ** 2))
+    assert flat.fit.kind == 'flat' and chi2_dist.sf(chi2_b, len(x) - 2) > 0.05
+    assert flat.fit.chi2_dof == pytest.approx(chi2_b / (len(x) - 2), rel=1e-12)
+    for n in (5, 10, 13):
+        c = exp.curve(n, 'Sample_H', 'Pilatus', monitor='Monc', fit=True)
+        o = np.argsort(c.x)
+        x, y, s = c.x[o], c.y[o], c.err[o]
+        assert np.all(s > 0)
+        cand = c.fit.candidates
+        p = cand['peak'].peaks[0]
+        models = {'peak': p.height * np.exp(-4 * np.log(2) * (x - p.centre) ** 2 / p.fwhm ** 2) +
+                  np.polyval(np.asarray(cand['peak'].background)[::-1], (x - cand['peak'].x0) / cand['peak'].xs),
+                  'edge': cand['edge'].peaks[0].height * _phi(x, cand['edge'].peaks[0].centre,
+                                                              cand['edge'].peaks[0].fwhm) +
+                  np.polyval(np.asarray(cand['edge'].background)[::-1], (x - cand['edge'].x0) / cand['edge'].xs),
+                  'box': _box_jacobian(x, cand['box'])[0]}
+        for kind, F in models.items():
+            assert np.sum(((y - F) / s) ** 2) == pytest.approx(cand[kind].rss, rel=1e-12), (n, kind)
+        assert {k: r.npar for k, r in cand.items()} == {'peak': 5, 'edge': 5, 'box': 7}
+        assert c.fit.kind == min(cand, key=lambda k: cand[k].rss + 2 * cand[k].npar) == 'box'
+        F, J = _box_jacobian(x, cand['box'])
+        step, e = _at_its_least_chi2(F, J, y, s)
+        assert np.max(np.abs(step)) < 1e-3, n
+        b = c.fit.peaks[0]
+        assert b.centre_err == pytest.approx(0.5 * np.hypot(e[0], e[1]), rel=2e-5)
+        assert b.fwhm_err == pytest.approx(np.hypot(e[0], e[1]), rel=2e-5)
+        assert b.height_err == pytest.approx(e[4], rel=2e-5)
+
+
+def test_a_scan_shape_fit_without_sigma_scales_its_errors_by_the_residual():
+    """#799 item 5, as the derivation writes it: a curve with a point of σ 0 is fitted without σ, each point at the
+    neighbours' scatter ŝ = med|Δ²y − med Δ²y| / (0.6745 √6), and its errors are the covariance's times √(χ²/(n − k))
+    (curve_fit's absolute_sigma off; a synthetic box of 41 points, seed 11: 2e-5, as the weighted fit's, measured
+    2e-7; the scale here 0.54, down), so the least AIC is n ln(χ²/n) + 2k."""
+    from lss_core.fitcore import peaks
+    rng = np.random.default_rng(11)
+    x = np.linspace(-2.3, -2.1, 41)
+    y = 100 + 900 * (_phi(x, -2.24, 0.03) - _phi(x, -2.16, 0.03)) + rng.normal(0, 5, x.size)
+    sigma = np.full(x.size, 5.0)
+    sigma[0] = 0.0
+    r = peaks.fit_scan(x, y, None if np.any(sigma <= 0) else sigma)
+    d2 = np.diff(y, 2)
+    s_hat = np.median(np.abs(d2 - np.median(d2))) / 0.6745 / np.sqrt(6)
+    s = np.full(x.size, s_hat)
+    assert r.kind == 'box' and r.candidates['box'].rss == pytest.approx(
+        np.sum(((y - _box_jacobian(x, r)[0]) / s) ** 2), rel=1e-12)
+    n = x.size
+    assert r.kind == min(r.candidates, key=lambda k: n * np.log(r.candidates[k].rss / n) + 2 * r.candidates[k].npar)
+    F, J = _box_jacobian(x, r)
+    step, e = _at_its_least_chi2(F, J, y, s)
+    scale = np.sqrt(r.rss / (n - 7))
+    assert np.max(np.abs(step)) < 1e-3 and abs(scale - 1) > 0.05
+    assert r.peaks[0].centre_err == pytest.approx(0.5 * np.hypot(e[0], e[1]) * scale, rel=2e-5)
+    assert r.peaks[0].height_err == pytest.approx(e[4] * scale, rel=2e-5)
+
+
+@needs_nx
+def test_the_beam_height_is_the_median_of_its_accepted_rising_edges():
+    """Experiment.beam_height of NX's sample-height scans 4, 5, 10 and 13: each scan's y = N/M with s = √(max(N, 1) +
+    (0.01 N)²)/M is fitted by the box at its least χ² (the step left below 1e-3 of each error, measured 4e-5); the
+    guards as written accept 5, 10 and 13 and refuse 4 (its first point 54 % of the peak: the rise not scanned from
+    its foot); the height is 1.0645 × the median of the accepted rising FWHMs and its spread their sd over the
+    median (1e-12; measured equal): 0.0333 mm."""
+    from lss_core import dose
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    exp = Experiment(SPEC)
+    bh = exp.beam_height([4, 5, 10, 13])
+    widths = {}
+    for n in (4, 5, 10, 13):
+        cols = exp.scans[n].columns
+        N, M = np.asarray(cols['Pilatus'], float), np.asarray(cols['Monc'], float)
+        x, y, s = np.asarray(cols['Sample_H'], float), N / M, np.sqrt(np.maximum(N, 1) + (0.01 * N) ** 2) / M
+        o = np.argsort(x)
+        x, y, s = x[o], y[o], s[o]
+        r = peaks.fit_box(x, y, s)
+        (c1, w1), (c2, w2) = r.edges
+        frac = _phi(x, c1, w1)
+        ok = (y[0] < 0.25 * y.max() and np.sum((frac > 0.1) & (frac < 0.9) & (x < 0.5 * (c1 + c2))) >= 2
+              and x[0] <= c1 <= x[-1] and c2 - c1 > 3 * w1 / (2 * np.sqrt(2 * np.log(2))) and r.chi2_dof <= 20)
+        if ok:                                  # an accepted edge's box is at its least χ² (the refused scan's
+            F, J = _box_jacobian(x, r)          # 15 points are not: it stopped on the rise)
+            assert np.max(np.abs(_at_its_least_chi2(F, J, y, s)[0])) < 1e-3, n
+            widths[n] = w1
+    assert sorted(widths) == [e.scan for e in bh.edges] == [5, 10, 13] and [e.scan for e in bh.refused] == [4]
+    assert 'foot' in bh.refused[0].why
+    assert [e.fwhm for e in bh.edges] == [widths[n] for n in (5, 10, 13)]
+    w = np.array(list(widths.values()))
+    assert bh.height_mm == pytest.approx(np.sqrt(2 * np.pi) / (2 * np.sqrt(2 * np.log(2))) * np.median(w), rel=1e-12)
+    assert dose.HEIGHT_PER_RISE_FWHM == pytest.approx(1.0645, abs=5e-5)
+    assert bh.uncertainty_rel == pytest.approx(np.std(w, ddof=1) / np.median(w), rel=1e-12)
+    assert bh.height_mm == pytest.approx(0.0333, abs=1e-4)
+
+
+def test_the_beam_width_is_the_median_of_its_slit_profiles(tmp_path):
+    """Experiment.beam_width of two synthetic S1 slit scans of a Gaussian beam of σ 0.35 mm (41 points, Poisson
+    counts on 50, seeds 1 and 2): a 0.1 mm gap moved across (a peak; its variance less g²/12) and one blade (an
+    edge). Each profile's FWHM is its scan-shape fit's, of the counts as recorded with s = √(max(C, 1) + (0.01 C)²),
+    with the gap's correction, and the width √(2π) × their median over 2√(2 ln 2) (1e-12; measured equal); both
+    read the truth within 3 % (measured 0.02 % and 0.12 %)."""
+    import synth
+    from scipy.stats import norm
+    from lss_core.experiment import Experiment
+    from lss_core.fitcore import peaks
+    sig, g, x = 0.35, 0.1, np.linspace(-1.5, 1.5, 41)
+    shapes = ((norm.cdf((x + g / 2) / sig) - norm.cdf((x - g / 2) / sig), 'dscan s1hc -1.5 1.5 40 1', 'S1hc', 1),
+              (norm.cdf(x / sig), 'dscan s1l -1.5 1.5 40 1', 'S1L', 2))
+    texts = []
+    for k, (shape, command, motor, seed) in enumerate(shapes, 1):
+        c = np.random.default_rng(seed).poisson(2e5 * shape / shape.max() + 50).astype(float)
+        texts.append(synth.spec_scan(k, 'slit', [motor, 'Seconds', 'Monc', 'Pilatus'],
+                                     np.column_stack([x, np.ones_like(x), np.full_like(x, 1e5), c]), command=command,
+                                     image=False, motors={'S1L': g / 2, 'S1R': g / 2}))
+    exp = Experiment(synth.write_spec(str(tmp_path / 'slit'), texts))
+    bw = exp.beam_width([1, 2])
+    G = 2 * np.sqrt(2 * np.log(2))
+    want = []
+    for n, kind in ((1, 'peak'), (2, 'edge')):
+        cols = exp.scans[n].columns                        # x as the file holds it (6 digits)
+        xs, c = np.asarray(cols[next(iter(cols))], float), np.asarray(cols['Pilatus'], float)
+        r = peaks.fit_scan(xs, c, np.sqrt(np.maximum(c, 1) + (0.01 * c) ** 2))
+        assert r.kind == kind
+        w = r.peaks[0].fwhm
+        want.append(G * np.sqrt((w / G) ** 2 - g ** 2 / 12) if kind == 'peak' else w)
+    assert [p.kind for p in bw.profiles] == ['peak', 'edge']
+    assert np.allclose([p.fwhm for p in bw.profiles], want, rtol=1e-12, atol=0)
+    assert bw.width_mm == pytest.approx(np.sqrt(2 * np.pi) * np.median(want) / G, rel=1e-12)
+    assert all(abs(p.sigma / sig - 1) < 0.03 for p in bw.profiles)
+
+
+def test_g_l2_g_l3_and_the_absorber_ratio_are_their_least_squares():
+    """g_l2 and g_l3 (alignment.fit_g_l2, fit_g_l3; leastsq) are the ordinary least-squares line of the centres on
+    sin α: L̂ = −Σ(c − c̄)(sin α − mean)/Σ(sin α − mean)², ô = c̄ + L̂ mean (5 synthetic centres to 3 decimals, seed 3:
+    5e-8, measured 3.5e-10, leastsq's tolerance); the nominal centres are ô − L̂ sin α. The absorber ratio
+    (fit_absorber_ratio) fits y = ln(N M̄ / (M t)) (exact) by ln S − x ln r − τ S/r^x at its least sum of squares
+    (Poisson counts from S = 3e6/s, r = 1.6, τ = 0.2 µs, seed 3: the Gauss–Newton step left below 1e-8 of each
+    parameter, measured 3e-11), started from the data where the fixed start stalls."""
+    from lss_core import alignment as al
+    rng = np.random.default_rng(3)
+    alpha = np.array([0.05, 0.08, 0.1, 0.13, 0.15])
+    cen = np.round(0.12 - 678.0 * np.sin(np.radians(alpha)) + rng.normal(0, 0.004, alpha.size), 3)
+    S = np.sin(np.radians(alpha))
+    L = -np.sum((cen - cen.mean()) * (S - S.mean())) / np.sum((S - S.mean()) ** 2)
+    o = cen.mean() + L * S.mean()
+    for f in (al.fit_g_l2(alpha, cen, [670.0] * 5), al.fit_g_l3(alpha, cen, [678.0] * 5, [420.0] * 5)):
+        assert f.length == pytest.approx(L, rel=5e-8) and f.offset == pytest.approx(o, abs=5e-8)
+        assert np.allclose(f.new_nominal, f.offset - f.length * S, rtol=1e-12, atol=0)
+    x = np.arange(0, 9, dtype=float)
+    monc = np.round(1e5 * (1 + 0.01 * rng.standard_normal(x.size)))
+    sec = np.ones(x.size)
+    counts = rng.poisson(al.AbsorberRatio(x, x, 3e6, 1.6, 2e-7).model(x) * monc / monc.mean()).astype(float)
+    fa = al.fit_absorber_ratio(x, counts, monc, sec)
+    y = np.log(counts * monc.mean() / (monc * sec))
+    assert np.array_equal(fa.y, y) and fa.start == 'data' and fa.converged
+    p = np.array([fa.source, fa.ratio, fa.dead])
+
+    def res(q):
+        return y - np.log(q[0]) + x * np.log(q[1]) + q[2] * q[0] / q[1] ** x
+    J = np.column_stack([(res(p + dp) - res(p - dp)) / (2 * dp[j]) for j, dp in
+                         enumerate(np.diag(1e-6 * p))])
+    assert np.max(np.abs(np.linalg.lstsq(J, -res(p), rcond=None)[0] / p)) < 1e-8
+    assert fa.ratio == pytest.approx(1.6, rel=0.01)

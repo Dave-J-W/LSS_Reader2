@@ -4167,3 +4167,8 @@ so. No number in any data file moves.
   sidecar (version 4), now keep the S4–detector distance the map was made at, under `results`: the calibrated value
   and its error, a typed value, or the header's. The derivation's Pinhole map writes it (271.44 ± 0.42 mm on the
   synthetic set drawn at 271 mm) where it wrote a symbol before. No number in any data file moves.
+- **Alignment.** A curves' derivation now gives Alignment's own steps after the SPEC columns': the scan-shape fit
+  (the peak, the edge and the box each fitted, the one of least AIC kept; without σ its errors are scaled by the
+  residual, and it says so), the beam's height (1.0645 × the median rising edge of the accepted sample-height scans,
+  with the guards) and width (the median of the S1 slit profiles, the gap's width taken out), and the g_l2 / g_l3
+  and absorber-ratio least squares. Checked on NX's height scans and synthetic slit and absorber scans.
