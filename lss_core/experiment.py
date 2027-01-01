@@ -2145,7 +2145,8 @@ class Experiment:
         info = [gioxsmod.FrameInfo(int(f.scan), int(f.index), float(f.qz), float(f.monitor), int(f.absorber))
                 for _k, f in chosen]
         return gioxsmod.MeanFrame(image, error, beam, gioxsmod.default_band(beam), info, provenance=(   # #938
-            prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs_frame', errors=model)))
+            prereduce.frame_provenance(self, [f for _k, f in chosen], pre, 'Experiment.gioxs_frame',
+                                       errors=as_model(errors))))
 
     def gioxs(self, scans, background=None, band=None, aveframe=None, avepoint=1, errors=None, absfac=None,
               monitor_gain=True, per_photon=False, db_pos=None, points=None, progress=None, divide_by=None, pre=None):
