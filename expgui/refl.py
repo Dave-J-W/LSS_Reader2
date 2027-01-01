@@ -1301,6 +1301,15 @@ class ReducePage(base.ExportsOnShow, _ReflPage):
 
     EXPORT_WHAT = 'R, R/RF and the covariance'
 
+    def export_made(self):
+        """The model's (``base.ExportsOnShow``), but a result of the legacy patch took no monitor rule (#961 row 2):
+        ``reflectivity_kwargs`` gives it none."""
+        from . import madewith
+        made = madewith.of_model(self.model)
+        if made and made['settings'].get('method') == 'legacy':
+            made.update(takes_rule=False, rule_why='the legacy patch does not take the monitor rule')
+        return made
+
     def __init__(self, model):
         super().__init__()
         self.model = model

@@ -3990,3 +3990,17 @@ who touches nothing.
   `mca_line_options`: the old GUI's MCA › Fit setup edits them); taken when a file opens, or at File › Reload. Each
   control edits the preference the code already read, through the old window when the layout was opened from it, so
   nothing changes until one is changed. Addendum: `exp.interim` and its three groups.
+
+## The provenance sidecar says how (2027-01-01, #961)
+
+The black-box audit of #961 (the owner: "We must make the reduction less black-boxed in all cases") found what an
+exported run's files could not say about how it was made. No number in any data file moves: these are records.
+
+- **The recipe, the error model and the monitor rule** (row 2). File › Export…'s `<stem>.provenance.json`
+  (version 3) now also holds the recipe of the run as it was made (as the Script pane shows it, with each reduction's
+  call read into its method and keywords), never of settings changed on show since; the error model that made the
+  error column, by name and with every term (the monitor's model, the counting scale, X, Reflectivity's
+  low-background count), or that the reduction takes none (Alignment's curves); and the monitor rule as the
+  reduction took it, with each point it left out and the test that did, or why it took none (GIXOS, GISAXS,
+  Alignment, GID Dynamics and the legacy patch do not take it). An exported run can now be remade from its own files.
+  How: `expgui.madewith`, through each page's `export_made`; `Provenance.from_dict` reads a sidecar back.

@@ -236,7 +236,7 @@ def test_the_sidecar_carries_the_derivation_and_the_command_line_renders_it(tmp_
     prov = _prov('pilatus', P(by='time'), 'Experiment.cut', errors='budget', flat_field_reading='exact')
     path = prov.save(str(tmp_path / 'run'))
     saved = json.load(open(path, encoding='utf-8'))
-    assert saved['version'] == 2 and saved['flat_field_reading'] == 'exact' and saved['errors'] == 'budget'
+    assert saved['version'] == 3 and saved['flat_field_reading'] == 'exact' and saved['errors'] == 'budget'   # 3: #961
     assert D.Derivation.from_dict(saved['derivation']) == prov.derivation()
     tex, mmd, dot = (str(tmp_path / n) for n in ('d.tex', 'd.mmd', 'd.dot'))
     assert D.main([path, '--latex', tex, '--mermaid', mmd, '--dot', dot]) == 0

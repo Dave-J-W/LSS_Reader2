@@ -102,6 +102,17 @@ def _value(node):
         raise RecipeError('argument %s is not a literal' % ast.dump(node)[:80])
 
 
+def value(text):
+    """A recipe's argument from its text: a literal, or an allowed constructor with literal arguments
+    (``_constructors``: ``PreReduction(by='Monp')``, ``absorbers.calibrated(10.0)``), read, never executed (#961: a
+    provenance sidecar's settings read back, ``Provenance.from_dict``)."""
+    try:
+        node = ast.parse(str(text), mode='eval').body
+    except SyntaxError as e:
+        raise RecipeError('not Python: %s' % e)
+    return _value(node)
+
+
 @dataclass
 class Call:
     method: str

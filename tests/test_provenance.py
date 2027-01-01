@@ -219,8 +219,9 @@ def test_to_dict_is_json_and_save_writes_the_sidecar(tmp_path):
     both = Provenance.combined([a, None, b], 'a run')
     for prov in (a, both):
         d = json.loads(json.dumps(prov.to_dict(), allow_nan=False))
-        assert (d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == prereduce.PROVENANCE_VERSION == 2
-                and d['describe'] == prov.describe())      # 2 since #960: the reading, the error model, the derivation
+        assert (d['format'] == prereduce.PROVENANCE_FORMAT and d['version'] == prereduce.PROVENANCE_VERSION == 3
+                and d['describe'] == prov.describe())      # 2 since #960: the reading, the error model, the derivation;
+        #                                                    3 since #961 row 2: the recipe, the model's terms, the rule
     d = a.to_dict()
     assert d['pre']['script'] == "PreReduction(flat_field='stored')" and d['pre']['fields']['flat_field'] == 'stored'
     assert d['rows'][1]['photons'] == 1.0 and d['rows'][1]['gain'] == 1.0 and d['rows'][0]['n'] == 2.2e5 / 6.3e6 / 2.5
@@ -311,3 +312,124 @@ def test_each_page_names_the_result_it_writes(qapp):
     joined = align.ReducePage.export_provenance(page(ns(curves={1: ns(provenance=one), 2: ns(provenance=two)}),
                                                      [2, 1]))
     assert [r.scan for r in joined.rows] == [2, 1] and joined.reduction == 'Experiment.curve'
+
+
+# ---- #961 row 2: the recipe, the error model and the monitor rule, and the record read back
+
+def test_the_record_reads_back_from_its_json_and_its_sidecar(tmp_path):
+    """``from_dict`` reads back what ``to_dict`` gives (and what ``save`` writes): the settings from their script, a
+    Foils model too, the rows, the parts, and the recipe, error model and monitor rule."""
+    from lss_core import absorbers
+    rows = (Factors.of(6, 0, 2.2e5, 2.5, 41, 6.3e6), Factors.of(6, 1, 1e5, 1.0, None, 1.0, 1.05, photons=True))
+    a = Provenance(P(by='Monp', absfac=absorbers.calibrated(10.0)), 'pilatus', rows, 'Experiment.cut', 'Monp',
+                   ('a note',), errors='budget', flat_field_reading='exact', error_model=prereduce.error_record(None),
+                   monitor_rule={'taken': False, 'why': 'it does not take it'},
+                   recipe={'text': "cut = exp.cut([6], 'Pix V', (90, 100))", 'calls': [None]})
+    b = Provenance(P(), 'vortex', rows[1:], 'Experiment.fluorescence', 'Monc')
+    for prov in (a, b, Provenance.combined([a, b], 'a run')):
+        assert Provenance.from_dict(json.loads(json.dumps(prov.to_dict(), allow_nan=False))) == prov
+    with open(a.save(str(tmp_path / 'run'), files=['run_ref.txt']), encoding='utf-8') as f:
+        assert Provenance.from_dict(json.load(f)) == a
+    old = {k: v for k, v in a.to_dict().items() if k not in ('error_model', 'monitor_rule', 'recipe')}
+    assert Provenance.from_dict(dict(old, version=2)).recipe is None          # a version 2 record reads
+
+
+def test_the_error_model_is_named_with_every_term():
+    from lss_core import errors as errmod
+    d = prereduce.error_record(None)                              # the reductions' default
+    assert d['name'] == 'budget' and d['describe'] == errmod.DEFAULT.describe()
+    assert d['terms'] == {'mode': 'budget', 'kind': 'gaussian', 'sigma': 4e-4, 'counting_scale': 1.08,
+                          'low_background': 3.5, 'excess_fraction': 0.00135}
+    assert errmod.as_model(d['terms']) == errmod.DEFAULT
+    assert prereduce.error_record('legacy') == {'name': 'legacy', 'terms': {'mode': 'legacy'},
+                                                'describe': errmod.LEGACY.describe()}
+    low = errmod.ErrorModel('budget', errmod.MonitorModel('student_t'), 1.0, 2.0, 0.0)    # Reflectivity's count
+    assert prereduce.error_record(low)['terms']['low_background'] == 2.0
+    assert errmod.as_model(prereduce.error_record(low)['terms']) == low
+
+
+@needs_nx
+def test_file_export_records_the_recipe_as_made_the_error_model_and_the_monitor_rule(qapp, recorder, tmp_path, prefs,
+                                                                                     nx_copy):
+    """The sidecar of Reflectivity's run says how it was made: the recipe of the result as made (a setting changed on
+    show since is not in it), as the Script pane shows it and as lss_core.live reads it; the error model by name and
+    terms; the monitor rule as the reduction took it (level 3 here) and what it left out, point by point."""
+    from lss_core import errors as errmod, preferences
+    from expgui import madewith, refl
+    with open(str(prefs), 'w', encoding='utf-8') as f:
+        json.dump({'monitor_doubt': {'level': 3}}, f)
+    from test_expgui_export import _reduced
+    w, m = _reduced(qapp, tmp_path, nx_copy)
+    try:
+        made = dict(m.made_settings)
+        text = madewith.script_head(nx_copy) + refl.script_line(m.scans, made)
+        assert w.panes.views['script'].toPlainText() == text
+        m.settings['bg_offset'] = float(made['bg_offset']) + 0.25            # on show, not reduced yet
+        paths = w.export_run(dict(on_show=[('reflectivity', 'reduce')], folder=str(tmp_path / 'exported')))
+        side = [p for p in paths if p.endswith(prereduce.PROVENANCE_ENDING)]
+        with open(side[0], encoding='utf-8') as f:
+            saved = json.load(f)
+        assert saved['version'] == 3
+        rec = saved['recipe']
+        assert rec['text'] == text and 'bg_offset=%r' % float(made['bg_offset']) in text
+        call = rec['calls'][0]
+        assert len(rec['calls']) == 1 and call['method'] == 'reflectivity' and call['args'] == [list(m.scans)]
+        assert call['kwargs']['bg_offset'] == float(made['bg_offset']) and call['kwargs']['slit'] == [21, 11]
+        assert saved['error_model'] == {'name': 'budget', 'terms': errmod.DEFAULT.terms(),
+                                        'describe': errmod.DEFAULT.describe()}
+        assert saved['errors'] == 'budget'
+        rule = saved['monitor_rule']
+        assert rule['taken'] and rule['applied'] and rule['settings'] == preferences.monitor_doubt()
+        assert rule['settings']['level'] == 3 and rule['notes'] == m.result.doubt.notes()
+        why = m.result.doubt.reasons()
+        assert rule['left_out'] == [{'scan': s, 'point': p, 'why': why[(s, p)]} for s, p in sorted(why)] and why
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_each_page_says_how_its_run_was_made(qapp):
+    """``export_made`` (#961 row 2): the model's recipes as made, its error model (none for Alignment's curves) and
+    whether it takes the monitor rule (GIXOS does not; the legacy patch and GID Dynamics do not either); a page whose
+    result is held inside names it as the core, whose report of the rule says what it left out."""
+    from lss_core import dynamics, errors as errmod
+    from lss_core.fitcore import peaks
+    from expgui import align, base, fluo, gixos, madewith, refl
+    from expgui import gid as gidpage
+    ns = types.SimpleNamespace
+    prov = Provenance(P(), 'pilatus', (Factors.of(6, 0, 10.0),), 'Experiment.gioxs', 'Monc')
+
+    def page(cls, result=None, settings=None, recipe='gioxs = exp.gioxs([6])'):
+        st = dict(settings or {})
+        model = ns(NAME=cls.NAME, ERRORS=cls.ERRORS, MONITOR_DOUBT=cls.MONITOR_DOUBT, result=result or ns(), scans=[6],
+                   save_settings=lambda settings=None: st, save_items=lambda _st: [('x', {'recipe': recipe})],
+                   script_text=lambda: recipe)
+        return ns(model=model, result=result)
+    g = page(gixos.GIXOSModel)
+    out = madewith.complete(ns(export_made=lambda: base.ExportsOnShow.export_made(g)), prov)
+    assert out.monitor_rule == {'taken': False, 'why': 'GIXOS & diffuse does not take the monitor rule; Reflectivity, '
+                                'the GID maps, the burn tests, XFNTR and EXAFS take it'}
+    assert out.error_model == prereduce.error_record(None) and out.errors == 'budget' and out.rows == prov.rows
+    assert out.recipe == {'text': madewith.script_head('') + 'gioxs = exp.gioxs([6])',
+                          'calls': [{'method': 'gioxs', 'args': [[6]], 'kwargs': {}}]}
+    a = page(align.AlignModel, recipe='not a recipe')
+    made = base.ExportsOnShow.export_made(a)
+    assert madewith.errors_record(made) == {'name': 'none', 'why': 'Alignment & beam takes no error model'}
+    assert madewith.recipe_record(made['recipes'])['calls'] == [None]
+    legacy = refl.ReducePage.export_made(page(refl.ReflModel, settings=dict(method='legacy', errors='legacy')))
+    assert madewith.rule_record(legacy) == {'taken': False, 'why': 'the legacy patch does not take the monitor rule'}
+    assert madewith.errors_record(legacy)['terms'] == {'mode': 'legacy'}
+    given = madewith.rule_record(base.ExportsOnShow.export_made(page(refl.ReflModel, settings=dict(
+        method='joint', monitor_doubt={'level': 2}))))
+    assert given == {'taken': True, 'applied': False, 'settings': {'level': 2},
+                     'why': 'its result holds no report of the rule: it was made without it'}
+    gmap = ns(doubt=None)
+    assert gidpage.ReducePage.export_made(page(gidpage.GIDModel, ns(gid=gmap)))['core'] is gmap
+    flu, ex = ns(), ns()
+    assert fluo.ReducePage.export_made(page(fluo.FluoModel, ns(mode='xfntr', flu=flu, exafs=None)))['core'] is flu
+    assert fluo.ReducePage.export_made(page(fluo.FluoModel, ns(mode='exafs', flu=None, exafs=ex)))['core'] is ex
+    kw = dict(fit=peaks.FitOptions(), dose='photons', errors=errmod.DEFAULT, norm={})
+    dyn = gidpage.DynamicsPage.export_made(ns(result=ns(scans=[6, 7], kw=kw, run=ns(notes=[]))))
+    assert dyn['recipes'] == [dynamics.recipe([6, 7], fit=kw['fit'], dose='photons', errors=errmod.DEFAULT)]
+    assert madewith.rule_record(dyn)['taken'] is False and 'GID Dynamics' in madewith.rule_record(dyn)['why']
+    assert madewith.recipe_record(dyn['recipes'])['calls'][0]['method'] == 'dynamics'

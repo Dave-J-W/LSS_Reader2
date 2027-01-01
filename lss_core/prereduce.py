@@ -41,7 +41,7 @@ the Experiment layout's File › Export… writes beside each run's files; no da
 """
 import dataclasses
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -329,7 +329,8 @@ KIND_WORDS = {'pilatus': ('Pilatus frame', 'Pilatus frames'), 'vortex': ('Vortex
               'columns': ('SPEC point', 'SPEC points')}
 DIVIDED_BY = {'Monc': 'Monc', 'photons': 'Monc', 'Monp': 'Monp', 'time': 'Seconds', 'none': 'nothing'}
 PROVENANCE_FORMAT = 'lss_reader-provenance'
-PROVENANCE_VERSION = 2       # 2 (2027-01-01, #960): the flat-field reading, the error model and the derivation
+PROVENANCE_VERSION = 3       # 2 (2027-01-01, #960): the flat-field reading, the error model and the derivation;
+#                              3 (2027-01-01, #961 row 2): the recipe, the error model's terms and the monitor rule
 PROVENANCE_ENDING = '.provenance.json'
 
 
@@ -361,6 +362,33 @@ def _json(v):
     if v is None or isinstance(v, (bool, int, float, np.integer, np.floating)):
         return _num(v)
     return v if isinstance(v, str) else repr(v)
+
+
+def as_json(v):
+    """``v`` as JSON keeps it, so that a record reads back equal (#961): a dict with its keys as text, a tuple or an
+    array as a list, numpy's numbers and bools as Python's, a number that is not finite as None, anything else as the
+    text a recipe rebuilds it from (its repr: 'FitOptions(...)', 'PreReduction(...)')."""
+    if isinstance(v, dict):
+        return {str(k): as_json(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, np.ndarray)):
+        return [as_json(x) for x in v]
+    if isinstance(v, np.bool_):
+        return bool(v)
+    if v is None or isinstance(v, (bool, str)):
+        return v
+    if isinstance(v, (int, float, np.integer, np.floating)):
+        return _num(v)
+    return repr(v)
+
+
+def error_record(errors):
+    """The error model ``errors`` (an ``errors.ErrorModel``, a dict or a name ``errors.as_model`` reads; None: the
+    reductions' default, ``errors.DEFAULT``) as a provenance keeps it (#961 row 2): its name ('budget' or 'legacy'),
+    its terms, every one named, as the dict ``errors.as_model`` reads back (the budget model's monitor kind and fields,
+    counting scale, low-background count and X), and its sentence."""
+    from . import errors as errmod
+    m = errmod.as_model(errors)
+    return {'name': m.mode, 'terms': as_json(m.terms()), 'describe': m.describe()}
 
 
 @dataclass(frozen=True)
@@ -447,12 +475,20 @@ class Provenance:
     - ``flat_field_reading``: Pilatus frames' reading as resolved when the result was made, 'exact' or 'stored' (a
       ``flat_field`` of None follows ``images.FLAT_FIELD_EXACT``, the old GUI's preference, which ``pre`` alone does
       not say; the black-box audit, #961), '' where not recorded; ``errors``: the error model's name, 'budget' or
-      'legacy', '' where not recorded (#960).
+      'legacy', '' where not recorded (#960);
+    - how it was made (#961 row 2; the owner: "We must make the reduction less black-boxed in all cases"), each a
+      dict as JSON keeps it (``as_json``), None where not recorded: ``error_model``, the model that made the error
+      column, by name and terms (``error_record``; {'name': 'none', 'why': ...} where the reduction takes none);
+      ``monitor_rule``, the monitor rule's settings as the reduction took them and what it left out, or why it took
+      none ('taken', 'applied', 'settings', 'left_out', 'notes', 'why'); ``recipe``, the call that made it, its
+      'text' as the Script pane shows it and its 'calls', each reduction's structured form as ``lss_core.live`` reads
+      it. The Experiment layout's File › Export… records them (``expgui.madewith``).
 
-    ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON, ``derivation()`` gives the mathematics
-    performed (``lss_core.derivation``), ``save(name)`` writes ``<name>.provenance.json`` with both. The Experiment layout's File › Export… writes that beside each run's files; a result's
-    own ``save`` writes none, so no file changes. A recipe carries the settings (``pre=PreReduction(...)`` where its
-    keywords cannot say them), and a remake works the factors out again."""
+    ``describe()`` says it in a sentence, ``to_dict()`` gives it for JSON and ``from_dict`` reads that back,
+    ``derivation()`` gives the mathematics performed (``lss_core.derivation``), ``save(name)`` writes
+    ``<name>.provenance.json`` with both. The Experiment layout's File › Export… writes that beside each run's
+    files; a result's own ``save`` writes none, so no file changes. A recipe carries the settings
+    (``pre=PreReduction(...)`` where its keywords cannot say them), and a remake works the factors out again."""
     pre: PreReduction
     kind: str
     rows: tuple = ()
@@ -463,6 +499,9 @@ class Provenance:
     gain_applied: bool = True
     flat_field_reading: str = ''
     errors: str = ''
+    error_model: object = field(default=None, hash=False)      # #961 row 2: dicts as JSON keeps them (as_json)
+    monitor_rule: object = field(default=None, hash=False)
+    recipe: object = field(default=None, hash=False)
 
     def __repr__(self):
         return '<Provenance: %s>' % self.describe()
@@ -534,17 +573,36 @@ class Provenance:
     def to_dict(self):
         """The record as JSON takes it (numbers, names and lists; NaN as null): its format and version, what made
         it, the sentence, the settings (the script a recipe writes, the sentence, every field), what was divided by,
-        the notes, the rows (each with its ``n``) and the parts."""
+        the error model (its name, then its terms), the monitor rule, the recipe, the notes, the rows (each with its
+        ``n``) and the parts."""
         d = {'format': PROVENANCE_FORMAT, 'version': PROVENANCE_VERSION, 'reduction': self.reduction,
              'kind': self.kind, 'describe': self.describe(),
              'pre': {'script': self.pre.script(), 'describe': self.pre.describe(),
                      'fields': {f.name: _json(getattr(self.pre, f.name)) for f in dataclasses.fields(self.pre)}},
              'divided_by': self.divided_by, 'gain_applied': self.gain_applied,
-             'flat_field_reading': self.flat_field_reading, 'errors': self.errors, 'notes': list(self.notes),
-             'rows': [r.to_dict() for r in self.rows]}
+             'flat_field_reading': self.flat_field_reading, 'errors': self.errors,
+             'error_model': self.error_model, 'monitor_rule': self.monitor_rule, 'recipe': self.recipe,
+             'notes': list(self.notes), 'rows': [r.to_dict() for r in self.rows]}
         if self.parts:
             d['parts'] = [p.to_dict() for p in self.parts]
         return d
+
+    @classmethod
+    def from_dict(cls, d):
+        """The record ``to_dict()`` gave, or the sidecar ``save`` wrote, read back (#961): the settings from their
+        script (``PreReduction(...)``, read as a recipe's arguments are, never executed: ``lss_core.live.value``),
+        each row without its ``n`` (worked out again), the parts in turn; the sentence, the producer, the files and the
+        derivation are worked out or written, not read. A number that was not finite reads back as None; a record of
+        an earlier version reads with the keys it lacks at their defaults."""
+        from . import live
+        names = [f.name for f in dataclasses.fields(Factors)]
+        script = (d.get('pre') or {}).get('script')
+        return cls(live.value(script) if script else PreReduction(), d.get('kind', ''),
+                   tuple(Factors(**{k: r[k] for k in names if k in r}) for r in d.get('rows') or ()),
+                   d.get('reduction', ''), d.get('divided_by', ''), tuple(d.get('notes') or ()),
+                   tuple(cls.from_dict(p) for p in d.get('parts') or ()), bool(d.get('gain_applied', True)),
+                   d.get('flat_field_reading', ''), d.get('errors', ''), d.get('error_model'), d.get('monitor_rule'),
+                   d.get('recipe'))
 
     def save(self, name, files=()):
         """Write ``<name>.provenance.json``: ``to_dict()``, with the reader that made it and the names of the data

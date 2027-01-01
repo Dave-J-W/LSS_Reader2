@@ -742,15 +742,19 @@ class ExperimentWindow(QMainWindow):
         return []
 
     @staticmethod
-    def provenance_beside(page, stem, paths, part=()):
+    def provenance_beside(page, stem, paths, part=(), spec=''):
         """[``<stem>.provenance.json``] for the run ``page`` just wrote from ``stem`` as ``paths`` (#938; the owner:
         "Exports and recipes carry them, as Mantid's NormaliseToMonitor can return its normalisation factors"): the
         settings and the factors per frame, spectrum or point it was made with (``page.export_provenance``, a
-        lss_core.prereduce.Provenance), naming the files it goes with; [] where the page wrote nothing or its run has
-        none. A sidecar: the files themselves are as the page wrote them."""
+        lss_core.prereduce.Provenance), with its recipe as made, its error model and its monitor rule (#961 row 2,
+        ``madewith.complete``; ``spec`` the SPEC file the recipe opens), naming the files it goes with; [] where the
+        page wrote nothing or its run has none. A sidecar: the files themselves are as the page wrote them."""
+        from . import madewith
         get = getattr(page, 'export_provenance', None)
         prov = get(*part) if paths and callable(get) else None
-        return [prov.save(stem, files=paths)] if prov is not None else []
+        if prov is None:
+            return []
+        return [madewith.complete(page, prov, part, spec).save(stem, files=paths)]
 
     def export_run(self, plan):
         """Write ``plan`` (``ExportDialog.plan()``) into its folder: each ticked run on show by its page (``export_to``,
@@ -812,7 +816,7 @@ class ExperimentWindow(QMainWindow):
                 lines.append(('Export: %s was not written: %s' % (what, e), True))
                 continue
             try:                                   # #938: what the run was made with, beside its files (never in them)
-                paths += self.provenance_beside(page, stem, paths, key[2:])
+                paths += self.provenance_beside(page, stem, paths, key[2:], self.spec_path)
             except Exception as e:                 # noqa: BLE001 (said; its files stand)
                 lines.append(('Export: %s: its provenance was not written: %s' % (what, e), True))
             written += paths
@@ -1638,8 +1642,8 @@ class ExperimentWindow(QMainWindow):
         except Exception:                          # a recipe that cannot be written is no reason to fail the page
             text = ''
         if text:                                   # runnable as copied, in the SPEC file's folder (SCRIPTING.md)
-            text = ('from lss_core.experiment import Experiment\nexp = Experiment(%r)\n\n'
-                    % os.path.basename(self.spec_path or 'the SPEC file')) + text
+            from .madewith import script_head
+            text = script_head(self.spec_path) + text
         self.panes.set_script(text)
 
     def goto(self, exp, stage):
